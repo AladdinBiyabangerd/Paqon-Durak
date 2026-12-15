@@ -23,7 +23,7 @@ Android-də eyni dəsti və sürəti seçmiş iki oyunçu **Onlayn 1v1** ilə a�
 
 ## Sınaq
 
-Real Android telefonunda bir əllə istifadə və əldə çox kartla oynama ayrıca yoxlanacaq. Yoxlama işləri mərhələlərin tamamlanma statusundan ayrıca izlənir.
+Yoxlamalar ayrıca izlənir. Android-də bir əllə istifadə, sıx əl, iki telefonla canlı matç və Google girişi cihaz sınaqlarına daxildir.
 
 Oyun ayarlarında giriş haqqını, 18 və ya 12 saniyəlik sürəti və 24, 36 və ya 52 kartlıq dəsti seçin. **Payla** düyməsindən sonra ilk hücumçu müəyyənləşir. Kartı iki dəfə toxunaraq və ya masaya sürükləyərək oynayın. Matçın sonunda **Yenidən başla** yeni dəst paylayır.
 
@@ -82,7 +82,7 @@ Məxmər çayxana masasında bir oyunçu və bir yerli bot üçün tam oflayn ma
 ### «Oyunu başlat» seçimləri
 
 - **Mərhələ 2.** İki nəfərlik oflayn masada 24, 36 və 52 kartlıq dəst, normal və sürətli rejim, «Başlat» və yenidən oynamaq. Mövcud 18 və 12 saniyəlik növbə vaxtları saxlanılır. «At» üçün yuxarıdakı Podkidnoy tətbiq edilir, «klassik» əsas nəticə qaydası kimi işləyir. Yerli sınaq balansı ilə giriş haqqı seçimi saxlanılır.
-- **Mərhələ 3.** Şəbəkə üzərindən 1v1 matç və açıq masa axtarışının ilkin variantı.
+- **Mərhələ 3 tamamlanıb.** Açıq masa axtarışı və serverin idarə etdiyi onlayn 1v1 matç canlı AppBackend-də işləyir. Firebase girişini, matça yenidən qoşulmanı və nəticənin PostgreSQL-də saxlanmasını əhatə edir.
 - **Mərhələ 4.** 2, 3, 4, 5 və 6 nəfərlik masalar, «qonşular / tümü» seçimləri və «Özəl oyun». Özəl masa otaq kodu ilə açılır. Çoxoyunçulu masada 24 kartla ilkin 6 kartlıq paylamadan sonra kozır üçün kart qalmalıdır, buna görə 24 kart seçimi 2 və 3 nəfərlik masalarla məhdudlaşır.
 - **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Giriş haqqı serverdə hesablanır.
 
