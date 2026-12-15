@@ -54,9 +54,7 @@ GAME_SPEED,Sürət
 NORMAL,Normal · %d san
 FAST,Sürətli · %d san
 GAME_MODE,Oyun rejimi
-CLASSIC_PREVIEW,Klassik sınaq
 TRANSFER_MODE,Çevirməli · Perevodnoy
-PLANNED_MODE,Hazırlanır
 PAY_FEE_SHORT,Payla · %d
 TRANSFER_SHORT,Çevirməli
 EXIT,Çıxış
@@ -77,9 +75,11 @@ RULES_BODY,"Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Koz�
 CLOSE,Bağla
 MATCH_BAD_ATTACK,Masadakı kartlardan biri ilə eyni dəyəri seçin.
 MATCH_BAD_BEAT,Daha böyük eyni mastı və ya uyğun kozırı seçin.
-MATCH_WIN,Qalib gəldiniz
-MATCH_LOSS,Rəqib qalib gəldi
+MATCH_WIN,Qələbə
+MATCH_LOSS,Məğlubiyyət · Paqon
 MATCH_DRAW,Heç-heçə
+REPLAY,Yenidən oyna
+RETURN_LOBBY,Lobbiyə qayıt
 MATCH_LOST_TIME,Vaxt bitdi · Məğlubiyyət
 MATCH_RULES_BODY,"İlk kartı sərbəst oynayın. Əlavə kartın dəyəri masadakı bir kartla eyni olmalıdır. Hücumu eyni mastın daha böyük kartı və ya kozırla vurun. Kozırı yalnız daha böyük kozır vurur. «Pas» raundu bağlayır. «Götür» masadakı kartları müdafiəçinin əlinə verir."
 ONLINE,Onlayn oyun
@@ -152,6 +152,7 @@ SHELL_PRIVATE,Özəl
 SHELL_CREATE,Oyun yarat
 SHELL_GUEST,Qonaq
 SHELL_QUICK,Sürətli oyun
+SHELL_QUICK_INFO,Balansınıza uyğun ən tez açıq masaya qoşulun.
 SHELL_FRIENDS,Dostlar
 SHELL_FRIENDS_PLACEHOLDER,Dost siyahısı növbəti buraxılışda açılacaq.
 SHELL_DESIGN,Əşyalar / Dizayn

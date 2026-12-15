@@ -54,7 +54,7 @@ const TIMER_PADDING := 8.0
 const TIMER_BASELINE := 16.0
 const TOP_BET := Rect2(126, 12, 180, 48)
 const LIVE_CONTROLS := {
-	"EXIT": Rect2(12, 12, 48, 48), "SOUND": Rect2(68, 12, 48, 48),
+	"EXIT": Rect2(12, 12, 44, 44), "SOUND": Rect2(66, 12, 44, 44),
 	"RULES": Rect2(372, 12, 48, 48), "CHAT": Rect2(368, 796, 48, 48),
 	"PASS": Rect2(142, 552, 148, 48), "TAKE": Rect2(142, 552, 148, 48),
 	"UNDO": Rect2(150, 550, 132, 52)
@@ -89,6 +89,8 @@ const ACCOUNT_DIALOG_WIDTH := 280.0
 const LOW_BALANCE_LABEL := Vector2(216, 776)
 const SETUP_BALANCE := Rect2(28, 101, 376, 48)
 const LIVE_TOKEN_BADGE := Rect2(16, 796, 72, 48)
+const RESULT_MODAL_SIZE := Vector2(352, 204)
+const HAND_COUNT_BADGE := Rect2(340, 610, 76, 32)
 
 const LOBBY_PADDING := 16
 const LOBBY_GAP := 8
@@ -125,8 +127,11 @@ static func pearl_panel(state: String = "normal") -> StyleBoxFlat:
 
 static func action_panel(state: String = "normal") -> StyleBoxFlat:
 	var style := pearl_panel(state)
-	style.bg_color = {"normal": Color("#4F46E5"), "hover": Color("#6366F1"),
-		"pressed": Color("#3730A3"), "disabled": Color("#A5B4FC")}.get(state, Color("#4F46E5"))
+	style.bg_color = {"normal": Color("#4F46E5"), "hover": Color("#4F46E5"),
+		"pressed": Color("#3730A3"), "disabled": Color("#4F46E5")}.get(state, Color("#4F46E5"))
 	style.border_color = Color("#3730A3")
 	style.shadow_color = Color(0.20, 0.20, 0.55, 0.24)
+	if state == "disabled":
+		style.shadow_color = Color(0.06, 0.09, 0.16, 0.10)
+		style.shadow_size = 3
 	return style

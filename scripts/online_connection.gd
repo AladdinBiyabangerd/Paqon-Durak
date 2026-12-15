@@ -183,6 +183,8 @@ func _open(endpoint: String, token: String) -> void:
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, _options.code.uri_encode()]
+	if _options.get("quick", false):
+		query += "&quick=1"
 	query += "&nickname=" + GuestIdentity.nickname.uri_encode()
 	if _fresh:
 		query += "&new=1"

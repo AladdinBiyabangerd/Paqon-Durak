@@ -4,6 +4,7 @@ const Design = preload("res://scripts/table_theme.gd")
 
 @export var label_az := ""
 @export var action_icon: Texture2D
+@export var center_caption := false
 var surface := Control.new()
 var glyph := TextureRect.new()
 var caption := Label.new()
@@ -19,23 +20,39 @@ func _ready() -> void:
 	add_child(surface)
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	surface.draw.connect(_draw_surface)
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	surface.add_child(center)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", Design.ACTION_GAP)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(row)
 	glyph.custom_minimum_size = Vector2.ONE * Design.ACTION_ICON_SIZE
 	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(glyph)
 	caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
 	caption.add_theme_color_override("font_color", Color.WHITE)
+	caption.add_theme_color_override("font_hover_color", Color.WHITE)
+	caption.add_theme_color_override("font_pressed_color", Color.WHITE)
+	caption.add_theme_color_override("font_focus_color", Color.WHITE)
+	caption.add_theme_color_override("font_disabled_color", Color.WHITE)
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(caption)
+	if center_caption:
+		glyph.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+		glyph.offset_left = 8
+		glyph.offset_top = -Design.ACTION_ICON_SIZE / 2.0
+		glyph.offset_right = 8 + Design.ACTION_ICON_SIZE
+		glyph.offset_bottom = Design.ACTION_ICON_SIZE / 2.0
+		surface.add_child(glyph)
+		caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		surface.add_child(caption)
+	else:
+		var center := CenterContainer.new()
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		surface.add_child(center)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", Design.ACTION_GAP)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.add_child(row)
+		row.add_child(glyph)
+		row.add_child(caption)
 	button_down.connect(_press.bind(0.95))
 	button_up.connect(_press.bind(1.0))
 	resized.connect(func(): surface.pivot_offset = size / 2.0)

@@ -12,10 +12,18 @@ var attacker := PLAYER
 var round_limit := 0
 var collecting := false
 var winner := -1
+var transfer_mode := false
+var collecting_defender := -1
+var turn_seconds := 18
 
 func start(deck_size: int, random: RandomNumberGenerator) -> void:
+	start_with_options(deck_size, "podkidnoy", 18, random)
+
+func start_with_options(deck_size: int, mode: String, seconds: int, random: RandomNumberGenerator) -> void:
 	reset()
 	winner = -1
+	transfer_mode = mode == "perevodnoy"
+	turn_seconds = 12 if seconds == 12 else 18
 	assert(deck_size in DECK_SIZES)
 	for suit in SUITS:
 		for rank in FULL_RANKS.slice(FULL_RANKS.size() - deck_size / SUITS.size()):
@@ -50,7 +58,7 @@ func rank_value(card: String) -> int:
 	return FULL_RANKS.find(card.left(-1))
 
 func active_seat() -> int:
-	return 1 - attacker if defending() else attacker
+	return attacker if collecting else (1 - attacker if defending() else attacker)
 
 func defending() -> bool:
 	return not collecting and center.size() % 2 == 1
@@ -60,6 +68,13 @@ func can_pass_round(seat: int) -> bool:
 
 func can_take_round(seat: int) -> bool:
 	return winner == -1 and defending() and seat == 1 - attacker
+
+func can_transfer(card: String, seat: int) -> bool:
+	if not transfer_mode or seat != 1 - attacker or not defending() or center.is_empty():
+		return false
+	if rank_value(card) != rank_value(center[0]) or center.size() != 1:
+		return false
+	return round_limit > 1
 
 func turn_phase() -> int:
 	if winner != -1:
@@ -75,6 +90,8 @@ func legal(card: String, seat: int) -> bool:
 	if winner != -1 or seat != active_seat() or not cards_at(seat).has(card):
 		return false
 	if defending():
+		if can_transfer(card, seat):
+			return true
 		var attack: String = center.back()
 		if suit_of(card) == suit_of(attack):
 			return rank_value(card) > rank_value(attack)
@@ -91,11 +108,31 @@ func legal(card: String, seat: int) -> bool:
 func play(card: String) -> bool:
 	if not can_play(card):
 		return false
+	if defending() and can_transfer(card, PLAYER):
+		opponent_transfer(card, PLAYER)
+		phase = Phase.RIVAL
+		return true
 	pending_phase = phase
 	pending_hand_index = hand.find(card)
 	_place(card, PLAYER)
 	phase = Phase.RIVAL
 	return true
+
+func play_bot_card(card: String) -> bool:
+	if not legal(card, BOT):
+		return false
+	if defending() and can_transfer(card, BOT):
+		opponent_transfer(card, BOT)
+		return true
+	_place(card, BOT)
+	return true
+
+func opponent_transfer(card: String, seat: int) -> void:
+	cards_at(seat).erase(card)
+	center.append("")
+	attacker = seat
+	round_limit = mini(HAND_SIZE, cards_at(1 - attacker).size())
+	center.append(card)
 
 func undo_play() -> String:
 	if pending_hand_index < 0 or phase != Phase.RIVAL:
@@ -124,6 +161,17 @@ func choose_bot_card() -> String:
 			best_value = value
 	return best
 
+func choose_bot_transfer() -> String:
+	if not transfer_mode or center.size() != 1 or not defending():
+		return ""
+	var matching := opponent.filter(func(card: String): return rank_value(card) == rank_value(center[0]))
+	if matching.is_empty() or round_limit <= 1:
+		return ""
+	# Transfer only when the bot can make the new defender's limit work; prefer
+	# keeping a low-value matching card over spending a trump on a transfer.
+	matching.sort_custom(func(a: String, b: String): return rank_value(a) < rank_value(b))
+	return matching[0]
+
 func play_bot(card: String) -> bool:
 	if not legal(card, BOT):
 		return false
@@ -134,27 +182,40 @@ func take_round(seat: int) -> bool:
 	if not can_take_round(seat):
 		return false
 	collecting = true
+	collecting_defender = seat
 	center.append("")
 	return true
 
 func pass_round(seat: int) -> bool:
 	if not can_pass_round(seat):
 		return false
+	var defender := collecting_defender if collecting else 1 - attacker
 	for card in center:
 		if not card.is_empty():
 			if collecting:
-				cards_at(1 - attacker).append(card)
+				cards_at(defender).append(card)
 			else:
 				discard.append(card)
 	center.clear()
-	for seat_to_draw in [attacker, 1 - attacker]:
-		var cards := cards_at(seat_to_draw)
-		while cards.size() < HAND_SIZE and not stock.is_empty():
-			cards.append(stock.pop_front())
-	if stock.is_empty() and (hand.is_empty() or opponent.is_empty()):
-		winner = DRAW if hand.is_empty() and opponent.is_empty() else (PLAYER if hand.is_empty() else BOT)
+	if not collecting:
+		for draw_seat in [attacker, 1 - attacker]:
+			var cards := cards_at(draw_seat)
+			while cards.size() < HAND_SIZE and not stock.is_empty():
+				cards.append(stock.pop_front())
+	if stock.is_empty():
+		var player_out := hand.is_empty()
+		var bot_out := opponent.is_empty()
+		if player_out and bot_out:
+			winner = DRAW
+		elif player_out:
+			winner = PLAYER
+		elif bot_out:
+			winner = BOT
 	if not collecting:
 		attacker = 1 - attacker
+	else:
+		attacker = 1 - defender
 	collecting = false
+	collecting_defender = -1
 	round_limit = mini(HAND_SIZE, cards_at(1 - attacker).size())
 	return true

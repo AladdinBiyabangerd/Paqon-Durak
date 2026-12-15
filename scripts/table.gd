@@ -4,11 +4,13 @@ const Design = preload("res://scripts/table_theme.gd")
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
 const ChipBadge = preload("res://scenes/ui/components/ChipBadge.gd")
+const ModalShell = preload("res://scenes/ui/components/ModalShell.gd")
 const COLLECT_ICON = preload("res://assets/craft/hud-collect.svg")
 const PASS_ICON = preload("res://assets/craft/hud-pass.svg")
 const SWORD_ICON = preload("res://assets/craft/hud-sword.svg")
 const SHIELD_ICON = preload("res://assets/craft/hud-shield.svg")
 const TIMER_ICON = preload("res://assets/craft/hud-hourglass.svg")
+const CARD_COUNT_ICON = preload("res://assets/rule-cards.svg")
 const Props = preload("res://scripts/table_props.gd")
 const Craft = preload("res://scripts/table_craft.gd")
 const Deck = preload("res://scripts/deck.gd")
@@ -43,6 +45,7 @@ var state: Scenario = Scenario.new()
 var online := OnlineConnection.new()
 var online_status := ""
 var lobby := LobbyShell.new()
+var result_modal := ModalShell.new()
 var lobby_api := OnlineConnection.new()
 var online_flights: Dictionary = {}
 var online_move_origin := Vector2.ZERO
@@ -56,10 +59,12 @@ var previous_turn_deadline := 0
 var dense := false
 var entry_option := "ENTRY_1"
 var speed_option := "NORMAL"
+var match_mode_option := "podkidnoy"
 var free_practice := false
 const PALETTE = Design.PALETTE
 const LAYOUT = Design.LAYOUT
 var buttons: Dictionary = {}
+var header_icons := HBoxContainer.new()
 var font: Font = ThemeDB.fallback_font
 var selected := ""
 var hand_width := Design.WIDTH
@@ -122,8 +127,13 @@ func _ready() -> void:
 	_add_button("BACK_SETUP", _reset)
 	_add_button("UNDO", _undo_card)
 	_add_button("ONLINE_TRANSFER", _transfer_selected)
+	_build_header_icons()
 	add_child(lobby)
 	lobby.z_index = 10
+	add_child(result_modal)
+	result_modal.z_index = 20
+	result_modal.replay_requested.connect(_deal_or_restart)
+	result_modal.lobby_requested.connect(_reset)
 	lobby.requested.connect(_start_online)
 	lobby.room_left.connect(_reset)
 	lobby.start_requested.connect(online.start_room)
@@ -140,6 +150,14 @@ func _ready() -> void:
 	for mode in ["attack", "defend", "full"]:
 		if "--preview-" + mode in args:
 			_start_preview(mode)
+			return
+	for result_kind in ["win", "loss", "draw"]:
+		if "--preview-result-" + result_kind in args:
+			_preview_result(result_kind)
+			return
+	for lobby_preview in ["practice", "open"]:
+		if "--preview-lobby-" + lobby_preview in args:
+			_preview_lobby(lobby_preview)
 			return
 	get_window().title = tr("VELVET")
 	_sync_buttons()
@@ -179,6 +197,20 @@ func _add_button(key: String, action: Callable) -> void:
 		button.draw.connect(_draw_rule_button.bind(button, key))
 	elif key in ["EXIT", "SOUND", "CHAT", "RULES"]:
 		button.draw.connect(_draw_hud_icon.bind(button, key))
+
+func _build_header_icons() -> void:
+	header_icons.name = "HeaderIconButtons"
+	header_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_icons.add_theme_constant_override("separation", 10)
+	header_icons.position = Vector2(12, 12)
+	header_icons.size = Vector2(98, 44)
+	add_child(header_icons)
+	for key in ["EXIT", "SOUND"]:
+		var button: Button = buttons[key]
+		remove_child(button)
+		header_icons.add_child(button)
+		button.custom_minimum_size = Vector2(44, 44)
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _rule_button_content(key: String) -> Dictionary:
 	if key == "DEAL":
@@ -240,11 +272,24 @@ func _sync_buttons() -> void:
 	velvet_background.visible = not setup
 	props.visible = not setup
 	var completed := state.phase == Phase.COMPLETE and pickup_progress >= 1.0
+	if completed:
+		if state is Podkidnoy:
+			var result_key := "MATCH_LOST_TIME"
+			if not timed_out:
+				result_key = ["MATCH_WIN", "MATCH_LOSS", "MATCH_DRAW"][(state as Podkidnoy).winner]
+			result_modal.present(result_key)
+		elif state is OnlineMatch and not (state as OnlineMatch).result.is_empty():
+			result_modal.present({"win": "MATCH_WIN", "loss": "MATCH_LOSS", "draw": "MATCH_DRAW"}.get((state as OnlineMatch).result, "ONLINE_UNAVAILABLE"))
+	else:
+		result_modal.dismiss()
+	var result_controls_visible := completed and not watching
+	buttons.BACK_SETUP.visible = result_controls_visible and not result_modal.visible
+	buttons.DEAL.visible = result_controls_visible and not result_modal.visible
 	for key in buttons:
 		var button: Button = buttons[key]
 		button.visible = (
 			(setup and scenario_mode and not lobby.visible and Design.SETUP_CONTROLS.has(key))
-			or (completed and (key == "BACK_SETUP" or key == "DEAL" and not watching))
+			or (result_controls_visible and not result_modal.visible and (key == "BACK_SETUP" or key == "DEAL"))
 			or (not setup and not lobby.visible and key in ["EXIT", "SOUND", "RULES"])
 			or (not setup and not completed and not state is OnlineMatch and key == "CHAT")
 			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
@@ -270,7 +315,8 @@ func _sync_buttons() -> void:
 			rect.position.y += extra_height
 		elif key in ["PASS", "TAKE", "UNDO", "ONLINE_TRANSFER"]:
 			rect.position.y += extra_height * 0.22
-		button.position = rect.position
+		if key not in ["EXIT", "SOUND"]:
+			button.position = rect.position
 		button.disabled = (key == "DEAL" and not state is OnlineMatch and manat < _entry_fee()) or (key == "PASS" and preview == "full")
 		if state is OnlineMatch and key in ["PASS", "TAKE"]:
 			button.disabled = online.pending
@@ -302,7 +348,7 @@ func _sync_buttons() -> void:
 			button.text = tr(key)
 			button.accessibility_name = button.text
 		var filled: bool = _rule_selected(key) or key in ["DEAL", "PASS", "TAKE", "UNDO"]
-		var foreground: Color = PALETTE.press if filled else PALETTE.ink
+		var foreground: Color = Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.ink
 		button.add_theme_constant_override("h_separation", 3)
 		for style_name in ["normal", "hover", "pressed", "disabled"]:
 			var style := Craft.panel(key in ["DEAL", "PASS", "TAKE", "UNDO"], style_name)
@@ -322,13 +368,15 @@ func _sync_buttons() -> void:
 		button.add_theme_stylebox_override("focus", focus)
 		for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			button.add_theme_color_override(color_name, foreground)
-		button.add_theme_color_override("font_disabled_color", PALETTE.muted)
+		button.add_theme_color_override("font_disabled_color", Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.muted)
 		for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			button.add_theme_color_override(color_name, foreground)
-		button.size = rect.size
+		if key not in ["EXIT", "SOUND"]:
+			button.size = rect.size
 		button.queue_redraw()
 
 func _reset(show_shell := true) -> void:
+	result_modal.dismiss()
 	free_practice = false
 	online.stop()
 	lobby_api.stop()
@@ -394,7 +442,8 @@ func _deal_or_restart() -> void:
 		state.deal(dense, 2)
 	else:
 		var match_state := Podkidnoy.new()
-		match_state.start(deck_option.get_slice("_", 1).to_int(), match_random)
+		match_state.start_with_options(deck_option.get_slice("_", 1).to_int(), match_mode_option,
+			_turn_limit_ms() / 1000, match_random)
 		state = match_state
 	props.reroll()
 	deal_progress = 0.0
@@ -404,9 +453,10 @@ func _deal_or_restart() -> void:
 func _open_online_lobby() -> void:
 	_reset()
 
-func _start_practice(deck: int, speed: String) -> void:
+func _start_practice(deck: int, speed: String, mode: String) -> void:
 	deck_option = "DECK_%d" % deck
 	speed_option = "FAST" if speed == "fast" else "NORMAL"
+	match_mode_option = mode
 	free_practice = true
 	_deal_or_restart()
 
@@ -534,7 +584,7 @@ func _set_phase(phase: int) -> void:
 	var was_your_turn := _your_turn()
 	state.phase = phase
 	turn_deadline = 0
-	if _your_turn() or (phase == Phase.RIVAL and not state is Podkidnoy):
+	if _your_turn() or phase == Phase.RIVAL:
 		turn_deadline = Time.get_ticks_msec() + _turn_limit_ms()
 	if _your_turn() and not was_your_turn and OS.has_feature("mobile") and lobby.vibration:
 		Input.vibrate_handheld(TURN_VIBRATION_MS)
@@ -546,6 +596,16 @@ func _check_turn_deadline() -> void:
 	if turn_deadline == 0 or Time.get_ticks_msec() < turn_deadline:
 		return
 	turn_deadline = 0
+	if state is Podkidnoy and state.phase == Phase.RIVAL:
+		if current_animation:
+			current_animation.kill()
+		var match_state := state as Podkidnoy
+		if match_state.defending():
+			match_state.take_round(Podkidnoy.BOT)
+		else:
+			match_state.pass_round(Podkidnoy.BOT)
+		_sync_match_turn()
+		return
 	timed_out = true
 	if current_animation:
 		current_animation.kill()
@@ -604,6 +664,7 @@ func set_playfield(playfield_size: Vector2) -> void:
 	var next_extra := maxf(0.0, playfield_size.y - Design.HEIGHT)
 	if not is_equal_approx(next_extra, extra_height):
 		extra_height = next_extra
+		result_modal.fit_playfield(Design.HEIGHT + extra_height)
 		_sync_buttons()
 
 func _hand_pose(index: int, card: String) -> Transform2D:
@@ -770,6 +831,12 @@ func _sync_match_turn() -> void:
 
 func _run_bot_turn() -> void:
 	var match_state := state as Podkidnoy
+	if match_state.defending():
+		var transfer := match_state.choose_bot_transfer()
+		if not transfer.is_empty() and match_state.play_bot_card(transfer):
+			_animate_card(transfer, LAYOUT.rival_cards, _table_position(state.center.find(transfer)), 0.55, _played_card_scale())
+			current_animation.tween_callback(_sync_match_turn)
+			return
 	var card := match_state.choose_bot_card()
 	if not card.is_empty() and match_state.play_bot(card):
 		_animate_card(card, LAYOUT.rival_cards, _table_position(state.center.find(card)), 0.55, _played_card_scale())
@@ -907,7 +974,8 @@ func _draw_velvet() -> void:
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
 	var center := badge.get_center()
-	var table_title := "%d · %s" % [DEMO_TABLE_POT, tr("PODKIDNOY")]
+	var table_title := "%d · %s" % [DEMO_TABLE_POT,
+		tr("TRANSFER_SHORT" if match_mode_option == "perevodnoy" else "PODKIDNOY")]
 	if state is OnlineMatch:
 		var match_state := state as OnlineMatch
 		if match_state.is_watching():
@@ -1210,7 +1278,11 @@ func _draw_hand() -> void:
 		_label(tr(hint_override), LAYOUT.hint + Vector2(0, extra_height * 0.72), 14, PALETTE.ink, true)
 	if not state is OnlineMatch or (state as OnlineMatch).seats.is_empty():
 		var count_text := tr("COUNT") % card_count
-		_label(count_text, LAYOUT.count - Vector2(font.get_string_size(count_text, 0, -1, 13).x, 0), 13, PALETTE.muted)
+		var badge := Design.HAND_COUNT_BADGE
+		badge.position.y += extra_height * 0.55
+		draw_style_box(Design.pearl_panel(), badge)
+		draw_texture_rect(CARD_COUNT_ICON, Rect2(badge.position + Vector2(7, 7), Vector2.ONE * 18), false, PALETTE.accent)
+		_label(count_text, badge.position + Vector2(31, 20), 13, PALETTE.ink)
 	for i in card_count:
 		var card := state.hand[i]
 		if card == selected or card == flying_card or online_flights.has(card):
@@ -1267,6 +1339,8 @@ func _run_checks() -> void:
 	var capture := "--capture" in args
 	var compact := "--short-hand" in args
 	var output := OS.get_environment("PAQON_CAPTURE_DIR")
+	if not _verify_podkidnoy_models():
+		return
 	_check_deal_sizes()
 	dense = not compact
 	if "--alternate-rules" in args:
@@ -1362,6 +1436,62 @@ func _run_checks() -> void:
 	print("PAQON: attack, beat, take, invalid moves and restart passed; turn expiry passed")
 	get_tree().quit()
 
+func _verify_podkidnoy_models() -> bool:
+	for deck_size in Podkidnoy.DECK_SIZES:
+		for mode in ["podkidnoy", "perevodnoy"]:
+			var sample := Podkidnoy.new()
+			sample.start_with_options(deck_size, mode, 12, match_random)
+			if not _expect(sample.hand.size() == 6 and sample.opponent.size() == 6
+					and sample.draw_count == deck_size - 12 and sample.transfer_mode == (mode == "perevodnoy")
+					and sample.turn_seconds == 12, "Offline option combination %d/%s" % [deck_size, mode]):
+				return false
+	var transfer := Podkidnoy.new()
+	transfer.hand.assign(["9♦"])
+	transfer.opponent.assign(["8♣"])
+	transfer.center.assign(["9♥"])
+	transfer.attacker = Podkidnoy.BOT
+	transfer.round_limit = 6
+	transfer.transfer_mode = true
+	transfer.phase = Phase.DEFEND
+	if not _expect(transfer.play("9♦") and transfer.center == ["9♥", "", "9♦"]
+			and transfer.attacker == Podkidnoy.PLAYER, "Offline transfer action"):
+		return false
+	var bot_transfer := Podkidnoy.new()
+	bot_transfer.hand.assign(["8♣"])
+	bot_transfer.opponent.assign(["9♦"])
+	bot_transfer.center.assign(["9♥"])
+	bot_transfer.attacker = Podkidnoy.PLAYER
+	bot_transfer.round_limit = 6
+	bot_transfer.transfer_mode = true
+	if not _expect(bot_transfer.choose_bot_transfer() == "9♦"
+			and bot_transfer.play_bot_card("9♦")
+			and bot_transfer.center == ["9♥", "", "9♦"]
+			and bot_transfer.attacker == Podkidnoy.BOT, "Bot transfer decision"):
+		return false
+	var pickup := Podkidnoy.new()
+	pickup.opponent.assign(["6♦"])
+	pickup.center.assign(["6♣"])
+	pickup.stock.assign(["2♣"])
+	pickup.attacker = Podkidnoy.BOT
+	pickup.round_limit = 6
+	if not _expect(pickup.take_round(Podkidnoy.PLAYER)
+			and pickup.legal("6♦", Podkidnoy.BOT)
+			and pickup.play_bot_card("6♦")
+			and pickup.pass_round(Podkidnoy.BOT)
+			and pickup.hand.has("6♣") and pickup.hand.has("6♦")
+			and pickup.stock == ["2♣"], "Bot throw-in after pickup"):
+		return false
+	var draw := Podkidnoy.new()
+	draw.stock.clear()
+	draw.hand.clear()
+	draw.opponent.clear()
+	draw.center.assign(["6♣", "7♣"])
+	draw.attacker = Podkidnoy.PLAYER
+	if not _expect(draw.pass_round(Podkidnoy.PLAYER) and draw.winner == Podkidnoy.DRAW,
+			"Offline final covered cards draw"):
+		return false
+	return true
+
 func _start_preview(mode: String) -> void:
 	lobby.hide()
 	preview = mode
@@ -1389,6 +1519,36 @@ func _start_preview(mode: String) -> void:
 	_sync_buttons()
 	if "--preview-image" in OS.get_cmdline_user_args():
 		_capture_preview.call_deferred()
+
+func _preview_result(kind: String) -> void:
+	lobby.hide()
+	state = Podkidnoy.new()
+	state.phase = Phase.COMPLETE
+	state.winner = {"win": Podkidnoy.PLAYER, "loss": Podkidnoy.BOT, "draw": Podkidnoy.DRAW}[kind]
+	deal_progress = 1.0
+	_sync_buttons()
+	if "--preview-image" in OS.get_cmdline_user_args():
+		_capture_result_preview.call_deferred(kind)
+
+func _capture_result_preview(kind: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(
+		OS.get_environment("PAQON_CAPTURE_DIR").path_join("result-" + kind + ".png"))
+	get_tree().quit()
+
+func _preview_lobby(kind: String) -> void:
+	lobby._room_type = "practice"
+	lobby.show()
+	lobby.select_tab(LobbyShell.Tab.CREATE if kind == "practice" else LobbyShell.Tab.OPEN, false)
+	_sync_buttons()
+	if "--preview-image" in OS.get_cmdline_user_args():
+		_capture_lobby_preview.call_deferred(kind)
+
+func _capture_lobby_preview(kind: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(
+		OS.get_environment("PAQON_CAPTURE_DIR").path_join("lobby-" + kind + ".png"))
+	get_tree().quit()
 
 func _capture_preview() -> void:
 	var path := OS.get_environment("PAQON_CAPTURE_DIR").path_join(preview + ".png")
