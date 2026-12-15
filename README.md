@@ -52,7 +52,7 @@ Yuxarıdakı 100 fiş göstəricisi sınaq dəyəridir. Səs düyməsi ümumi s�
 
 ## Nəyə baxmalı
 
-- **Məxmər çayxana** — təsdiqlənmiş düzülüş. Oval çərçivədə İçərişəhər və Qız qalasının axşam fonu ilə taxta haşiyəli məxmər masa, aşağıda yelpik əl və gediş düymələri, aktiv profil nişanında qızılı halqa. Fonda yerli şəkil və bir işıq animasiyası var. Kadr sürəti üç saniyə ərzində 50 FPS-dən aşağı qalarsa, işıq sabitləşir.
+- **Modern Baku Terrace** — Bakı Bulvarı, Xəzər sahili və Alov Qüllələrinin real panoramik fotosu. Fil sümüyü rəngli oval masa, isti ağac/şampan haşiyə, mirvari ağ və indiqo HUD, şəbəkəli kart arxası, yumşaq kölgəli mədəni əşyalar və ikonlu Pas/Götür düymələri saxlanılır. Foto müəllif və lisenziya məlumatı `assets/BAKU_TERRACE_CREDIT.md` faylındadır.
 
 `Mərhələ 1/Qız qalası.png` və `Mərhələ 1/Qısa əl.png` masanı sıx və qısa əllə göstərir. `Mərhələ 1/Sınaq.mp4` sınaq gedişlərini göstərir.
 
@@ -66,11 +66,11 @@ Aktiv profil nişanında dolu rəng, azalan halqa və saniyə sayı görünür. 
 
 ## Təhvil
 
-Mərhələ 1 tamamlanıb. Godot 4 və GDScript-də sabit gedişli yerli prototip hazırlanıb və MVP üçün Məxmər çayxananın düzülüşü təsdiqlənib. `scripts/scenario.gd` həmin ssenarini, `scripts/deck.gd` ortaq kart görünüşünü, `scripts/table_theme.gd` rəngləri və `assets/mətn.csv` ekran mətnlərini saxlayır.
+Mərhələ 1 tamamlanıb. Godot 4 və GDScript-də sabit gedişli yerli prototip hazırlanıb. `scripts/scenario.gd` həmin ssenarini, `scripts/deck.gd` ortaq kart görünüşünü, `scripts/table_theme.gd` rəngləri və `assets/mətn.csv` ekran mətnlərini saxlayır.
 
 ## Mərhələ 2 · Podkidnoy və yerli bot
 
-Məxmər çayxana masasında bir oyunçu və bir yerli bot üçün tam oflayn matç oynamaq mümkündür. `scripts/podkidnoy.gd` qaydaları və botun kart seçimini idarə edir.
+Modern Baku Terrace masasında bir oyunçu və bir yerli bot üçün tam oflayn matç oynamaq mümkündür. `scripts/podkidnoy.gd` qaydaları və botun kart seçimini idarə edir.
 
 1. **Paylama.** Standart seçim 36 kartdır. 24 kartlıq dəst 9-dan tuza, 36 kartlıq dəst 6-dan tuza, 52 kartlıq dəst 2-dən tuza qədər hər dörd rəngi əhatə edir. Seçilmiş dəst qarışdırılır, hər tərəfə 6 kart verilir. Qalan dəstin altındakı açıq kart kozırın rəngini müəyyən edir və ən sonda çəkilir. İlk hücumu əlində ən kiçik kozır olan tərəf edir. Heç bir əldə kozır yoxdursa, ilk hücumçu təsadüfi seçilir.
 2. **Hücum və müdafiə.** İlk hücum kartı sərbəst seçilir. Sonrakı hücum kartının dəyəri masadakı istənilən kartın dəyərinə uyğun gəlməlidir. Bir raundda ən çox 6 kartla və müdafiəçinin raundun əvvəlində əlində olan kart sayı qədər hücum etmək olar. Eyni rəngin daha böyük kartı və ya adi karta qarşı kozır müdafiə üçün keçərlidir. Məsələn, ♦ kozırdırsa, 9♣ kartını J♣ və ya 6♦ vurur. Masada 9♣ və J♣ varsa, 9♥ və J♠ əlavə hücum ola bilər.

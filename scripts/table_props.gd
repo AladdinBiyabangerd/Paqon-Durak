@@ -60,8 +60,13 @@ func _draw() -> void:
 			continue
 		var origin: Vector2 = anchors[i].position - ART_CENTER[prop] / ART_VIEWBOX * Design.PROP_SIZE
 		var warmth := Design.PROP_LEFT_LIGHT if i == 0 else Design.PROP_RIGHT_LIGHT
-		var tint := Color.WHITE.lerp(Design.PALETTE.accent, warmth)
-		draw_texture_rect(ART[prop], Rect2(origin, Design.PROP_SIZE), false, tint)
+		var extent := Design.PROP_SIZE
+		var shadow_at := origin + Vector2(extent.x * 0.5, extent.y * 0.84)
+		draw_set_transform(shadow_at, 0.0, Vector2(1.0, 0.24))
+		draw_circle(Vector2.ZERO, 18.0, Color(0.13, 0.15, 0.20, 0.16), true, -1.0, true)
+		draw_set_transform(Vector2.ZERO)
+		var tint := Color.WHITE.lerp(Color("#D6C29F"), warmth)
+		draw_texture_rect(ART[prop], Rect2(origin, extent), false, tint)
 		if prop == 0:
 			_draw_steam(origin)
 

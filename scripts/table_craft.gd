@@ -1,8 +1,6 @@
 extends RefCounted
 
 const Design = preload("res://scripts/table_theme.gd")
-const JADE = preload("res://assets/craft/bevel-jade.svg")
-const GOLD = preload("res://assets/craft/bevel-gold.svg")
 const BITO = preload("res://assets/craft/bito-inlay.svg")
 const ICONS := {
 	"EXIT": preload("res://assets/craft/exit.svg"),
@@ -12,34 +10,28 @@ const ICONS := {
 	"CHAT": preload("res://assets/craft/chat.svg"),
 	"CHIP": preload("res://assets/craft/chip.svg"),
 	"YOU": preload("res://assets/craft/you.svg"),
-	"OPPONENT": preload("res://assets/craft/rival.svg")
+	"OPPONENT": preload("res://assets/craft/rival.svg"),
+	"DECK": preload("res://assets/rule-cards.svg")
 }
 
 static var boxes: Dictionary = {}
 
-static func panel(gold: bool, state: String = "normal") -> StyleBoxTexture:
-	var key := state + str(gold)
+static func panel(_primary: bool, state: String = "normal") -> StyleBoxFlat:
+	var key := state + str(_primary)
 	if boxes.has(key):
 		return boxes[key]
-	var style := StyleBoxTexture.new()
-	style.texture = GOLD if gold else JADE
-	var tint: Color = Design.CHROME_TINTS[state]
-	style.modulate_color = tint
-	style.texture_margin_left = 21
-	style.texture_margin_right = 21
-	style.texture_margin_top = 20
-	style.texture_margin_bottom = 22
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		style.set_content_margin(side, 0.0)
+	var style := Design.action_panel(state) if _primary else Design.pearl_panel(state)
 	boxes[key] = style
 	return style
 
+static func draw_panel(canvas: CanvasItem, rect: Rect2, primary := false, state := "normal") -> void:
+	var style := panel(primary, state)
+	canvas.draw_style_box(style, rect)
+	var highlight := Color(1, 1, 1, 0.32 if primary else 0.68)
+	canvas.draw_line(rect.position + Vector2(12, 1), rect.position + Vector2(rect.size.x - 12, 1), highlight, 1.0, true)
+
 static func draw_timer_pill(canvas: Node2D, rect: Rect2) -> void:
-	# Scale the full-height bevel so the opposing nine-patch borders fit inside the pill.
-	var factor := rect.size.y / GOLD.get_height()
-	canvas.draw_set_transform(rect.position, 0.0, Vector2.ONE * factor)
-	canvas.draw_style_box(panel(true), Rect2(Vector2.ZERO, rect.size / factor))
-	canvas.draw_set_transform(Vector2.ZERO)
+	canvas.draw_style_box(Design.pearl_panel(), rect)
 
 static func icon(canvas: CanvasItem, key: String, center: Vector2, size: float) -> void:
 	var extent := Vector2.ONE * size

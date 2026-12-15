@@ -6,30 +6,32 @@ const MAX_HEIGHT := 936.0
 const VELVET_ARENA := Rect2(8, 72, 416, 562)
 const VELVET_TABLE_CENTER := Vector2(200, 342)
 const VELVET_TABLE_RADII := Vector2(197, 172)
-const VELVET_TABLE_WOOD := Color("#43271b")
-const VELVET_TABLE_RIM := Color("#b0844c")
-const VELVET_TABLE_SURFACE := Color("#245348")
+const VELVET_TABLE_WOOD := Color("#80684A")
+const VELVET_TABLE_RIM := Color("#D6C29F")
+const VELVET_TABLE_SURFACE := Color("#F7F4EE")
 const VELVET_PLAYED_CARD_SCALE := 0.66
 const VELVET_STOCK_SCALE := 0.79
 const VELVET_STOCK_ANGLE := -0.10
 const ATTACK_CARD_OFFSET := Vector2(-8, -10)
 const COVER_CARD_OFFSET := Vector2(17, 21)
-const INK_CARD := Color("#172b29")
+const INK_CARD := Color("#0F172A")
 const RED_CARD := Color("#9c323e")
-const PAPER := Color("#fff8e9")
-const PAPER_SHADE := Color("#e5d4b7")
-const CARD_EDGE_DEPTH := Color("#aa8c68")
-const CARD_BACK_LIGHT := Color("#3d6b61")
-const CARD_BACK_SHADE := Color("#163630")
-const PAPER_EDGE := Color("#d2b896")
-const CARD_BACK := Color("#24504d")
-const CARD_BACK_LINE := Color("#b6b68a")
-const SHADOW := Color(0.02, 0.03, 0.05, 0.22)
+const PAPER := Color("#FFFFFF")
+const PAPER_SHADE := Color("#EEF1F6")
+const CARD_EDGE_DEPTH := Color("#DCE2EC")
+const CARD_BACK_LIGHT := Color("#6366F1")
+const CARD_BACK_SHADE := Color("#3730A3")
+const PAPER_EDGE := Color("#D6C29F")
+const CARD_BACK := Color("#4F46E5")
+const CARD_BACK_LINE := Color("#D6C29F")
+const SHADOW := Color(0.06, 0.09, 0.16, 0.18)
 
 const PALETTE := {
-	"bg": Color("#0c201b"), "panel": Color("#16332a"),
-	"felt": Color("#174639"), "rim": Color("#8a7851"), "ink": Color("#fff2d8"),
-	"muted": Color("#c5cbb6"), "accent": Color("#f3cb81"), "press": Color("#2d2110")
+	"bg": Color("#EEF1F6"), "panel": Color("#FFFFFF"),
+	"felt": Color("#EEF1F6"), "rim": Color("#DCE2EC"), "ink": Color("#0F172A"),
+	"muted": Color("#64748B"), "accent": Color("#4F46E5"), "press": Color("#3730A3"),
+	"primary": Color("#4F46E5"), "primary_light": Color("#6366F1"),
+	"icon_badge": Color("#EEF2FF"), "fiş": Color("#F59E0B")
 }
 const LAYOUT := {
 	"rival_profile": Vector2(156, 108), "your_profile": Vector2(34, 614),
@@ -50,9 +52,9 @@ const TIMER_FONT_SIZE := 13
 const TIMER_HEIGHT := 24.0
 const TIMER_PADDING := 8.0
 const TIMER_BASELINE := 16.0
-const TOP_BET := Rect2(150, 12, 132, 48)
+const TOP_BET := Rect2(126, 12, 180, 48)
 const LIVE_CONTROLS := {
-	"EXIT": Rect2(12, 12, 72, 48), "SOUND": Rect2(92, 12, 48, 48),
+	"EXIT": Rect2(12, 12, 48, 48), "SOUND": Rect2(68, 12, 48, 48),
 	"RULES": Rect2(372, 12, 48, 48), "CHAT": Rect2(368, 796, 48, 48),
 	"PASS": Rect2(142, 552, 148, 48), "TAKE": Rect2(142, 552, 148, 48),
 	"UNDO": Rect2(150, 550, 132, 52)
@@ -108,3 +110,23 @@ const SHELL_TITLE_SIZE := 34
 const SHELL_SECTION_SIZE := 20
 const SHELL_BODY_SIZE := 16
 const SHELL_META_SIZE := 14
+
+static func pearl_panel(state: String = "normal") -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = {"normal": Color("#FFFFFF"), "hover": Color("#F8FAFF"),
+		"pressed": Color("#EEF2FF"), "disabled": Color("#E2E8F0")}.get(state, Color("#FFFFFF"))
+	style.set_corner_radius_all(16)
+	style.set_border_width_all(1)
+	style.border_color = Color("#DCE2EC")
+	style.shadow_color = Color(0.06, 0.09, 0.16, 0.16)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 2)
+	return style
+
+static func action_panel(state: String = "normal") -> StyleBoxFlat:
+	var style := pearl_panel(state)
+	style.bg_color = {"normal": Color("#4F46E5"), "hover": Color("#6366F1"),
+		"pressed": Color("#3730A3"), "disabled": Color("#A5B4FC")}.get(state, Color("#4F46E5"))
+	style.border_color = Color("#3730A3")
+	style.shadow_color = Color(0.20, 0.20, 0.55, 0.24)
+	return style

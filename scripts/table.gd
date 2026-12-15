@@ -1,7 +1,9 @@
 extends Node2D
 
 const Design = preload("res://scripts/table_theme.gd")
-const ActionButton = preload("res://scripts/table_action_button.gd")
+const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
+const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
+const ChipBadge = preload("res://scenes/ui/components/ChipBadge.gd")
 const COLLECT_ICON = preload("res://assets/craft/hud-collect.svg")
 const PASS_ICON = preload("res://assets/craft/hud-pass.svg")
 const SWORD_ICON = preload("res://assets/craft/hud-sword.svg")
@@ -22,7 +24,7 @@ const RULE_CARDS = preload("res://assets/rule-cards.svg")
 const RULE_PLAY = preload("res://assets/rule-play.svg")
 const RULE_FAST = preload("res://assets/rule-fast.svg")
 const VELVET_SHADER = preload("res://scripts/velvet_background.gdshader")
-const VELVET_ART_PATH := "res://assets/qiz-qalasi.jpg"
+const VELVET_ART_PATH := "res://assets/baku-terrace.jpg"
 const DISPLAY_FONT = preload("res://assets/Fraunces.ttf")
 const TURN_TIMES_MS := {"NORMAL": 18_000, "FAST": 12_000}
 const ENTRY_FEES := {"ENTRY_1": 1, "ENTRY_2": 2, "ENTRY_5": 5}
@@ -303,7 +305,7 @@ func _sync_buttons() -> void:
 		var foreground: Color = PALETTE.press if filled else PALETTE.ink
 		button.add_theme_constant_override("h_separation", 3)
 		for style_name in ["normal", "hover", "pressed", "disabled"]:
-			var style := Craft.panel(filled and style_name != "disabled", style_name)
+			var style := Craft.panel(key in ["DEAL", "PASS", "TAKE", "UNDO"], style_name)
 			if key == "EXIT":
 				style = style.duplicate()
 				style.content_margin_left = 17
@@ -801,13 +803,13 @@ func _build_velvet_background() -> void:
 	animate_velvet = "--static-background" not in OS.get_cmdline_user_args()
 	velvet_material.shader = VELVET_SHADER
 	velvet_material.set_shader_parameter("artwork", load(VELVET_ART_PATH))
-	velvet_material.set_shader_parameter("felt", PALETTE.felt)
+	velvet_material.set_shader_parameter("felt", Color("#EEF1F6"))
 	velvet_material.set_shader_parameter("panel_size", arena.size)
 	velvet_material.set_shader_parameter("table_center", Design.VELVET_TABLE_CENTER)
 	velvet_material.set_shader_parameter("table_radii", Design.VELVET_TABLE_RADII)
 	velvet_material.set_shader_parameter("wood", Design.VELVET_TABLE_WOOD)
 	velvet_material.set_shader_parameter("rim", Design.VELVET_TABLE_RIM)
-	velvet_material.set_shader_parameter("velvet", Design.VELVET_TABLE_SURFACE)
+	velvet_material.set_shader_parameter("velvet", Color("#F7F4EE"))
 	velvet_material.set_shader_parameter("animate_light", animate_velvet)
 	props.animate_steam = animate_velvet
 	velvet_background.material = velvet_material
@@ -899,17 +901,13 @@ func _draw_icon_value(icon: Texture2D, value: String, center: Vector2, ink: Colo
 func _draw_tokens() -> void:
 	var frame := Design.LIVE_TOKEN_BADGE
 	frame.position.y += extra_height
-	draw_style_box(Craft.panel(false), frame)
-	var icon := frame.position + Vector2(23, 23)
-	Craft.icon(self, "CHIP", icon, 37)
-	_label(str(tokens), icon + Vector2(17, 5), 17, PALETTE.ink, false, DISPLAY_FONT)
+	ChipBadge.draw_badge(self, frame, tokens)
 
 func _draw_velvet() -> void:
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
 	var center := badge.get_center()
-	var table_title := tr("ONLINE") if state is OnlineMatch else tr("TABLE_POT") % DEMO_TABLE_POT
-	var mode_label := tr("PODKIDNOY")
+	var table_title := "%d · %s" % [DEMO_TABLE_POT, tr("PODKIDNOY")]
 	if state is OnlineMatch:
 		var match_state := state as OnlineMatch
 		if match_state.is_watching():
@@ -917,14 +915,15 @@ func _draw_velvet() -> void:
 		elif not lobby.room_code.is_empty():
 			table_title = lobby.room_code
 		if match_state.entry > 0:
-			mode_label = "%d %s" % [match_state.entry, tr("LOBBY_CHIPS")]
+			table_title = "%d · %s" % [match_state.entry, tr("LOBBY_CHIPS")]
 		elif match_state.mode == "perevodnoy":
-			mode_label = tr("TRANSFER_SHORT")
-	_label(table_title, center + Vector2(0, -4), 15, PALETTE.accent, true, DISPLAY_FONT)
-	_label(mode_label, center + Vector2(0, 13), 13, PALETTE.muted, true)
+			table_title = "%d · %s" % [DEMO_TABLE_POT, tr("TRANSFER_SHORT")]
+	var coin: Texture2D = load("res://assets/craft/chip.svg")
+	draw_texture_rect(coin, Rect2(center + Vector2(-70, -10), Vector2(19, 19)), false, PALETTE.fiş)
+	_label(table_title, center + Vector2(8, 5), 13, PALETTE.ink, true, DISPLAY_FONT)
 	var arena := Design.VELVET_ARENA
-	_outline(arena, PALETTE.rim, 44)
-	_outline(arena.grow(-8), Color(PALETTE.rim, 0.68), 36)
+	_outline(arena, Color("#D6C29F"), 44)
+	_outline(arena.grow(-8), Color("#FFFFFF", 0.8), 36)
 	if state is OnlineMatch and not (state as OnlineMatch).seats.is_empty():
 		for seat_view in (state as OnlineMatch).seats:
 			_draw_online_seat(seat_view)
@@ -955,8 +954,8 @@ func _draw_online_seat(view: Dictionary) -> void:
 	var at := _online_seat_origin(seat)
 	var active := match_state.active_seat == seat and state.phase != Phase.COMPLETE
 	var area := Rect2(at - Design.ONLINE_SEAT_SIZE / 2.0, Design.ONLINE_SEAT_SIZE)
-	_box(area, PALETTE.accent if active else PALETTE.panel, LAYOUT.radius)
-	var ink: Color = PALETTE.press if active else PALETTE.ink
+	_box(area, PALETTE.primary if active else PALETTE.panel, LAYOUT.radius)
+	var ink: Color = Color.WHITE if active else PALETTE.ink
 	var name := tr("YOU") if seat == match_state.seat else tr("LOBBY_SEAT") % (seat + 1)
 	if view.get("bot", false):
 		name = tr("ONLINE_BOT") % (seat + 1)
@@ -970,8 +969,20 @@ func _draw_online_seat(view: Dictionary) -> void:
 		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), ceili(remaining)]
 	elif active and turn_deadline > 0:
 		role_label += " · %d" % ceili(maxi(0, turn_deadline - Time.get_ticks_msec()) / 1000.0)
-	_label("%s  ·  %d" % [name, view.card_count], at + Vector2(0, -3), 15, ink, true)
-	_label(role_label, at + Vector2(0, 15), 12, ink, true)
+	var card_pill := Rect2(at + Vector2(-25, -31), Vector2(54, 24))
+	draw_style_box(Design.pearl_panel(), card_pill)
+	draw_texture_rect(RULE_CARDS, Rect2(card_pill.position + Vector2(5, 5), Vector2(14, 14)), false, PALETTE.accent)
+	_label(str(view.card_count), card_pill.position + Vector2(37, 17), 13, PALETTE.ink, true)
+	var seat_name := "YOU" if seat == match_state.seat else "RIVAL"
+	Craft.icon(self, seat_name, at + Vector2(-31, 8), 30)
+	_label(name, at + Vector2(0, 13), 12, PALETTE.ink, true)
+	var timer_text := "14s"
+	if active and turn_deadline > 0:
+		timer_text = "%ds" % ceili(maxi(0, turn_deadline - Time.get_ticks_msec()) / 1000.0)
+	var timer_rect := Rect2(at + Vector2(0, 22), Vector2(50, 21))
+	draw_style_box(Design.pearl_panel(), timer_rect)
+	draw_texture_rect(TIMER_ICON, Rect2(timer_rect.position + Vector2(5, 4), Vector2(13, 13)), false, PALETTE.accent)
+	_label(timer_text, timer_rect.position + Vector2(35, 15), 11, PALETTE.ink, true)
 	if seat != match_state.seat and view.card_count > 0:
 		Deck.draw_card(self, "", at + Vector2(0, 40), 0.0, 0.36)
 
@@ -990,13 +1001,21 @@ func _draw_profile(at: Vector2, yours: bool) -> void:
 	var active := _your_turn() if yours else state.phase == Phase.RIVAL
 	var name_key := "YOU" if yours else "OPPONENT"
 	var remaining := clampi(turn_deadline - Time.get_ticks_msec(), 0, _turn_limit_ms())
-	var halo := Color(PALETTE.accent, 0.25) if active else Design.SHADOW
+	var halo := Color(PALETTE.accent, 0.20) if active else Design.SHADOW
 	draw_circle(at, 19, halo, true, -1, true)
 	Craft.icon(self, name_key, at, 40)
-	_label(tr(name_key), at + Vector2(26, 5), 15, PALETTE.ink)
+	var avatar := Rect2(at - Vector2(22, 22), Vector2(44, 44))
+	AvatarFrame.draw_frame(self, avatar, yours)
+	_label(tr(name_key), at + Vector2(27, 5), 14, PALETTE.ink)
+	if not yours:
+		var rival_count := (state as OnlineMatch).remote_rival if state is OnlineMatch else state.rival_count
+		var count_rect := Rect2(at + Vector2(27, -16), Vector2(43, 22))
+		draw_style_box(Design.pearl_panel(), count_rect)
+		draw_texture_rect(RULE_CARDS, Rect2(count_rect.position + Vector2(4, 4), Vector2(14, 14)), false, PALETTE.accent)
+		_label(str(rival_count), count_rect.position + Vector2(35, 15), 12, PALETTE.ink, true)
 	if active and turn_deadline > 0:
 		var fraction := float(remaining) / _turn_limit_ms()
-		draw_arc(at, 19, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
+		draw_arc(at, 24, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
 		var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
 		var time_text := tr("SECONDS") % ceili(remaining / 1000.0)
 		var text_width := DISPLAY_FONT.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
@@ -1004,10 +1023,10 @@ func _draw_profile(at: Vector2, yours: bool) -> void:
 		var width := ceilf(text_width) + 2 * Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
 		Craft.draw_timer_pill(self, Rect2(position, Vector2(width, Design.TIMER_HEIGHT)))
 		var icon_at := position + Vector2(Design.TIMER_PADDING, (Design.TIMER_HEIGHT - Design.TIMER_ICON_SIZE) / 2.0)
-		draw_texture_rect(TIMER_ICON, Rect2(icon_at, Vector2.ONE * Design.TIMER_ICON_SIZE), false, PALETTE.press)
+		draw_texture_rect(TIMER_ICON, Rect2(icon_at, Vector2.ONE * Design.TIMER_ICON_SIZE), false, PALETTE.accent)
 		var label_x := Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
 		_label(time_text, position + Vector2(label_x, Design.TIMER_BASELINE),
-			Design.TIMER_FONT_SIZE, PALETTE.press, false, DISPLAY_FONT)
+			Design.TIMER_FONT_SIZE, PALETTE.ink, false, DISPLAY_FONT)
 
 func _sound_label() -> String:
 	return "SOUND_OFF" if AudioServer.is_bus_mute(0) else "SOUND_ON"
@@ -1112,20 +1131,22 @@ func _open_dialog(dialog: AcceptDialog) -> void:
 func _draw_hud_icon(button: Button, key: String) -> void:
 	var icon := "MUTE" if key == "SOUND" and AudioServer.is_bus_mute(0) else key
 	var center := button.size / 2.0 - Vector2(0, 1)
-	if key == "EXIT":
-		center.x = 14
 	if button.button_pressed:
 		center.y += 1.0
-	Craft.icon(button, icon, center, 26 if key == "EXIT" else 39)
+	button.draw_style_box(Design.pearl_panel("pressed" if button.button_pressed else "normal"),
+		Rect2(Vector2.ZERO, button.size))
+	Craft.icon(button, icon, center, 27)
 
 func _draw_discard() -> void:
 	var at := Design.DISCARD_AT
+	var zone := Rect2(at - Vector2(38, 43), Vector2(76, 86))
+	draw_style_box(Design.pearl_panel(), zone)
 	draw_texture_rect(Craft.BITO, Rect2(at - Vector2(24, 32), Vector2(48, 64)), false)
 	var discard_count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
 	for i in mini(discard_count, 3):
 		Deck.draw_card(self, "", at + Vector2(0, 2 - i * 3), 0.09, 0.59)
 	var count := "" if discard_count == 0 else " · %d" % discard_count
-	_label(tr("BITO") + count, at + Vector2(0, 51), 14, PALETTE.ink, true, DISPLAY_FONT)
+	_label(tr("BITO") + count, at + Vector2(0, 54), 13, PALETTE.ink, true, DISPLAY_FONT)
 
 func _draw_stock() -> void:
 	var trump := Scenario.TRUMP
@@ -1145,25 +1166,16 @@ func _draw_stock() -> void:
 		Deck.draw_card(self, trump, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 	else:
 		Deck.draw_stock(self, trump, count, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
-	_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
+	var count_rect := Rect2(LAYOUT.stock + Vector2(-22, -62), Vector2(44, 23))
+	draw_style_box(Design.action_panel(), count_rect)
+	_label(str(count), count_rect.get_center() + Vector2(0, 5), 13, Color.WHITE, true)
 
 func _draw_phase_badge(key: String) -> void:
-	const FONT_SIZE := 15
-	const PADDING := 10.0
-	var label := tr(key)
-	var label_width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
-	var width := ceilf(label_width) + Design.PHASE_ICON_SIZE + Design.HUD_ICON_GAP + 2 * PADDING
-	var at: Vector2 = LAYOUT.phase - Vector2(width / 2.0, 17)
-	var rect := Rect2(at, Vector2(width, Design.PHASE_PILL_HEIGHT))
-	var pill := Deck.box(Color(PALETTE.panel, 0.86), 13)
-	pill.set_border_width_all(1)
-	pill.border_color = Color(PALETTE.rim, 0.64)
-	draw_style_box(pill, rect)
-	var icon_at := at + Vector2(PADDING, (rect.size.y - Design.PHASE_ICON_SIZE) / 2.0)
+	var rect := Rect2(LAYOUT.phase - Vector2(19, 19), Vector2(38, 38))
+	draw_style_box(Design.pearl_panel(), rect)
+	var icon_at := rect.position + Vector2(7, 7)
 	draw_texture_rect(SWORD_ICON if key == "ATTACK" else SHIELD_ICON,
-		Rect2(icon_at, Vector2.ONE * Design.PHASE_ICON_SIZE), false, PALETTE.accent)
-	_label(label, Vector2(icon_at.x + Design.PHASE_ICON_SIZE + Design.HUD_ICON_GAP, (LAYOUT.phase as Vector2).y),
-		FONT_SIZE, PALETTE.ink)
+		Rect2(icon_at, Vector2.ONE * 24.0), false, PALETTE.accent)
 
 func _draw_center() -> void:
 	var phase := state.phase

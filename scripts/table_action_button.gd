@@ -62,8 +62,8 @@ func _draw_face() -> void:
 		DRAW_PRESSED: style = "pressed"
 		DRAW_HOVER, DRAW_HOVER_PRESSED: style = "hover"
 		DRAW_DISABLED: style = "disabled"
-	face.draw_style_box(Craft.panel(not disabled, style), Rect2(Vector2.ZERO, face.size))
-	var ink: Color = Design.PALETTE.muted if disabled else Design.PALETTE.press
+	face.draw_style_box(Craft.panel(true, style), Rect2(Vector2.ZERO, face.size))
+	var ink: Color = Color.WHITE if not disabled else Design.PALETTE.muted
 	glyph.self_modulate = ink
 	caption.self_modulate = ink
 

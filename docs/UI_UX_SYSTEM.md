@@ -27,14 +27,15 @@ Apply this theme to the lobby and menus.
 
 ### Məxmər çayxana
 
-Apply this theme to the active gameplay table.
+The approved gameplay standard is **Modern Baku Terrace + Royal Indigo HUD**. The prior dark emerald velvet table and heavy gold HUD are retired.
 
-- Use deep emerald velvet and warm brushed gold for the table and its trim.
-- Preserve ornate **J, Q, K, A** court and ace artwork and **şəbəkə** card backs.
-- Give randomized cultural props grounded contact shadows so they read as objects resting on the velvet.
-- Use high-contrast **Pas** and **Götür** action pills with custom icons and visible labels. Preserve quick recognition and bottom reach during play.
+- Use a real panoramic photograph of Baku Boulevard, the Caspian waterfront and the Flame Towers hillside. Keep the shoreline promenade, bay, and recognizable towers together in the view. The bundled crop is credited in `assets/BAKU_TERRACE_CREDIT.md`. Place the light pearl-cream table (`#F7F4EE` to `#EDE8DE`) in front; frame it with warm wood and brushed champagne `#D6C29F`, with faint geometric shebeke etching.
+- Use pearl/white HUD cards and pills (`#EEF1F6`, `#FFFFFF`) with `#DCE2EC` borders, soft shadows and compact rounded corners. Primary controls use Royal Indigo `#4F46E5` to `#6366F1`; icon badges use `#EEF2FF`; gameplay text uses slate ink `#0F172A`. Gold `#F59E0B` is reserved for Fiş coins and ranks.
+- Keep the top bar icon-led: exit, sound and rules buttons; a coin and match-mode pill; a compact sword/shield phase icon; an indigo stock count and a framed Bito zone. Opponent seats use white/indigo avatar frames with card-count and hourglass chips. The bottom bar keeps the Fiş chip left, tactile indigo **Götür** and **Pas** action pills within thumb reach, and chat/emoji on the right.
+- Preserve ornate **J, Q, K, A** court and ace artwork and Royal Indigo/champagne geometric **şəbəkə** card backs. Randomized armudu, təsbeh, baklava and dice props need soft contact shadows suited to sunset light.
+- Keep controls on the shared component interface: `GameActionButton`, `IconChoicePill`, `ChipBadge`, `AvatarFrame`, and `ModalShell`. Use compact custom icons, Azerbaijani labels, bevel/highlight/shadow depth, accessible names, and 0.95× press feedback.
 
-Keep lobby and table palettes separate, including the overlays and controls belonging to each surface. Shared component behavior may be reused across themes. Resolve colors, materials, and icon treatments from the active theme. Inspect [lobby_theme.gd](../scripts/lobby_theme.gd) and [table_theme.gd](../scripts/table_theme.gd) for the existing Godot tokens before adding values.
+Keep the lobby and gameplay surfaces distinct while applying the pearl/indigo control language to both. Resolve colors, materials, and icon treatments from the shared tokens in [lobby_theme.gd](../scripts/lobby_theme.gd) and [table_theme.gd](../scripts/table_theme.gd).
 
 ## Shared Godot components
 
