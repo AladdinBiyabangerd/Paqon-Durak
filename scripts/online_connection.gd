@@ -5,10 +5,15 @@ signal status_changed(status: String)
 signal move_rejected
 signal lobby_received(view: Dictionary)
 signal request_failed(code: String)
+signal economy_received(view: Dictionary)
+signal economy_failed(key: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
+const HTTP_ACTIONS := ["profile", "bonus", "tables"]
 const RETRY_DELAYS := [250, 750, 1_500, 3_000]
 const CONNECT_TIMEOUT := 7_000
+
+var _economy_http := HTTPRequest.new()
 
 var socket := WebSocketPeer.new()
 var active := false
@@ -24,6 +29,9 @@ var _connect_until := 0
 var _next_command := 0
 
 func _ready() -> void:
+	add_child(_economy_http)
+	_economy_http.timeout = CONNECT_TIMEOUT / 1000.0
+	_economy_http.request_completed.connect(_on_economy_result)
 	GuestIdentity.ready_for_online_play.connect(_on_identity_ready)
 	GuestIdentity.unavailable.connect(_on_identity_unavailable)
 	GuestIdentity.id_token_result.connect(_on_id_token)
@@ -40,6 +48,7 @@ func start(kind: String, options: Dictionary) -> void:
 	_request_token()
 
 func stop() -> void:
+	_economy_http.cancel_request()
 	active = false
 	pending = false
 	_waiting_for_identity = false
@@ -73,6 +82,10 @@ func _process(_delta: float) -> void:
 		_next_attempt = 0
 		_connect_until = now + CONNECT_TIMEOUT
 		_request_token()
+	if _kind in HTTP_ACTIONS:
+		if _connect_until != 0 and now >= _connect_until:
+			_fail_economy("ECONOMY_UNAVAILABLE")
+		return
 	if not _socket_started and _connect_until == 0:
 		return
 	socket.poll()
@@ -115,7 +128,7 @@ func _handle_message(value: Dictionary) -> void:
 				move_rejected.emit()
 			else:
 				var code := str(value.get("code", "room_unavailable"))
-				if code != "entry_unavailable":
+				if code != "entry_unavailable" or _kind in ["public", "public_create", "public_join"]:
 					stop()
 				request_failed.emit(code)
 
@@ -139,25 +152,38 @@ func _on_identity_ready(_uid: String, _nickname: String) -> void:
 
 func _on_identity_unavailable(_error: String) -> void:
 	if active and _waiting_for_identity:
-		stop()
-		status_changed.emit("ONLINE_SIGN_IN")
+		if _kind in HTTP_ACTIONS:
+			_fail_economy("ONLINE_SIGN_IN")
+		else:
+			stop()
+			status_changed.emit("ONLINE_SIGN_IN")
 
 func _on_id_token(token: String) -> void:
 	if not active or not _waiting_for_identity:
 		return
 	_waiting_for_identity = false
-	if token.is_empty():
+	if token.is_empty() and _kind in HTTP_ACTIONS:
+		_fail_economy("ONLINE_SIGN_IN")
+	elif token.is_empty():
 		_retry()
 	else:
-		_open(ENDPOINT, token)
+		_open(str(ProjectSettings.get_setting("paqon/backend_ws", ENDPOINT)), token)
 
 func _open(endpoint: String, token: String) -> void:
+	if _kind in HTTP_ACTIONS:
+		_connect_until = 0
+		var base := endpoint.replace("wss://", "https://").replace("ws://", "http://").get_base_dir()
+		var method := HTTPClient.METHOD_POST if _kind == "bonus" else HTTPClient.METHOD_GET
+		if _economy_http.request(base + "/" + _kind, ["Authorization: Bearer " + token], method) != OK:
+			_fail_economy("ECONOMY_UNAVAILABLE")
+		return
 	socket = WebSocketPeer.new()
 	socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + token])
 	var query := "?deck=%d&speed=%s" % [_options.deck, _options.speed]
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, _options.code.uri_encode()]
+	query += "&nickname=" + GuestIdentity.nickname.uri_encode()
 	if _fresh:
 		query += "&new=1"
 	if socket.connect_to_url(endpoint + query) != OK:
@@ -179,3 +205,16 @@ func _retry() -> void:
 	_next_attempt = Time.get_ticks_msec() + RETRY_DELAYS[_attempts]
 	_attempts += 1
 	status_changed.emit("ONLINE_RECONNECTING")
+
+
+func _on_economy_result(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var value: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if result != HTTPRequest.RESULT_SUCCESS or status != 200 or not value is Dictionary:
+		_fail_economy("ECONOMY_UNAVAILABLE")
+		return
+	stop()
+	economy_received.emit(value)
+
+func _fail_economy(key: String) -> void:
+	stop()
+	economy_failed.emit(key)

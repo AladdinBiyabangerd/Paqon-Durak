@@ -1,5 +1,6 @@
 extends Control
 
+const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Design = preload("res://scripts/table_theme.gd")
 
 @onready var safe_margins: MarginContainer = $TəhlükəsizSahə
@@ -13,6 +14,14 @@ var design_height := Design.HEIGHT
 
 func _ready() -> void:
 	background.color = Design.PALETTE.bg
+	var lobby_background := LobbyTheme.backdrop()
+	lobby_background.z_index = board.lobby.z_index - 1
+	add_child(lobby_background)
+	move_child(lobby_background, background.get_index() + 1)
+	lobby_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board.lobby.visibility_changed.connect(func(): lobby_background.visible = board.lobby.visible)
+	lobby_background.visible = board.lobby.visible
+	board.lobby.reparent(safe_margins, false)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--safe-insets="):
 			var values := arg.trim_prefix("--safe-insets=").split(",")

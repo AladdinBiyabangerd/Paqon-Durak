@@ -14,21 +14,17 @@ const Scenario = preload("res://scripts/scenario.gd")
 const Phase = Scenario.Phase
 const Podkidnoy = preload("res://scripts/podkidnoy.gd")
 const OnlineMatch = preload("res://scripts/online_match.gd")
-const OnlineLobby = preload("res://scripts/online_lobby.gd")
+const LobbyShell = preload("res://scripts/lobby_shell.gd")
 const OnlineConnection = preload("res://scripts/online_connection.gd")
 const RULE_MONEY = preload("res://assets/rule-money.svg")
 const RULE_TOKEN = preload("res://assets/rule-token.svg")
-const RULE_PLAYERS = preload("res://assets/rule-players.svg")
 const RULE_CARDS = preload("res://assets/rule-cards.svg")
 const RULE_PLAY = preload("res://assets/rule-play.svg")
 const RULE_FAST = preload("res://assets/rule-fast.svg")
-const RULE_TRANSFER = preload("res://assets/rule-transfer.svg")
 const VELVET_SHADER = preload("res://scripts/velvet_background.gdshader")
 const VELVET_ART_PATH := "res://assets/qiz-qalasi.jpg"
 const DISPLAY_FONT = preload("res://assets/Fraunces.ttf")
 const TURN_TIMES_MS := {"NORMAL": 18_000, "FAST": 12_000}
-const ONLINE_FEES := [0, 100, 1000, 10000, 100000, 1000000, 10000000]
-const ONLINE_FEE_LABELS := ["0", "100", "1 000", "10 000", "100 000", "1 000 000", "10 000 000"]
 const ENTRY_FEES := {"ENTRY_1": 1, "ENTRY_2": 2, "ENTRY_5": 5}
 const TURN_VIBRATION_MS := 75
 const CARD_TRAVEL := 0.22
@@ -44,7 +40,8 @@ var preview := ""
 var state: Scenario = Scenario.new()
 var online := OnlineConnection.new()
 var online_status := ""
-var lobby := OnlineLobby.new()
+var lobby := LobbyShell.new()
+var lobby_api := OnlineConnection.new()
 var online_flights: Dictionary = {}
 var online_move_origin := Vector2.ZERO
 var google_prompt_pending := false
@@ -57,10 +54,7 @@ var previous_turn_deadline := 0
 var dense := false
 var entry_option := "ENTRY_1"
 var speed_option := "NORMAL"
-var player_count := 2
-var online_mode := "podkidnoy"
-var throw_rule := "all"
-var online_fee_index := 0
+var free_practice := false
 const PALETTE = Design.PALETTE
 const LAYOUT = Design.LAYOUT
 var buttons: Dictionary = {}
@@ -112,18 +106,6 @@ func _ready() -> void:
 		var option := "DECK_%d" % deck_size
 		_add_button(option, _select_rule.bind(option))
 	_add_button("DEAL", _deal_or_restart)
-	_add_button("ONLINE", _open_online_lobby)
-	_add_button("PLAYERS", func(): _setup_choices(
-		["2", "3", "4", "5", "6"], player_count - 2,
-		func(index): player_count = index + 2))
-	_add_button("MODE_POD", _set_online_mode.bind("podkidnoy"))
-	_add_button("MODE_TRANSFER", _set_online_mode.bind("perevodnoy"))
-	_add_button("THROW_RULE", func(): _setup_choices(
-		[tr("LOBBY_ALL"), tr("LOBBY_NEIGHBORS")], int(throw_rule == "neighbors"),
-		func(index): throw_rule = ["all", "neighbors"][index]))
-	_add_button("ONLINE_ENTRY", func(): _setup_choices(ONLINE_FEE_LABELS, online_fee_index,
-		func(index): online_fee_index = index))
-	_add_button("ACCOUNT", _show_account)
 	GuestIdentity.google_sign_in_status.connect(_show_google_status)
 	GuestIdentity.ready_for_online_play.connect(_on_account_ready)
 	GuestIdentity.unavailable.connect(func(_error: String):
@@ -141,10 +123,18 @@ func _ready() -> void:
 	add_child(lobby)
 	lobby.z_index = 10
 	lobby.requested.connect(_start_online)
-	lobby.closed.connect(_reset)
+	lobby.room_left.connect(_reset)
 	lobby.start_requested.connect(online.start_room)
-	lobby.resized.connect(_place_lobby)
-	lobby.minimum_size_changed.connect(_fit_lobby.call_deferred)
+	lobby.account_requested.connect(_show_account)
+	add_child(lobby_api)
+	lobby.data_requested.connect(func(kind: String): lobby_api.start(kind, {}))
+	lobby_api.economy_received.connect(lobby.accept_data)
+	lobby_api.economy_failed.connect(lobby.reject_data)
+	lobby.practice_requested.connect(_start_practice)
+	if scenario_mode:
+		lobby.hide()
+	else:
+		lobby.refresh_balance.call_deferred()
 	for mode in ["attack", "defend", "full"]:
 		if "--preview-" + mode in args:
 			_start_preview(mode)
@@ -189,23 +179,6 @@ func _add_button(key: String, action: Callable) -> void:
 		button.draw.connect(_draw_hud_icon.bind(button, key))
 
 func _rule_button_content(key: String) -> Dictionary:
-	match key:
-		"PLAYERS":
-			var text := "%s · %d" % [tr("PLAYERS"), player_count]
-			return {"icon": RULE_PLAYERS, "text": text, "name": text}
-		"MODE_POD", "MODE_TRANSFER":
-			var text := tr("PODKIDNOY" if key == "MODE_POD" else "TRANSFER_SHORT")
-			return {"icon": RULE_CARDS if key == "MODE_POD" else RULE_TRANSFER, "text": text, "name": text}
-		"THROW_RULE":
-			var text := tr("LOBBY_ALL" if throw_rule == "all" else "LOBBY_NEIGHBORS")
-			return {"icon": RULE_PLAYERS, "text": text, "name": "%s · %s" % [tr("LOBBY_THROW"), text]}
-		"ONLINE_ENTRY":
-			var text := "%s · %s" % [tr("LOBBY_CHIPS"), ONLINE_FEE_LABELS[online_fee_index]]
-			return {"icon": RULE_TOKEN, "text": text, "name": text}
-	if key == "ACCOUNT":
-		return {"icon": RULE_PLAYERS, "text": tr("ACCOUNT"), "name": tr("ACCOUNT")}
-	if key == "ONLINE":
-		return {"icon": RULE_PLAYERS, "text": tr("ONLINE"), "name": tr("ONLINE")}
 	if key == "DEAL":
 		return {"icon": RULE_MONEY, "text": tr("PAY_FEE_SHORT") % _entry_fee(),
 			"name": tr("DEAL_FEE") % _entry_fee()}
@@ -240,25 +213,7 @@ func _draw_rule_button(button: Button, key: String) -> void:
 			mark + Vector2(6, -4)]), ink, 2, true)
 
 func _rule_selected(key: String) -> bool:
-	return key in [entry_option, speed_option, deck_option,
-		"MODE_POD" if online_mode == "podkidnoy" else "MODE_TRANSFER"]
-
-func _set_online_mode(mode: String) -> void:
-	online_mode = mode
-	_sync_buttons()
-
-func _setup_choices(values: Array, selected_index: int, choose: Callable) -> void:
-	var popup := PopupMenu.new()
-	popup.theme = lobby.theme
-	for index in values.size():
-		popup.add_radio_check_item(values[index], index)
-		popup.set_item_checked(index, index == selected_index)
-	popup.id_pressed.connect(func(index: int):
-		choose.call(index)
-		_sync_buttons())
-	popup.popup_hide.connect(popup.queue_free)
-	add_child(popup)
-	popup.popup_centered(Vector2i(Design.ACCOUNT_DIALOG_WIDTH, 0))
+	return key in [entry_option, speed_option, deck_option]
 
 func _select_rule(option: String) -> void:
 	if state.phase != Phase.READY:
@@ -272,7 +227,7 @@ func _select_rule(option: String) -> void:
 	_sync_buttons()
 
 func _entry_fee() -> int:
-	return ENTRY_FEES[entry_option]
+	return 0 if free_practice else ENTRY_FEES[entry_option]
 
 func _turn_limit_ms() -> int:
 	return TURN_TIMES_MS[speed_option]
@@ -286,7 +241,7 @@ func _sync_buttons() -> void:
 	for key in buttons:
 		var button: Button = buttons[key]
 		button.visible = (
-			(setup and not lobby.visible and Design.SETUP_CONTROLS.has(key))
+			(setup and scenario_mode and not lobby.visible and Design.SETUP_CONTROLS.has(key))
 			or (completed and (key == "BACK_SETUP" or key == "DEAL" and not watching))
 			or (not setup and not lobby.visible and key in ["EXIT", "SOUND", "RULES"])
 			or (not setup and not completed and not state is OnlineMatch and key == "CHAT")
@@ -330,6 +285,9 @@ func _sync_buttons() -> void:
 			if state is OnlineMatch:
 				button.text = tr("RETRY" if (state as OnlineMatch).result.is_empty() else "RESTART")
 				button.accessibility_name = button.text
+			elif free_practice:
+				button.text = tr("RESTART")
+				button.accessibility_name = button.text
 		elif key == "UNDO":
 			button.text = tr("UNDO") % UNDO_TOKENS
 			button.tooltip_text = button.text
@@ -368,8 +326,10 @@ func _sync_buttons() -> void:
 		button.size = rect.size
 		button.queue_redraw()
 
-func _reset() -> void:
+func _reset(show_shell := true) -> void:
+	free_practice = false
 	online.stop()
+	lobby_api.stop()
 	lobby.hide()
 	lobby.room_code = ""
 	online_flights.clear()
@@ -392,6 +352,8 @@ func _reset() -> void:
 	pickup_origin.clear()
 	pickup_progress = 1.0
 	hint_override = ""
+	if show_shell and not scenario_mode:
+		lobby.open()
 	_sync_buttons()
 
 func _build_timeline() -> void:
@@ -423,7 +385,9 @@ func _deal_or_restart() -> void:
 	if state.phase not in [Phase.READY, Phase.COMPLETE] or pickup_progress < 1.0 or manat < _entry_fee():
 		return
 	manat -= _entry_fee()
-	_reset()
+	var practice := free_practice
+	_reset(false)
+	free_practice = practice
 	if scenario_mode:
 		state.deal(dense, 2)
 	else:
@@ -437,45 +401,35 @@ func _deal_or_restart() -> void:
 
 func _open_online_lobby() -> void:
 	_reset()
-	lobby.configure({
-		"deck": deck_option.get_slice("_", 1).to_int(),
-		"players": player_count,
-		"speed": "fast" if speed_option == "FAST" else "normal",
-		"mode": online_mode,
-		"throw": throw_rule,
-		"entry": ONLINE_FEES[online_fee_index],
-	})
-	_place_lobby()
-	_sync_buttons()
 
-func _fit_lobby() -> void:
-	lobby.size = Vector2(Design.LOBBY_WIDTH, lobby.get_combined_minimum_size().y)
-	_place_lobby()
-
-func _place_lobby() -> void:
-	lobby.position = Vector2((Design.WIDTH - Design.LOBBY_WIDTH) / 2.0,
-		(Design.HEIGHT + extra_height - lobby.size.y) / 2.0)
+func _start_practice(deck: int, speed: String) -> void:
+	deck_option = "DECK_%d" % deck
+	speed_option = "FAST" if speed == "fast" else "NORMAL"
+	free_practice = true
+	_deal_or_restart()
 
 func _start_online(kind: String, options: Dictionary) -> void:
-	_reset()
+	_reset(false)
 	lobby.room_code = options.code if kind in ["join", "watch"] else ""
+	if kind in ["create", "join", "watch"]:
+		lobby.select_tab(LobbyShell.Tab.PRIVATE, false)
 	state = OnlineMatch.new()
 	state.phase = Phase.RIVAL
 	props.reroll()
 	deal_progress = 1.0
+	lobby.show()
 	online.start(kind, options)
 
 func _show_private_lobby(view: Dictionary) -> void:
 	lobby.show_room(view)
-	_place_lobby()
 	_sync_buttons()
 
 func _online_request_failed(code: String) -> void:
-	if code == "entry_unavailable" and lobby.visible:
+	if code == "entry_unavailable" and online.active and lobby.visible:
 		lobby.show_error("LOBBY_ENTRY_UNAVAILABLE")
 		return
-	_open_online_lobby()
-	lobby.show_error("LOBBY_ROOM_UNAVAILABLE")
+	_reset()
+	lobby.show_error("LOBBY_ENTRY_UNAVAILABLE" if code == "entry_unavailable" else "LOBBY_ROOM_UNAVAILABLE")
 
 func _apply_online_snapshot(view: Dictionary) -> void:
 	if not state is OnlineMatch:
@@ -496,7 +450,7 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	hint_override = ""
 	online_status = ""
 	turn_deadline = Time.get_ticks_msec() + int(view.remaining_ms) if view.deadline_ms > 0 else 0
-	if _your_turn() and not was_your_turn and OS.has_feature("mobile"):
+	if _your_turn() and not was_your_turn and OS.has_feature("mobile") and lobby.vibration:
 		Input.vibrate_handheld(TURN_VIBRATION_MS)
 	if state.phase != Phase.COMPLETE:
 		_animate_online_snapshot(match_state, previous_center, previous_hand,
@@ -554,8 +508,13 @@ func _transfer_selected() -> void:
 func _set_online_status(status: String) -> void:
 	if not state is OnlineMatch:
 		return
-	if lobby.visible:
-		lobby.hide()
+	if lobby.visible and (state as OnlineMatch).match_id.is_empty():
+		if online.active:
+			lobby.show_waiting(status)
+		else:
+			_reset()
+			lobby.show_error(status)
+		return
 	online_status = status
 	turn_deadline = 0
 	selected = ""
@@ -575,7 +534,7 @@ func _set_phase(phase: int) -> void:
 	turn_deadline = 0
 	if _your_turn() or (phase == Phase.RIVAL and not state is Podkidnoy):
 		turn_deadline = Time.get_ticks_msec() + _turn_limit_ms()
-	if _your_turn() and not was_your_turn and OS.has_feature("mobile"):
+	if _your_turn() and not was_your_turn and OS.has_feature("mobile") and lobby.vibration:
 		Input.vibrate_handheld(TURN_VIBRATION_MS)
 	_sync_buttons()
 
@@ -643,7 +602,6 @@ func set_playfield(playfield_size: Vector2) -> void:
 	var next_extra := maxf(0.0, playfield_size.y - Design.HEIGHT)
 	if not is_equal_approx(next_extra, extra_height):
 		extra_height = next_extra
-		_place_lobby()
 		_sync_buttons()
 
 func _hand_pose(index: int, card: String) -> Transform2D:
@@ -1056,6 +1014,7 @@ func _sound_label() -> String:
 
 func _toggle_sound() -> void:
 	AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+	lobby.save_preferences()
 	_sync_buttons()
 
 func _confirm_exit() -> void:
@@ -1121,13 +1080,16 @@ func _show_google_status(status: String) -> void:
 	_style_account_dialog(dialog)
 	_open_dialog(dialog)
 
-func _on_account_ready(_uid: String, _name: String) -> void:
+func _on_account_ready(_uid: String, account_name: String) -> void:
+	lobby.identity_changed(account_name)
 	if google_prompt_pending and GuestIdentity.provider == "google":
 		google_prompt_pending = false
 		if state.phase == Phase.READY:
 			_show_account()
 
 func _style_account_dialog(dialog: AcceptDialog) -> void:
+	if lobby.visible:
+		lobby.style_dialog(dialog)
 	var label := dialog.get_label()
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = Design.ACCOUNT_DIALOG_WIDTH
@@ -1389,6 +1351,7 @@ func _run_checks() -> void:
 	get_tree().quit()
 
 func _start_preview(mode: String) -> void:
+	lobby.hide()
 	preview = mode
 	props.reroll()
 	state.deal(mode == "full", 2)

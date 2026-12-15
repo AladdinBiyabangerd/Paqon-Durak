@@ -19,13 +19,13 @@ Play üçün **Android Play** ixrac profili AAB yaradır. Buraxılış açarın�
 
 ### Onlayn 1v1
 
-**Onlayn oyun** bölməsində 2–6 nəfərlik açıq masaya qoşulmaq və ya kodla özəl otaq açmaq olar. Özəl otağın sahibi ən azı iki nəfər qoşulanda oyunu başlada və boş yerləri botlarla doldura bilər. Oyun başladıqdan sonra otaq kodu ilə **İzlə** seçimi açıq kartları və gedişləri göstərir. AppBackend kartları paylayır, gedişləri yoxlayır və nəticəni PostgreSQL-ə yazır. Bağlantı kəsildikdə oyunçu eyni hesabla matça qayıdır. Canlı xidmətin konfiqurasiyasında `pagon` tətbiqi aktiv olmalıdır.
+**Açıq** bölməsində 2–6 nəfərlik açıq masalara baxıb seçilən masaya qoşulmaq olar. **Özəl** bölməsi otaq kodu ilə qoşulmağa, oyunu izləməyə və özəl otaq yaratmağa imkan verir. Özəl otağın sahibi ən azı iki nəfər qoşulanda oyunu başlada və boş yerləri botlarla doldura bilər. Oyun başladıqdan sonra otaq kodu ilə **İzlə** seçimi açıq kartları və gedişləri göstərir. AppBackend kartları paylayır, gedişləri yoxlayır və nəticəni PostgreSQL-ə yazır. Bağlantı kəsildikdə oyunçu eyni hesabla matça qayıdır. Canlı xidmətin konfiqurasiyasında `pagon` tətbiqi aktiv olmalıdır.
 
 ## Sınaq
 
 Yoxlamalar ayrıca izlənir. Android-də bir əllə istifadə, sıx əl, iki telefonla canlı matç və Google girişi cihaz sınaqlarına daxildir.
 
-Oyun ayarlarında giriş haqqını, 18 və ya 12 saniyəlik sürəti və 24, 36 və ya 52 kartlıq dəsti seçin. **Payla** düyməsindən sonra ilk hücumçu müəyyənləşir. Kartı iki dəfə toxunaraq və ya masaya sürükləyərək oynayın. Matçın sonunda **Yenidən başla** yeni dəst paylayır.
+**Oyun yarat** bölməsində masa tipini, sürəti, kart dəstini və onlayn masa qaydalarını seçin. Yerli botla oyun üçün **Profil → Pulsuz məşq** və ya **Oyun yarat → Məşq** seçin. Kartı iki dəfə toxunaraq və ya masaya sürükləyərək oynayın. Matçın sonunda **Yenidən başla** yeni dəst paylayır.
 
 ### Mərhələ 1-in sabit ssenarisi
 
@@ -38,7 +38,7 @@ Köhnə ssenarini avtomatik yoxlamaq üçün `godot --headless -- --verify` əmr
 
 ## Masa görünüşünün sınağı
 
-Godot-da **F5** düyməsini basın, sonra **Payla** seçin. Oyun pəncərəsini birbaşa sınaq vəziyyətində açmaq üçün layihə qovluğundan bu əmrləri icra edin.
+Godot-da **F5** düyməsini basın, sonra **Profil → Pulsuz məşq** seçin. Oyun pəncərəsini birbaşa sınaq vəziyyətində açmaq üçün layihə qovluğundan bu əmrləri icra edin.
 
 - `godot -- --preview-attack` — müdafiə kartı masaya qoyulandan sonra **Bitdi** düyməsi.
 - `godot -- --preview-defend` — oynana bilən **7♥** və **Götür** düyməsi.
@@ -84,6 +84,23 @@ Məxmər çayxana masasında bir oyunçu və bir yerli bot üçün tam oflayn ma
 - **Mərhələ 2.** İki nəfərlik oflayn masada 24, 36 və 52 kartlıq dəst, normal və sürətli rejim, «Başlat» və yenidən oynamaq. Mövcud 18 və 12 saniyəlik növbə vaxtları saxlanılır. «At» üçün yuxarıdakı Podkidnoy tətbiq edilir, «klassik» əsas nəticə qaydası kimi işləyir. Yerli sınaq balansı ilə giriş haqqı seçimi saxlanılır.
 - **Mərhələ 3 tamamlanıb.** Açıq masa axtarışı və serverin idarə etdiyi onlayn 1v1 matç canlı AppBackend-də işləyir. Firebase girişini, matça yenidən qoşulmanı və nəticənin PostgreSQL-də saxlanmasını əhatə edir.
 - **Mərhələ 4 tamamlanıb.** 2, 3, 4, 5 və 6 nəfərlik masalar, «qonşular / tümü» seçimləri və «Özəl oyun». Özəl masa otaq kodu ilə açılır. Masada kart animasiyaları, yer üzrə rol nişanları və tamaşaçı görünüşü var. Çoxoyunçulu masada 24 kartla ilkin 6 kartlıq paylamadan sonra kozır üçün kart qalmalıdır, buna görə 24 kart seçimi 2 və 3 nəfərlik masalarla məhdudlaşır.
-- **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Özəl masada giriş haqqı oyun başlayanda serverdə tutulur. Məğlub olan oyunçu istisna olmaqla, insan oyunçular bankı bölüşür. Heç-heçədə giriş haqqı geri qaytarılır. Aşkarlanmış bağlantı itkisindən sonra altı saniyə ərzində qayıtmayan oyunçu məğlub sayılır.
+- **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Onlayn masada giriş haqqı oyun başlayanda serverdə tutulur. Məğlub olan oyunçu istisna olmaqla, insan oyunçular bankı bölüşür. Heç-heçədə giriş haqqı geri qaytarılır. Aşkarlanmış bağlantı itkisindən sonra altı saniyə ərzində qayıtmayan oyunçu məğlub sayılır.
 
 Rejim seçimlərinə «At / pas keç», «qonşular / tümü», «hileli / adil oyun» və «klassik / bərabərlik» daxildir. «Pas keç», «hileli» və «bərabərlik» rejimlərinin gedişə və nəticəyə təsiri ayrıca müəyyənləşdirilməlidir. «Qonşular / tümü» üçün kart əlavə edə bilən yerlər çoxoyunçulu qaydalarda dəqiqləşdirilməlidir.
+
+### Mərhələ 5 · Fiş balansı və reytinq
+
+**Profil → Fiş və reytinq** server balansını göstərir. İlk təsdiqlənmiş onlayn girişdə hesaba bir dəfə 1 000 virtual fiş verilir. Gündəlik bonus 100 fişdir və UTC təqvim günü üzrə bir dəfə götürülə bilər. Fişlər nağdlaşdırılmır.
+
+Açıq insan masasında serverin qalib kimi qeyd etdiyi oyunçu bir qələbə qazanır. Heç-heçə, özəl masa və botlu matç reytinqə daxil edilmir. Həftə bazar ertəsi UTC vaxtı ilə başlayır. Hər siyahı ilk 10 yeri göstərir. **Pulsuz məşq** internet və balans tələb etmədən yerli botla matç açır.
+
+Yeni ekran üçün AppBackend-də 034-cü miqrasiya və yeni profil/bonus marşrutları tələb olunur. Qapalı Play sınağı üçün **Android Play** profili ilə buraxılış imzalı AAB yığılır. Staging quruluşu üçün `project.godot` faylında `[paqon]` bölməsinə `backend_ws` dəyəri kimi staging xidmətinin `wss://…/v1/apps/pagon/game/ws` ünvanını yazın. Firebase konfiqurasiyası həmin mühitdə qəbul edilən layihəyə aid olmalıdır.
+
+### Dörd bölməli lobbi
+
+- **Profil** son masa qaydaları ilə fişsiz sürətli oyun axtarır. Pulsuz məşq, reytinq, qaydalar və ayarlar da buradadır.
+- **Açıq** serverdə gözləyən masaları göstərir. Rejim, yer sayı və mərcə görə süzün və seçdiyiniz masaya qoşulun.
+- **Özəl** altı simvolluq kodla qoşulma və izləmə, həmçinin yaradılan otağın kodunu kopyalama imkanı verir.
+- **Oyun yarat** açıq, özəl və məşq masalarının seçimlərini saxlayır. 24 kart yalnız 2–3 nəfərlə, 52 kart isə yerli məşqdə seçilir.
+
+Açıq masaların siyahısı AppBackend-in `GET /v1/apps/pagon/game/tables` marşrutunu və `public_create` / `public_join` WebSocket əməliyyatlarını tələb edir.

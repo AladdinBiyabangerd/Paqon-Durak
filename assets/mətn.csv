@@ -134,5 +134,57 @@ ONLINE_WATCH_DONE,Oyun bitdi
 ONLINE_WATCH_LOSER,Uduzan yer %d
 ONLINE_DISCONNECT,Bağlantı itkisi
 ONLINE_TRANSFER,Ötür
-LOBBY_ENTRY_PRIVATE,Ödənişli masa üçün özəl otaq yaradın
 OFFLINE_ENTRY,Yerli oyun haqqı
+ECONOMY_TITLE,Fiş və reytinq
+ECONOMY_BALANCE,%d fiş
+ECONOMY_CLAIMED,Bugünkü bonus alınıb
+ECONOMY_BONUS,Gündəlik bonus · +%d fiş
+ECONOMY_WEEKLY,Həftəlik
+ECONOMY_OVERALL,Ümumi
+ECONOMY_EMPTY,Hələ qələbə qeydə alınmayıb.
+ECONOMY_WINS,%d qələbə
+ECONOMY_RETRY,Yenidən yoxla
+ECONOMY_UNAVAILABLE,Fiş və reytinq məlumatı yüklənmədi.
+PRACTICE,Pulsuz məşq
+SHELL_PROFILE,Profil
+SHELL_OPEN,Açıq
+SHELL_PRIVATE,Özəl
+SHELL_CREATE,Oyun yarat
+SHELL_GUEST,Qonaq
+SHELL_QUICK,Sürətli oyun
+SHELL_FRIENDS,Dostlar
+SHELL_FRIENDS_PLACEHOLDER,Dost siyahısı növbəti buraxılışda açılacaq.
+SHELL_DESIGN,Əşyalar / Dizayn
+SHELL_ACTIVE_THEME,Aktiv masa görünüşü
+SHELL_ACTIVE_DECK,Aktiv kart dizaynı
+SHELL_DECK_NAME,Şəbəkəli kartlar
+SHELL_RULES,Qaydalar
+SHELL_SETTINGS,Ayarlar
+SHELL_OPEN_TITLE,Açıq masalar
+SHELL_PRIVATE_TITLE,Özəl otaqlar
+SHELL_ANY,Hamısı
+SHELL_ALL_PLAYERS,Bütün oyunçular
+SHELL_ANY_BET,Bütün mərc pillələri
+SHELL_REFRESH,Yenilə
+SHELL_TABLES_LOADING,Məlumat yüklənir…
+SHELL_NO_TABLES,Filtrlərə uyğun açıq masa yoxdur.
+SHELL_JOIN_CODE,Otaq kodu ilə qoşul
+SHELL_PRIVATE_HINT,Dostlarınıza qoşulmaq üçün otaq kodunu paylaşın.
+SHELL_SETUP_ROOM,Otağı qur
+SHELL_COPIED,Kod kopyalandı
+SHELL_ROOM_TYPE,Otaq tipi
+SHELL_TRAINING_SHORT,Məşq
+SHELL_BET,Mərc
+SHELL_PLAYERS,Oyunçular
+SHELL_START,Oyunu başlat
+SHELL_CREATE_ROOM,Otaq yarat
+SHELL_CARD_COUNT,%d kart
+SHELL_SECONDS,%d san
+SHELL_24_LIMIT,24 kartlıq dəst 2–3 oyunçulu masalar üçündür.
+SHELL_SOUND,Səs
+SHELL_VIBRATION,Vibrasiya
+SHELL_LANGUAGE,Dil
+SHELL_PLAYER_COUNT,%d nəfər
+SHELL_WAIT_FOR_PLAYER,Başlamaq üçün ən azı iki oyunçu lazımdır.
+SHELL_ROOM_PREVIEW,Nümunə masa
+SHELL_BALANCE_PENDING,Fiş balansı hələ təsdiqlənməyib
