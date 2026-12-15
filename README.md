@@ -5,7 +5,13 @@ Məxmər çayxana yerli bota qarşı oflayn Podkidnoy oynamaq üçün Azərbayca
 ## İşə salma
 
 - Kompüterdə `project.godot` faylını Godot 4-ə idxal edin və **F5** ilə layihənin əsas səhnəsini açın. Quruluş Godot 4.7.2 ilə yığılıb.
-- Android-də ayrıca sınaq lazım olanda APK yaratmaq üçün Godot-da Android ixrac şablonlarını və SDK-nı qurun, sonra **Android** ixrac profilini seçin.
+- Android APK yaratmaq üçün Godot 4.7.2 ixrac şablonunu və Android SDK-nı qurun. Təmiz iş qovluğunda **Project → Setup Android Build** ilə şablonu quraşdırın, sonra layihədəki Gradle və Java dəyişikliklərini `git restore -- android/build` əmri ilə bərpa edin. Firebase Console-dan `az.paqon.durak` tətbiqinin `google-services.json` faylını endirib `android/build/google-services.json` yoluna yerləşdirin. **Android** ixrac profili Gradle ilə yığılır.
+
+### Qonaq hesabı
+
+Android oyunu açıldıqda Firebase-də saxlanmış sessiya bərpa olunur və ya anonim hesab yaradılır. Firestore-da hesabın adı varsa, eyni ad götürülür. Yeni ad `nickOwners` və `nicknames` kolleksiyalarında bir tranzaksiyada saxlanılır. `GuestNickname.java` müvəqqəti `Paqon_XXXXXXXX` formatını yaradır. Format dəyişəndə `firestore.rules` faylındakı yeni ad yoxlaması da uyğunlaşdırılmalıdır. Mövcud adlar saxlanılır.
+
+Buludda qonaq girişini qoşmaq üçün Firebase layihəsində **Anonymous** giriş metodu, Cloud Firestore və layihədəki Firestore qaydaları aktiv olmalıdır. Qonaq girişi atlandıqda yerli oflayn oyun işləyir.
 
 ## Sınaq
 

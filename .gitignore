@@ -2,3 +2,13 @@
 .DS_Store
 
 *.apk
+
+/android/.build_version
+/android/build/*
+!/android/build/build.gradle
+!/android/build/settings.gradle
+!/android/build/src/
+/android/build/src/*
+!/android/build/src/main/
+/android/build/src/main/*
+!/android/build/src/main/java/

@@ -5,6 +5,9 @@ config/name="Paqon Durak"
 run/main_scene="res://table.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
+[autoload]
+GuestIdentity="*res://scripts/guest_identity.gd"
+
 [display]
 window/size/viewport_width=432
 window/size/viewport_height=864

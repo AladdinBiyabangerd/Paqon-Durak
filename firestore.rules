@@ -1,0 +1,37 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validName(nickname, key) {
+      return nickname is string
+        && nickname.matches('^Paqon_[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$')
+        && nickname.lower() == key;
+    }
+
+    match /nickOwners/{uid} {
+      allow get: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['key', 'nickname', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && validName(request.resource.data.nickname, request.resource.data.key)
+        && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.key)).data.uid == uid
+        && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.key)).data.nickname
+          == request.resource.data.nickname;
+    }
+
+    match /nicknames/{key} {
+      allow get: if request.auth != null;
+      allow create: if owns(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid', 'nickname', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && validName(request.resource.data.nickname, key)
+        && getAfter(/databases/$(database)/documents/nickOwners/$(request.auth.uid)).data.key == key
+        && getAfter(/databases/$(database)/documents/nickOwners/$(request.auth.uid)).data.nickname
+          == request.resource.data.nickname;
+    }
+  }
+}
