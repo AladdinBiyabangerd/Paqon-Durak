@@ -19,7 +19,7 @@ Play üçün **Android Play** ixrac profili AAB yaradır. Buraxılış açarın�
 
 ### Onlayn 1v1
 
-Android-də eyni dəsti və sürəti seçmiş iki oyunçu **Onlayn 1v1** ilə açıq masaya qoşulur. AppBackend kartları paylayır, gedişləri yoxlayır və nəticəni PostgreSQL-ə yazır. Bağlantı kəsildikdə oyunçu eyni hesabla matça qayıdır. Canlı xidmətin konfiqurasiyasında `pagon` tətbiqi aktiv olmalıdır.
+**Onlayn oyun** bölməsində 2–6 nəfərlik açıq masaya qoşulmaq və ya kodla özəl otaq açmaq olar. Özəl otağın sahibi ən azı iki nəfər qoşulanda oyunu başlada və boş yerləri botlarla doldura bilər. Oyun başladıqdan sonra otaq kodu ilə **İzlə** seçimi açıq kartları və gedişləri göstərir. AppBackend kartları paylayır, gedişləri yoxlayır və nəticəni PostgreSQL-ə yazır. Bağlantı kəsildikdə oyunçu eyni hesabla matça qayıdır. Canlı xidmətin konfiqurasiyasında `pagon` tətbiqi aktiv olmalıdır.
 
 ## Sınaq
 
@@ -83,7 +83,7 @@ Məxmər çayxana masasında bir oyunçu və bir yerli bot üçün tam oflayn ma
 
 - **Mərhələ 2.** İki nəfərlik oflayn masada 24, 36 və 52 kartlıq dəst, normal və sürətli rejim, «Başlat» və yenidən oynamaq. Mövcud 18 və 12 saniyəlik növbə vaxtları saxlanılır. «At» üçün yuxarıdakı Podkidnoy tətbiq edilir, «klassik» əsas nəticə qaydası kimi işləyir. Yerli sınaq balansı ilə giriş haqqı seçimi saxlanılır.
 - **Mərhələ 3 tamamlanıb.** Açıq masa axtarışı və serverin idarə etdiyi onlayn 1v1 matç canlı AppBackend-də işləyir. Firebase girişini, matça yenidən qoşulmanı və nəticənin PostgreSQL-də saxlanmasını əhatə edir.
-- **Mərhələ 4.** 2, 3, 4, 5 və 6 nəfərlik masalar, «qonşular / tümü» seçimləri və «Özəl oyun». Özəl masa otaq kodu ilə açılır. Çoxoyunçulu masada 24 kartla ilkin 6 kartlıq paylamadan sonra kozır üçün kart qalmalıdır, buna görə 24 kart seçimi 2 və 3 nəfərlik masalarla məhdudlaşır.
-- **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Giriş haqqı serverdə hesablanır.
+- **Mərhələ 4 tamamlanıb.** 2, 3, 4, 5 və 6 nəfərlik masalar, «qonşular / tümü» seçimləri və «Özəl oyun». Özəl masa otaq kodu ilə açılır. Masada kart animasiyaları, yer üzrə rol nişanları və tamaşaçı görünüşü var. Çoxoyunçulu masada 24 kartla ilkin 6 kartlıq paylamadan sonra kozır üçün kart qalmalıdır, buna görə 24 kart seçimi 2 və 3 nəfərlik masalarla məhdudlaşır.
+- **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Özəl masada giriş haqqı oyun başlayanda serverdə tutulur. Məğlub olan oyunçu istisna olmaqla, insan oyunçular bankı bölüşür. Heç-heçədə giriş haqqı geri qaytarılır. Aşkarlanmış bağlantı itkisindən sonra altı saniyə ərzində qayıtmayan oyunçu məğlub sayılır.
 
 Rejim seçimlərinə «At / pas keç», «qonşular / tümü», «hileli / adil oyun» və «klassik / bərabərlik» daxildir. «Pas keç», «hileli» və «bərabərlik» rejimlərinin gedişə və nəticəyə təsiri ayrıca müəyyənləşdirilməlidir. «Qonşular / tümü» üçün kart əlavə edə bilən yerlər çoxoyunçulu qaydalarda dəqiqləşdirilməlidir.

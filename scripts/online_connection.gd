@@ -3,9 +3,11 @@ extends Node
 signal snapshot_received(view: Dictionary)
 signal status_changed(status: String)
 signal move_rejected
+signal lobby_received(view: Dictionary)
+signal request_failed(code: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
-const RETRY_DELAYS := [1_000, 2_000, 4_000]
+const RETRY_DELAYS := [250, 750, 1_500, 3_000]
 const CONNECT_TIMEOUT := 7_000
 
 var socket := WebSocketPeer.new()
@@ -14,8 +16,8 @@ var pending := false
 var _fresh := false
 var _socket_started := false
 var _waiting_for_identity := false
-var _deck := 36
-var _speed := "normal"
+var _options := {}
+var _kind := ""
 var _attempts := 0
 var _next_attempt := 0
 var _connect_until := 0
@@ -26,11 +28,11 @@ func _ready() -> void:
 	GuestIdentity.unavailable.connect(_on_identity_unavailable)
 	GuestIdentity.id_token_result.connect(_on_id_token)
 
-func start(deck_size: int, speed: String) -> void:
+func start(kind: String, options: Dictionary) -> void:
 	stop()
 	active = true
-	_deck = deck_size
-	_speed = speed
+	_options = options.duplicate()
+	_kind = kind
 	_fresh = true
 	_attempts = 0
 	_connect_until = Time.get_ticks_msec() + CONNECT_TIMEOUT
@@ -58,6 +60,10 @@ func send_command(view: RefCounted, action: String, card := "") -> bool:
 	}))
 	pending = sent == OK
 	return pending
+
+func start_room(bots: bool) -> void:
+	if active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not pending:
+		pending = socket.send_text(JSON.stringify({"action": "start", "bots": bots})) == OK
 
 func _process(_delta: float) -> void:
 	if not active:
@@ -90,6 +96,10 @@ func _handle_message(value: Dictionary) -> void:
 			pending = false
 			_attempts = 0
 			snapshot_received.emit(value)
+		"lobby":
+			pending = false
+			_attempts = 0
+			lobby_received.emit(value)
 		"waiting":
 			_fresh = false
 			_attempts = 0
@@ -101,8 +111,13 @@ func _handle_message(value: Dictionary) -> void:
 			pending = false
 			if value.get("code") == "busy":
 				_retry()
-			else:
+			elif value.get("code") == "invalid_move" or value.get("code") == "invalid_command":
 				move_rejected.emit()
+			else:
+				var code := str(value.get("code", "room_unavailable"))
+				if code != "entry_unavailable":
+					stop()
+				request_failed.emit(code)
 
 func _request_token() -> void:
 	var local_token := OS.get_environment("PAQON_TEST_BEARER")
@@ -139,7 +154,10 @@ func _on_id_token(token: String) -> void:
 func _open(endpoint: String, token: String) -> void:
 	socket = WebSocketPeer.new()
 	socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + token])
-	var query := "?deck=%d&speed=%s" % [_deck, _speed]
+	var query := "?deck=%d&speed=%s" % [_options.deck, _options.speed]
+	if _options.deck != 52 or _kind != "public":
+		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
+			_kind, _options.players, _options.mode, _options.throw, _options.entry, _options.code.uri_encode()]
 	if _fresh:
 		query += "&new=1"
 	if socket.connect_to_url(endpoint + query) != OK:

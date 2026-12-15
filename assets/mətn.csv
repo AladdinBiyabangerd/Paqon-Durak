@@ -82,7 +82,7 @@ MATCH_LOSS,Rəqib qalib gəldi
 MATCH_DRAW,Heç-heçə
 MATCH_LOST_TIME,Vaxt bitdi · Məğlubiyyət
 MATCH_RULES_BODY,"İlk kartı sərbəst oynayın. Əlavə kartın dəyəri masadakı bir kartla eyni olmalıdır. Hücumu eyni mastın daha böyük kartı və ya kozırla vurun. Kozırı yalnız daha böyük kozır vurur. «Pas» raundu bağlayır. «Götür» masadakı kartları müdafiəçinin əlinə verir."
-ONLINE,Onlayn 1v1
+ONLINE,Onlayn oyun
 ONLINE_CONNECTING,Onlayn masaya qoşulur…
 ONLINE_WAITING,Rəqib axtarılır…
 ONLINE_RECONNECTING,Yenidən qoşulur…
@@ -104,3 +104,35 @@ GOOGLE_BUSY,Hesab hazırlanır. Bir az sonra yenidən cəhd et.
 GOOGLE_NO_ACCOUNT,Google hesabı tapılmadı. Cihazda hesab əlavə edib yenidən cəhd et.
 GOOGLE_UNAVAILABLE,Bu quruluşda Google girişi üçün konfiqurasiya çatışmır.
 GOOGLE_FAILED,Google hesabına daxil olmaq olmadı. Yenidən cəhd et.
+LOBBY_PRIVATE,Özəl otaq
+LOBBY_THROW,Əlavə hücum
+LOBBY_NEIGHBORS,Qonşular
+LOBBY_ALL,Hamı
+LOBBY_CHIPS,Fiş
+LOBBY_PUBLIC,Açıq masa
+LOBBY_CREATE,Özəl otaq yarat
+LOBBY_JOIN,Qoşul
+LOBBY_WATCH,İzlə
+LOBBY_CODE,Otaq kodu
+LOBBY_COPY,Kodu kopyala
+LOBBY_SEAT,Yer %d
+LOBBY_EMPTY,Boş
+LOBBY_OCCUPIED,Dolu
+LOBBY_START,Başlat
+LOBBY_BOTS,Botlarla doldur
+LOBBY_WAIT_HOST,Otaq sahibi oyunu başladacaq
+LOBBY_INVALID_CODE,Altı simvolluq otaq kodunu yazın
+LOBBY_INVALID_DECK,Bu masa üçün 36 kart seçin
+LOBBY_ROOM_UNAVAILABLE,Otaq bu əməliyyat üçün əlçatan deyil
+LOBBY_ENTRY_UNAVAILABLE,Giriş haqqı tutulmadı. Balansları yoxlayıb yenidən cəhd edin.
+ONLINE_THROWER,Kart əlavə edə bilər
+ONLINE_FINISHED,Bitirib
+ONLINE_WAITING_SEAT,Gözləyir
+ONLINE_BOT,Bot %d
+ONLINE_SPECTATOR,Tamaşaçı
+ONLINE_WATCH_DONE,Oyun bitdi
+ONLINE_WATCH_LOSER,Uduzan yer %d
+ONLINE_DISCONNECT,Bağlantı itkisi
+ONLINE_TRANSFER,Ötür
+LOBBY_ENTRY_PRIVATE,Ödənişli masa üçün özəl otaq yaradın
+OFFLINE_ENTRY,Yerli oyun haqqı
