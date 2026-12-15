@@ -11,7 +11,11 @@ Məxmər çayxana yerli bota qarşı oflayn Podkidnoy oynamaq üçün Azərbayca
 
 Android oyunu açıldıqda Firebase-də saxlanmış sessiya bərpa olunur və ya anonim hesab yaradılır. Firestore-da hesabın adı varsa, eyni ad götürülür. Yeni ad `nickOwners` və `nicknames` kolleksiyalarında bir tranzaksiyada saxlanılır. `GuestNickname.java` müvəqqəti `Paqon_XXXXXXXX` formatını yaradır. Format dəyişəndə `firestore.rules` faylındakı yeni ad yoxlaması da uyğunlaşdırılmalıdır. Mövcud adlar saxlanılır.
 
-Buludda qonaq girişini qoşmaq üçün Firebase layihəsində **Anonymous** giriş metodu, Cloud Firestore və layihədəki Firestore qaydaları aktiv olmalıdır. Qonaq girişi atlandıqda yerli oflayn oyun işləyir.
+**Hesab** menyusundan qonaq kimi davam etmək və ya Google hesabı ilə daxil olmaq olar. Yeni Google hesabı qonaq hesabına bağlananda həmin Firebase UID-si və ləqəb saxlanılır. Google hesabı əvvəldən istifadə olunubsa, oyunda həmin hesaba keçməzdən əvvəl təsdiq göstərilir.
+
+Firebase-də **Anonymous** və **Google** giriş metodları, Cloud Firestore və layihədəki Firestore qaydaları aktiv olmalıdır. Hər Android imzasının SHA-1 izini Firebase-də `az.paqon.durak` tətbiqinə əlavə etdikdən sonra `google-services.json` faylını yeniləyin. Play-də yayılan versiya üçün **Play App Signing** sertifikatının izi istifadə olunur.
+
+Play üçün **Android Play** ixrac profili AAB yaradır. Buraxılış açarının yolu, alias-ı və şifrəsi Godot ixrac ayarları və ya `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER` və `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD` mühit dəyişənləri ilə verilir. Keystore və şifrə repo xaricində saxlanılır.
 
 ### Onlayn 1v1
 

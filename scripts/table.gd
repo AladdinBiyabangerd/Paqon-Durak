@@ -41,6 +41,7 @@ var preview := ""
 var state: Scenario = Scenario.new()
 var online := OnlineConnection.new()
 var online_status := ""
+var google_prompt_pending := false
 var match_random := RandomNumberGenerator.new()
 var deck_option := "DECK_36"
 var scenario_mode := false
@@ -100,6 +101,12 @@ func _ready() -> void:
 		_add_button(option, _select_rule.bind(option))
 	_add_button("DEAL", _deal_or_restart)
 	_add_button("ONLINE", _start_online)
+	_add_button("ACCOUNT", _show_account)
+	GuestIdentity.google_sign_in_status.connect(_show_google_status)
+	GuestIdentity.ready_for_online_play.connect(_on_account_ready)
+	GuestIdentity.unavailable.connect(func(_error: String):
+		if google_prompt_pending:
+			_show_google_status("google_failed"))
 	_add_button("TAKE", _take)
 	_add_button("PASS", _pass_attack)
 	_add_button("EXIT", _confirm_exit)
@@ -145,6 +152,8 @@ func _add_button(key: String, action: Callable) -> void:
 		button.draw.connect(_draw_hud_icon.bind(button, key))
 
 func _rule_button_content(key: String) -> Dictionary:
+	if key == "ACCOUNT":
+		return {"icon": RULE_PLAYERS, "text": tr("ACCOUNT"), "name": tr("ACCOUNT")}
 	if key == "ONLINE":
 		return {"icon": RULE_PLAYERS, "text": tr("ONLINE"), "name": tr("ONLINE")}
 	if key == "DEAL":
@@ -737,7 +746,6 @@ func _draw_setup() -> void:
 	_label(demo, Vector2(404 - demo_width, 90), 11, PALETTE.muted)
 
 	_draw_rule_fact(Design.SETUP_PLAYERS, "PLAYERS", RULE_PLAYERS, "2")
-	_draw_rule_fact(Design.SETUP_DECK, "DECK_SIZE", RULE_CARDS, deck_option.get_slice("_", 1))
 
 	_label(tr("GAME_SPEED"), Vector2(28, 382), 15, PALETTE.ink)
 	_label(tr("GAME_MODE"), Vector2(28, 478), 15, PALETTE.ink)
@@ -847,6 +855,63 @@ func _confirm_exit() -> void:
 				return
 		_reset())
 	_open_dialog(dialog)
+
+func _show_account() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = tr("ACCOUNT")
+	if GuestIdentity.provider == "google":
+		dialog.dialog_text = tr("ACCOUNT_GOOGLE") % GuestIdentity.nickname
+		dialog.ok_button_text = tr("CLOSE")
+	else:
+		var account_name := GuestIdentity.nickname
+		dialog.dialog_text = tr("ACCOUNT_GUEST") if account_name.is_empty() else tr("ACCOUNT_NICKNAME") % account_name
+		if not GuestIdentity.android_available():
+			dialog.dialog_text = tr("ACCOUNT_ANDROID_ONLY")
+		dialog.ok_button_text = tr("GUEST_CONTINUE")
+		dialog.confirmed.connect(GuestIdentity.ensure_identity)
+		var google := dialog.add_button(tr("GOOGLE_CONTINUE"), true, "google")
+		google.disabled = not GuestIdentity.android_available()
+		dialog.custom_action.connect(func(_action: StringName):
+			dialog.queue_free()
+			google_prompt_pending = true
+			GuestIdentity.continue_with_google())
+	_style_account_dialog(dialog)
+	_open_dialog(dialog)
+
+func _show_google_status(status: String) -> void:
+	google_prompt_pending = false
+	if status == "google_cancelled":
+		return
+	if status == "google_conflict":
+		var confirm := ConfirmationDialog.new()
+		confirm.title = tr("ACCOUNT")
+		confirm.dialog_text = tr("GOOGLE_CONFLICT")
+		confirm.ok_button_text = tr("GOOGLE_SWITCH")
+		confirm.cancel_button_text = tr("CANCEL")
+		confirm.confirmed.connect(func():
+			google_prompt_pending = true
+			GuestIdentity.resolve_google_conflict(true))
+		confirm.canceled.connect(GuestIdentity.resolve_google_conflict.bind(false))
+		_style_account_dialog(confirm)
+		_open_dialog(confirm)
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = tr("ACCOUNT")
+	dialog.dialog_text = tr(status.to_upper())
+	dialog.ok_button_text = tr("CLOSE")
+	_style_account_dialog(dialog)
+	_open_dialog(dialog)
+
+func _on_account_ready(_uid: String, _name: String) -> void:
+	if google_prompt_pending and GuestIdentity.provider == "google":
+		google_prompt_pending = false
+		if state.phase == Phase.READY:
+			_show_account()
+
+func _style_account_dialog(dialog: AcceptDialog) -> void:
+	var label := dialog.get_label()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = Design.ACCOUNT_DIALOG_WIDTH
 
 func _show_rules() -> void:
 	var dialog := AcceptDialog.new()

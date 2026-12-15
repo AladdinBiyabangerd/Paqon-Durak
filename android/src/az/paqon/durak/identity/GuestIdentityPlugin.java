@@ -1,6 +1,23 @@
 package az.paqon.durak.identity;
 
+import android.app.Activity;
+
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
+import androidx.core.content.ContextCompat;
+
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthUserCollisionException;
+import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -12,8 +29,8 @@ import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
 
-import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +38,7 @@ import java.util.Set;
 public final class GuestIdentityPlugin extends GodotPlugin {
     private static final int MAX_NAME_ATTEMPTS = 8;
     private boolean inProgress;
+    private AuthCredential pendingGoogleAccount;
 
     public GuestIdentityPlugin(Godot godot) {
         super(godot);
@@ -34,7 +52,9 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     @Override
     public Set<SignalInfo> getPluginSignals() {
         Set<SignalInfo> signals = new HashSet<>();
-        signals.add(new SignalInfo("guest_identity_result", String.class, String.class, String.class));
+        signals.add(new SignalInfo("guest_identity_result",
+                String.class, String.class, String.class, String.class));
+        signals.add(new SignalInfo("google_sign_in_status", String.class));
         signals.add(new SignalInfo("id_token_result", String.class));
         return signals;
     }
@@ -55,6 +75,104 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public void continueWithGoogle() {
+        runOnUiThread(this::chooseGoogleAccount);
+    }
+
+    @UsedByGodot
+    public void resolveGoogleConflict(boolean switchAccount) {
+        runOnUiThread(() -> {
+            AuthCredential credential = pendingGoogleAccount;
+            pendingGoogleAccount = null;
+            if (!switchAccount || credential == null || inProgress) return;
+            inProgress = true;
+            FirebaseAuth.getInstance().signInWithCredential(credential)
+                    .addOnCompleteListener(result -> {
+                        if (result.isSuccessful() && result.getResult().getUser() != null) {
+                            reserveNickname(result.getResult().getUser(), MAX_NAME_ATTEMPTS);
+                        } else {
+                            googleFailed("google_failed");
+                        }
+                    });
+        });
+    }
+
+    private void chooseGoogleAccount() {
+        if (inProgress) {
+            emitSignal("google_sign_in_status", "google_busy");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            googleFailed("google_failed");
+            return;
+        }
+        int clientId = activity.getResources().getIdentifier(
+                "default_web_client_id", "string", activity.getPackageName());
+        if (clientId == 0) {
+            googleFailed("google_unavailable");
+            return;
+        }
+        inProgress = true;
+        pendingGoogleAccount = null;
+        GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(new GetSignInWithGoogleOption.Builder(activity.getString(clientId)).build())
+                .build();
+        CredentialManager.create(activity).getCredentialAsync(activity, request, null,
+                ContextCompat.getMainExecutor(activity), new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse response) {
+                        if (!(response.getCredential() instanceof CustomCredential)
+                                || !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(response.getCredential().getType())) {
+                            googleFailed("google_failed");
+                            return;
+                        }
+                        String token;
+                        try {
+                            token = GoogleIdTokenCredential.createFrom(response.getCredential().getData()).getIdToken();
+                        } catch (Exception error) {
+                            googleFailed("google_failed");
+                            return;
+                        }
+                        authenticateGoogle(GoogleAuthProvider.getCredential(token, null));
+                    }
+
+                    @Override
+                    public void onError(GetCredentialException error) {
+                        if (error instanceof GetCredentialCancellationException) {
+                            googleFailed("google_cancelled");
+                        } else {
+                            googleFailed(error instanceof NoCredentialException ? "google_no_account" : "google_failed");
+                        }
+                    }
+                });
+    }
+
+    private void authenticateGoogle(AuthCredential credential) {
+        FirebaseAuth auth = FirebaseAuth.getInstance();
+        FirebaseUser user = auth.getCurrentUser();
+        boolean linkGuest = user != null && user.isAnonymous();
+        var task = linkGuest ? user.linkWithCredential(credential) : auth.signInWithCredential(credential);
+        task.addOnCompleteListener(result -> {
+            if (result.isSuccessful() && result.getResult().getUser() != null) {
+                reserveNickname(result.getResult().getUser(), MAX_NAME_ATTEMPTS);
+            } else if (linkGuest && result.getException() instanceof FirebaseAuthUserCollisionException) {
+                FirebaseAuthUserCollisionException collision = (FirebaseAuthUserCollisionException) result.getException();
+                pendingGoogleAccount = collision.getUpdatedCredential() == null
+                        ? credential : collision.getUpdatedCredential();
+                googleFailed("google_conflict");
+            } else {
+                googleFailed("google_failed");
+            }
+        });
+    }
+
+    private void googleFailed(String errorCode) {
+        inProgress = false;
+        emitSignal("google_sign_in_status", errorCode);
+    }
+
+    @UsedByGodot
     public void ensureGuestIdentity() {
         runOnUiThread(this::ensureIdentity);
     }
@@ -67,25 +185,26 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         try {
             auth = FirebaseAuth.getInstance();
         } catch (IllegalStateException error) {
-            finish("", "", "firebase_unavailable");
+            finish(null, "", "firebase_unavailable");
             return;
         }
         FirebaseUser current = auth.getCurrentUser();
         if (current != null) {
-            reserveNickname(current.getUid(), MAX_NAME_ATTEMPTS);
+            reserveNickname(current, MAX_NAME_ATTEMPTS);
             return;
         }
         auth.signInAnonymously().addOnCompleteListener(result -> {
             FirebaseUser user = result.isSuccessful() ? result.getResult().getUser() : null;
             if (user == null) {
-                finish("", "", "guest_sign_in_failed");
+                finish(null, "", "guest_sign_in_failed");
                 return;
             }
-            reserveNickname(user.getUid(), MAX_NAME_ATTEMPTS);
+            reserveNickname(user, MAX_NAME_ATTEMPTS);
         });
     }
 
-    private void reserveNickname(String uid, int attempts) {
+    private void reserveNickname(FirebaseUser user, int attempts) {
+        String uid = user.getUid();
         FirebaseFirestore firestore = FirebaseFirestore.getInstance();
         DocumentReference owner = firestore.collection("nickOwners").document(uid);
         String nickname = GuestNickname.generate();
@@ -110,19 +229,20 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         }).addOnCompleteListener(result -> {
             String stored = result.isSuccessful() ? result.getResult() : null;
             if (stored == null) {
-                finish("", "", "nickname_unavailable");
+                finish(user, "", "nickname_unavailable");
             } else if (!stored.isEmpty()) {
-                finish(uid, stored, "");
+                finish(user, stored, "");
             } else if (attempts > 1) {
-                reserveNickname(uid, attempts - 1);
+                reserveNickname(user, attempts - 1);
             } else {
-                finish("", "", "nickname_unavailable");
+                finish(user, "", "nickname_unavailable");
             }
         });
     }
 
-    private void finish(String uid, String nickname, String errorCode) {
+    private void finish(FirebaseUser user, String nickname, String errorCode) {
         inProgress = false;
-        emitSignal("guest_identity_result", uid, nickname, errorCode);
+        String provider = user == null ? "" : user.isAnonymous() ? "guest" : "google";
+        emitSignal("guest_identity_result", user == null ? "" : user.getUid(), nickname, provider, errorCode);
     }
 }

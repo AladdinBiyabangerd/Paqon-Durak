@@ -91,3 +91,16 @@ ONLINE_UNAVAILABLE,Onlayn masaya qoşulmaq olmadı
 ONLINE_SAVING,Nəticə saxlanılır…
 ONLINE_BAD_MOVE,Server bu gedişi qəbul etmədi
 RETRY,Təkrar cəhd
+ACCOUNT,Hesab
+ACCOUNT_GUEST,Qonaq kimi oynaya və ya Google hesabınla daxil ola bilərsən.
+ACCOUNT_ANDROID_ONLY,Google hesabı ilə giriş Android-də mövcuddur.
+ACCOUNT_NICKNAME,Qonaq ləqəbi · %s
+ACCOUNT_GOOGLE,Google hesabı bağlıdır. Ləqəb · %s
+GUEST_CONTINUE,Qonaq kimi davam et
+GOOGLE_CONTINUE,Google ilə daxil ol
+GOOGLE_CONFLICT,Bu Google hesabı artıq istifadə olunur. Həmin hesaba keçsən qonaq ləqəbin ona köçürülməyəcək.
+GOOGLE_SWITCH,Mövcud hesaba keç
+GOOGLE_BUSY,Hesab hazırlanır. Bir az sonra yenidən cəhd et.
+GOOGLE_NO_ACCOUNT,Google hesabı tapılmadı. Cihazda hesab əlavə edib yenidən cəhd et.
+GOOGLE_UNAVAILABLE,Bu quruluşda Google girişi üçün konfiqurasiya çatışmır.
+GOOGLE_FAILED,Google hesabına daxil olmaq olmadı. Yenidən cəhd et.

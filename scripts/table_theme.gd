@@ -77,6 +77,7 @@ const HAND_MIN_SCALE := 0.82
 const SETUP_CONTROLS := {
 	"ENTRY_1": Rect2(28, 199, 120, 50), "ENTRY_2": Rect2(156, 199, 120, 50),
 	"ENTRY_5": Rect2(284, 199, 120, 50),
+	"ACCOUNT": Rect2(220, 287, 184, 52),
 	"NORMAL": Rect2(28, 398, 184, 50), "FAST": Rect2(220, 398, 184, 50),
 	"DECK_24": Rect2(28, 648, 120, 50), "DECK_36": Rect2(156, 648, 120, 50),
 	"DECK_52": Rect2(284, 648, 120, 50),
@@ -84,9 +85,9 @@ const SETUP_CONTROLS := {
 	"DEAL": Rect2(28, 780, 376, 58)
 }
 const END_CONTROLS := [Rect2(24, 789, 188, 51), Rect2(220, 789, 188, 51)]
+const ACCOUNT_DIALOG_WIDTH := 280.0
 const LOW_BALANCE_LABEL := Vector2(216, 776)
 const SETUP_BALANCE := Rect2(28, 101, 376, 48)
 const SETUP_PLAYERS := Rect2(28, 277, 184, 72)
-const SETUP_DECK := Rect2(220, 277, 184, 72)
 const SETUP_MODE := Rect2(28, 494, 376, 104)
 const LIVE_TOKEN_BADGE := Rect2(16, 796, 72, 48)
