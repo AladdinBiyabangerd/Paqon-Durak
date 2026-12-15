@@ -1,0 +1,163 @@
+extends Node
+
+signal snapshot_received(view: Dictionary)
+signal status_changed(status: String)
+signal move_rejected
+
+const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
+const RETRY_DELAYS := [1_000, 2_000, 4_000]
+const CONNECT_TIMEOUT := 7_000
+
+var socket := WebSocketPeer.new()
+var active := false
+var pending := false
+var _fresh := false
+var _socket_started := false
+var _waiting_for_identity := false
+var _deck := 36
+var _speed := "normal"
+var _attempts := 0
+var _next_attempt := 0
+var _connect_until := 0
+var _next_command := 0
+
+func _ready() -> void:
+	GuestIdentity.ready_for_online_play.connect(_on_identity_ready)
+	GuestIdentity.unavailable.connect(_on_identity_unavailable)
+	GuestIdentity.id_token_result.connect(_on_id_token)
+
+func start(deck_size: int, speed: String) -> void:
+	stop()
+	active = true
+	_deck = deck_size
+	_speed = speed
+	_fresh = true
+	_attempts = 0
+	_connect_until = Time.get_ticks_msec() + CONNECT_TIMEOUT
+	status_changed.emit("ONLINE_CONNECTING")
+	_request_token()
+
+func stop() -> void:
+	active = false
+	pending = false
+	_waiting_for_identity = false
+	_next_attempt = 0
+	_connect_until = 0
+	socket.close()
+	socket = WebSocketPeer.new()
+	_socket_started = false
+
+func send_command(view: RefCounted, action: String, card := "") -> bool:
+	if not active or pending or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return false
+	_next_command += 1
+	var sent := socket.send_text(JSON.stringify({
+		"match_id": view.match_id, "revision": view.revision,
+		"command_id": "%d-%d" % [Time.get_ticks_usec(), _next_command],
+		"action": action, "card": card
+	}))
+	pending = sent == OK
+	return pending
+
+func _process(_delta: float) -> void:
+	if not active:
+		return
+	var now := Time.get_ticks_msec()
+	if _next_attempt != 0 and now >= _next_attempt:
+		_next_attempt = 0
+		_connect_until = now + CONNECT_TIMEOUT
+		_request_token()
+	if not _socket_started and _connect_until == 0:
+		return
+	socket.poll()
+	match socket.get_ready_state():
+		WebSocketPeer.STATE_OPEN:
+			_connect_until = 0
+			while socket.get_available_packet_count() > 0 and active:
+				var value: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
+				if value is Dictionary:
+					_handle_message(value)
+		WebSocketPeer.STATE_CLOSED:
+			if _socket_started:
+				_retry()
+	if _connect_until != 0 and now >= _connect_until:
+		_retry()
+
+func _handle_message(value: Dictionary) -> void:
+	match value.get("type", ""):
+		"snapshot":
+			_fresh = false
+			pending = false
+			_attempts = 0
+			snapshot_received.emit(value)
+		"waiting":
+			_fresh = false
+			_attempts = 0
+			status_changed.emit("ONLINE_WAITING")
+		"saving":
+			pending = true
+			status_changed.emit("ONLINE_SAVING")
+		"error":
+			pending = false
+			if value.get("code") == "busy":
+				_retry()
+			else:
+				move_rejected.emit()
+
+func _request_token() -> void:
+	var local_token := OS.get_environment("PAQON_TEST_BEARER")
+	var local_url := OS.get_environment("PAQON_BACKEND_WS")
+	if OS.is_debug_build() and (local_url.begins_with("ws://127.0.0.1:") or local_url.begins_with("ws://localhost:")):
+		_open(local_url, local_token)
+		return
+	_waiting_for_identity = true
+	if not GuestIdentity.uid.is_empty():
+		GuestIdentity.request_id_token()
+	elif Engine.has_singleton("PaqonGuestIdentity"):
+		GuestIdentity.ensure_identity()
+	else:
+		_on_identity_unavailable("firebase_unavailable")
+
+func _on_identity_ready(_uid: String, _nickname: String) -> void:
+	if active and _waiting_for_identity:
+		GuestIdentity.request_id_token()
+
+func _on_identity_unavailable(_error: String) -> void:
+	if active and _waiting_for_identity:
+		stop()
+		status_changed.emit("ONLINE_SIGN_IN")
+
+func _on_id_token(token: String) -> void:
+	if not active or not _waiting_for_identity:
+		return
+	_waiting_for_identity = false
+	if token.is_empty():
+		_retry()
+	else:
+		_open(ENDPOINT, token)
+
+func _open(endpoint: String, token: String) -> void:
+	socket = WebSocketPeer.new()
+	socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + token])
+	var query := "?deck=%d&speed=%s" % [_deck, _speed]
+	if _fresh:
+		query += "&new=1"
+	if socket.connect_to_url(endpoint + query) != OK:
+		_retry()
+	else:
+		_socket_started = true
+
+func _retry() -> void:
+	_socket_started = false
+	socket.close()
+	socket = WebSocketPeer.new()
+	pending = false
+	_waiting_for_identity = false
+	_connect_until = 0
+	if _attempts >= RETRY_DELAYS.size():
+		stop()
+		status_changed.emit("ONLINE_UNAVAILABLE")
+		return
+	_next_attempt = Time.get_ticks_msec() + RETRY_DELAYS[_attempts]
+	_attempts += 1
+	status_changed.emit("ONLINE_RECONNECTING")

@@ -12,7 +12,7 @@ import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
 
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -33,8 +33,25 @@ public final class GuestIdentityPlugin extends GodotPlugin {
 
     @Override
     public Set<SignalInfo> getPluginSignals() {
-        return Collections.singleton(new SignalInfo("guest_identity_result",
-                String.class, String.class, String.class));
+        Set<SignalInfo> signals = new HashSet<>();
+        signals.add(new SignalInfo("guest_identity_result", String.class, String.class, String.class));
+        signals.add(new SignalInfo("id_token_result", String.class));
+        return signals;
+    }
+
+    @UsedByGodot
+    public void requestIdToken() {
+        runOnUiThread(() -> {
+            FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+            if (user == null) {
+                emitSignal("id_token_result", "");
+                return;
+            }
+            user.getIdToken(false).addOnCompleteListener(task -> {
+                String token = task.isSuccessful() ? task.getResult().getToken() : null;
+                emitSignal("id_token_result", token == null ? "" : token);
+            });
+        });
     }
 
     @UsedByGodot

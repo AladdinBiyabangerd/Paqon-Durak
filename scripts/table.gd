@@ -13,6 +13,8 @@ const Deck = preload("res://scripts/deck.gd")
 const Scenario = preload("res://scripts/scenario.gd")
 const Phase = Scenario.Phase
 const Podkidnoy = preload("res://scripts/podkidnoy.gd")
+const OnlineMatch = preload("res://scripts/online_match.gd")
+const OnlineConnection = preload("res://scripts/online_connection.gd")
 const RULE_MONEY = preload("res://assets/rule-money.svg")
 const RULE_TOKEN = preload("res://assets/rule-token.svg")
 const RULE_PLAYERS = preload("res://assets/rule-players.svg")
@@ -37,6 +39,8 @@ const REPLY_DELAY := 3.0
 var preview := ""
 @onready var props: Props = $TableProps
 var state: Scenario = Scenario.new()
+var online := OnlineConnection.new()
+var online_status := ""
 var match_random := RandomNumberGenerator.new()
 var deck_option := "DECK_36"
 var scenario_mode := false
@@ -83,6 +87,10 @@ func _ready() -> void:
 	Deck.prepare_surfaces()
 	_build_velvet_background()
 	_build_timeline()
+	add_child(online)
+	online.snapshot_received.connect(_apply_online_snapshot)
+	online.status_changed.connect(_set_online_status)
+	online.move_rejected.connect(func(): hint_override = "ONLINE_BAD_MOVE")
 	for option in ENTRY_FEES:
 		_add_button(option, _select_rule.bind(option))
 	for option in TURN_TIMES_MS:
@@ -91,6 +99,7 @@ func _ready() -> void:
 		var option := "DECK_%d" % deck_size
 		_add_button(option, _select_rule.bind(option))
 	_add_button("DEAL", _deal_or_restart)
+	_add_button("ONLINE", _start_online)
 	_add_button("TAKE", _take)
 	_add_button("PASS", _pass_attack)
 	_add_button("EXIT", _confirm_exit)
@@ -136,6 +145,8 @@ func _add_button(key: String, action: Callable) -> void:
 		button.draw.connect(_draw_hud_icon.bind(button, key))
 
 func _rule_button_content(key: String) -> Dictionary:
+	if key == "ONLINE":
+		return {"icon": RULE_PLAYERS, "text": tr("ONLINE"), "name": tr("ONLINE")}
 	if key == "DEAL":
 		return {"icon": RULE_MONEY, "text": tr("PAY_FEE_SHORT") % _entry_fee(),
 			"name": tr("DEAL_FEE") % _entry_fee()}
@@ -200,7 +211,7 @@ func _sync_buttons() -> void:
 			(setup and Design.SETUP_CONTROLS.has(key))
 			or (completed and key in ["DEAL", "BACK_SETUP"])
 			or (not setup and key in ["EXIT", "SOUND", "RULES"])
-			or (not setup and not completed and key == "CHAT")
+			or (not setup and not completed and not state is OnlineMatch and key == "CHAT")
 			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
 			or (key == "PASS" and (_can_pass() or preview == "full"))
 			or (key == "UNDO" and _can_undo())
@@ -219,7 +230,9 @@ func _sync_buttons() -> void:
 		elif key in ["PASS", "TAKE", "UNDO"]:
 			rect.position.y += extra_height * 0.22
 		button.position = rect.position
-		button.disabled = (key == "DEAL" and manat < _entry_fee()) or (key == "PASS" and preview == "full")
+		button.disabled = (key == "DEAL" and not state is OnlineMatch and manat < _entry_fee()) or (key == "PASS" and preview == "full")
+		if state is OnlineMatch and key in ["PASS", "TAKE"]:
+			button.disabled = online.pending
 		if button is ActionButton:
 			button.set_content(tr(key), COLLECT_ICON if key == "TAKE" else PASS_ICON)
 			button.size = rect.size
@@ -230,6 +243,9 @@ func _sync_buttons() -> void:
 		elif key == "DEAL":
 			button.text = tr("RESTART_FEE_SHORT") % _entry_fee()
 			button.accessibility_name = tr("RESTART_FEE") % _entry_fee()
+			if state is OnlineMatch:
+				button.text = tr("RETRY" if (state as OnlineMatch).result.is_empty() else "RESTART")
+				button.accessibility_name = button.text
 		elif key == "UNDO":
 			button.text = tr("UNDO") % UNDO_TOKENS
 			button.tooltip_text = button.text
@@ -269,6 +285,10 @@ func _sync_buttons() -> void:
 		button.queue_redraw()
 
 func _reset() -> void:
+	online.stop()
+	online_status = ""
+	if state is OnlineMatch:
+		state = Scenario.new()
 	if current_animation:
 		current_animation.kill()
 	timeline.stop()
@@ -310,6 +330,9 @@ func _build_timeline() -> void:
 			_sync_buttons())
 
 func _deal_or_restart() -> void:
+	if state is OnlineMatch:
+		_start_online()
+		return
 	if state.phase not in [Phase.READY, Phase.COMPLETE] or pickup_progress < 1.0 or manat < _entry_fee():
 		return
 	manat -= _entry_fee()
@@ -325,6 +348,60 @@ func _deal_or_restart() -> void:
 	timeline.play("deal")
 	_sync_buttons()
 
+func _start_online() -> void:
+	_reset()
+	state = OnlineMatch.new()
+	state.phase = Phase.RIVAL
+	props.reroll()
+	deal_progress = 1.0
+	var deck_size := deck_option.get_slice("_", 1).to_int()
+	online.start(deck_size, "fast" if speed_option == "FAST" else "normal")
+
+func _apply_online_snapshot(view: Dictionary) -> void:
+	if not state is OnlineMatch:
+		return
+	var match_state := state as OnlineMatch
+	var was_your_turn := _your_turn()
+	var previous_center := state.center.size()
+	var previous_card := selected
+	var origin := LAYOUT.rival_cards as Vector2
+	if previous_card in state.hand:
+		origin = _hand_pose(state.hand.find(previous_card), previous_card).origin
+	match_state.apply_snapshot(view)
+	selected = ""
+	held = ""
+	dragging = false
+	hint_override = ""
+	online_status = ""
+	var remaining := int(view.remaining_ms)
+	turn_deadline = Time.get_ticks_msec() + clampi(remaining, 0, _turn_limit_ms()) if view.deadline_ms > 0 else 0
+	if _your_turn() and not was_your_turn and OS.has_feature("mobile"):
+		Input.vibrate_handheld(TURN_VIBRATION_MS)
+	if state.center.size() > previous_center and state.phase != Phase.COMPLETE:
+		var index := state.center.size() - 1
+		if state.center[index].is_empty():
+			index -= 1
+		var card := state.center[index]
+		_animate_card(card, origin if previous_card == card else LAYOUT.rival_cards,
+			_table_position(index), _hand_scale() if previous_card == card else 0.55, _played_card_scale())
+	_sync_buttons()
+
+func _set_online_status(status: String) -> void:
+	if not state is OnlineMatch:
+		return
+	online_status = status
+	turn_deadline = 0
+	selected = ""
+	held = ""
+	dragging = false
+	state.phase = Phase.RIVAL if online.active else Phase.COMPLETE
+	_sync_buttons()
+
+func _send_online_action(action: String, card := "") -> void:
+	if online.send_command(state, action, card):
+		hint_override = ""
+		_sync_buttons()
+
 func _set_phase(phase: int) -> void:
 	var was_your_turn := _your_turn()
 	state.phase = phase
@@ -336,6 +413,8 @@ func _set_phase(phase: int) -> void:
 	_sync_buttons()
 
 func _check_turn_deadline() -> void:
+	if state is OnlineMatch:
+		return
 	if turn_deadline == 0 or Time.get_ticks_msec() < turn_deadline:
 		return
 	turn_deadline = 0
@@ -351,6 +430,8 @@ func _check_turn_deadline() -> void:
 	_sync_buttons()
 
 func _can_pass() -> bool:
+	if state is OnlineMatch:
+		return state.phase == Phase.ATTACK and (state as OnlineMatch).can_pass
 	if state is Podkidnoy:
 		var match_state := state as Podkidnoy
 		return state.phase == Phase.ATTACK and match_state.can_pass_round(Podkidnoy.PLAYER)
@@ -360,6 +441,9 @@ func _pass_attack() -> void:
 	if not _can_pass():
 		return
 	selected = ""
+	if state is OnlineMatch:
+		_send_online_action("pass")
+		return
 	if state is Podkidnoy:
 		(state as Podkidnoy).pass_round(Podkidnoy.PLAYER)
 		_sync_match_turn()
@@ -371,6 +455,9 @@ func _take() -> void:
 	if state.phase not in [Phase.DEFEND, Phase.TAKE]:
 		return
 	selected = ""
+	if state is OnlineMatch:
+		_send_online_action("take")
+		return
 	if state is Podkidnoy:
 		(state as Podkidnoy).take_round(Podkidnoy.PLAYER)
 		_sync_match_turn()
@@ -414,6 +501,8 @@ func _input(event: InputEvent) -> void:
 			props.preview_next()
 			get_viewport().set_input_as_handled()
 			return
+	if state is OnlineMatch and online.pending:
+		return
 	if state.phase not in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE, Phase.COMPLETE] or pickup_progress < 1.0:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -489,6 +578,12 @@ func _play_selected() -> void:
 		return
 	var origin := pointer if dragging else _hand_pose(state.hand.find(selected), selected).origin
 	var card := selected
+	if state is OnlineMatch:
+		if state.can_play(card):
+			_send_online_action("play", card)
+		else:
+			hint_override = "MATCH_BAD_ATTACK" if phase == Phase.ATTACK else "MATCH_BAD_BEAT"
+		return
 	if not state.play(card):
 		hint_override = "MATCH_BAD_ATTACK" if phase == Phase.ATTACK else "MATCH_BAD_BEAT"
 		if not state is Podkidnoy:
@@ -619,7 +714,7 @@ func _draw() -> void:
 		_draw_setup()
 		return
 	_draw_velvet()
-	if state.phase != Phase.COMPLETE:
+	if state.phase != Phase.COMPLETE and not state is OnlineMatch:
 		_draw_tokens()
 	_draw_stock()
 	_draw_discard()
@@ -660,7 +755,7 @@ func _draw_setup() -> void:
 
 	_label(tr("DECK_SIZE"), Vector2(28, 632), 15, PALETTE.ink)
 	if manat < _entry_fee():
-		_label(tr("LOW_MANAT"), Vector2(216, 762), 14, PALETTE.ink, true)
+		_label(tr("LOW_MANAT"), Design.LOW_BALANCE_LABEL, 14, PALETTE.ink, true)
 
 func _draw_rule_icon(icon: Texture2D, at: Vector2, ink: Color) -> void:
 	draw_texture_rect(icon, Rect2(at, icon.get_size() / Design.ART_DENSITY), false, ink)
@@ -689,7 +784,8 @@ func _draw_velvet() -> void:
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
 	var center := badge.get_center()
-	_label(tr("TABLE_POT") % DEMO_TABLE_POT, center + Vector2(0, -4), 15, PALETTE.accent, true, DISPLAY_FONT)
+	var table_title := tr("ONLINE") if state is OnlineMatch else tr("TABLE_POT") % DEMO_TABLE_POT
+	_label(table_title, center + Vector2(0, -4), 15, PALETTE.accent, true, DISPLAY_FONT)
 	_label(tr("PODKIDNOY"), center + Vector2(0, 13), 13, PALETTE.muted, true)
 	var arena := Design.VELVET_ARENA
 	_outline(arena, PALETTE.rim, 44)
@@ -702,7 +798,8 @@ func _your_turn() -> bool:
 	return state.phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]
 
 func _draw_rival_cards() -> void:
-	var count := mini(state.rival_count, 6)
+	var rival_count := (state as OnlineMatch).remote_rival if state is OnlineMatch else state.rival_count
+	var count := mini(rival_count, 6)
 	var appear := clampf(deal_progress * 1.5 - 0.10, 0.0, 1.0)
 	for i in count:
 		var at: Vector2 = LAYOUT.rival_cards + Vector2((i - (count - 1) * 0.5) * 14, 0)
@@ -744,13 +841,17 @@ func _confirm_exit() -> void:
 	dialog.dialog_text = tr("SURRENDER_BODY")
 	dialog.ok_button_text = tr("EXIT")
 	dialog.cancel_button_text = tr("CANCEL")
-	dialog.confirmed.connect(_reset)
+	dialog.confirmed.connect(func():
+		if state is OnlineMatch and not (state as OnlineMatch).match_id.is_empty() and online.active and state.phase != Phase.COMPLETE:
+			if online.send_command(state, "leave"):
+				return
+		_reset())
 	_open_dialog(dialog)
 
 func _show_rules() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = tr("RULES")
-	dialog.dialog_text = tr("MATCH_RULES_BODY" if state is Podkidnoy else "RULES_BODY")
+	dialog.dialog_text = tr("RULES_BODY" if scenario_mode or not preview.is_empty() else "MATCH_RULES_BODY")
 	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.get_label().custom_minimum_size = Vector2(280, 0)
 	dialog.ok_button_text = tr("CLOSE")
@@ -774,24 +875,30 @@ func _draw_hud_icon(button: Button, key: String) -> void:
 func _draw_discard() -> void:
 	var at := Design.DISCARD_AT
 	draw_texture_rect(Craft.BITO, Rect2(at - Vector2(24, 32), Vector2(48, 64)), false)
-	for i in mini(state.discard.size(), 3):
+	var discard_count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
+	for i in mini(discard_count, 3):
 		Deck.draw_card(self, "", at + Vector2(0, 2 - i * 3), 0.09, 0.59)
-	var count := "" if state.discard.is_empty() else " · %d" % state.discard.size()
+	var count := "" if discard_count == 0 else " · %d" % discard_count
 	_label(tr("BITO") + count, at + Vector2(0, 51), 14, PALETTE.ink, true, DISPLAY_FONT)
 
 func _draw_stock() -> void:
 	var trump := Scenario.TRUMP
-	if state is Podkidnoy:
+	var count := state.draw_count
+	if state is OnlineMatch:
+		var match_state := state as OnlineMatch
+		trump = match_state.trump
+		count = match_state.remote_stock
+	elif state is Podkidnoy:
 		trump = (state as Podkidnoy).trump
-		if state.draw_count == 0:
-			_label(tr("TRUMP") + " " + trump.right(1), LAYOUT.stock, 14, PALETTE.ink, true)
-			return
-		if state.draw_count == 1:
-			Deck.draw_card(self, trump, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
-			_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
-			return
-	Deck.draw_stock(self, trump, state.draw_count,
-		LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
+	if trump.is_empty():
+		return
+	if count == 0:
+		_label(tr("TRUMP") + " " + trump.right(1), LAYOUT.stock, 14, PALETTE.ink, true)
+		return
+	if count == 1 and (state is OnlineMatch or state is Podkidnoy):
+		Deck.draw_card(self, trump, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
+	else:
+		Deck.draw_stock(self, trump, count, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 	_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
 
 func _draw_phase_badge(key: String) -> void:
@@ -817,10 +924,14 @@ func _draw_center() -> void:
 	if phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]:
 		var key := "ATTACK" if phase == Phase.ATTACK else "DEFEND"
 		_draw_phase_badge(key)
-	if phase == Phase.COMPLETE:
-		var result := "TIMEOUT" if timed_out else "DONE"
+	var result := online_status
+	if result.is_empty() and phase == Phase.COMPLETE:
+		result = "TIMEOUT" if timed_out else "DONE"
 		if state is Podkidnoy:
 			result = "MATCH_LOST_TIME" if timed_out else ["MATCH_WIN", "MATCH_LOSS", "MATCH_DRAW"][(state as Podkidnoy).winner]
+		elif state is OnlineMatch:
+			result = {"win": "MATCH_WIN", "loss": "MATCH_LOSS", "draw": "MATCH_DRAW"}.get((state as OnlineMatch).result, "ONLINE_UNAVAILABLE")
+	if not result.is_empty():
 		var title := tr(result)
 		var at: Vector2 = LAYOUT.phase
 		var width := font.get_string_size(title, 0, -1, 14).x + 28

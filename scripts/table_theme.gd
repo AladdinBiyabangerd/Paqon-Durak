@@ -80,9 +80,11 @@ const SETUP_CONTROLS := {
 	"NORMAL": Rect2(28, 398, 184, 50), "FAST": Rect2(220, 398, 184, 50),
 	"DECK_24": Rect2(28, 648, 120, 50), "DECK_36": Rect2(156, 648, 120, 50),
 	"DECK_52": Rect2(284, 648, 120, 50),
+	"ONLINE": Rect2(28, 712, 376, 50),
 	"DEAL": Rect2(28, 780, 376, 58)
 }
 const END_CONTROLS := [Rect2(24, 789, 188, 51), Rect2(220, 789, 188, 51)]
+const LOW_BALANCE_LABEL := Vector2(216, 776)
 const SETUP_BALANCE := Rect2(28, 101, 376, 48)
 const SETUP_PLAYERS := Rect2(28, 277, 184, 72)
 const SETUP_DECK := Rect2(220, 277, 184, 72)

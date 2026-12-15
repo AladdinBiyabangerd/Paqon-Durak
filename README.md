@@ -13,6 +13,10 @@ Android oyunu açıldıqda Firebase-də saxlanmış sessiya bərpa olunur və ya
 
 Buludda qonaq girişini qoşmaq üçün Firebase layihəsində **Anonymous** giriş metodu, Cloud Firestore və layihədəki Firestore qaydaları aktiv olmalıdır. Qonaq girişi atlandıqda yerli oflayn oyun işləyir.
 
+### Onlayn 1v1
+
+Android-də eyni dəsti və sürəti seçmiş iki oyunçu **Onlayn 1v1** ilə açıq masaya qoşulur. AppBackend kartları paylayır, gedişləri yoxlayır və nəticəni PostgreSQL-ə yazır. Bağlantı kəsildikdə oyunçu eyni hesabla matça qayıdır. Canlı xidmətin konfiqurasiyasında `pagon` tətbiqi aktiv olmalıdır.
+
 ## Sınaq
 
 Real Android telefonunda bir əllə istifadə və əldə çox kartla oynama ayrıca yoxlanacaq. Yoxlama işləri mərhələlərin tamamlanma statusundan ayrıca izlənir.
