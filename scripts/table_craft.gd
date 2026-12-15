@@ -34,6 +34,13 @@ static func panel(gold: bool, state: String = "normal") -> StyleBoxTexture:
 	boxes[key] = style
 	return style
 
+static func draw_timer_pill(canvas: Node2D, rect: Rect2) -> void:
+	# Scale the full-height bevel so the opposing nine-patch borders fit inside the pill.
+	var factor := rect.size.y / GOLD.get_height()
+	canvas.draw_set_transform(rect.position, 0.0, Vector2.ONE * factor)
+	canvas.draw_style_box(panel(true), Rect2(Vector2.ZERO, rect.size / factor))
+	canvas.draw_set_transform(Vector2.ZERO)
+
 static func icon(canvas: CanvasItem, key: String, center: Vector2, size: float) -> void:
 	var extent := Vector2.ONE * size
 	canvas.draw_texture_rect(ICONS[key], Rect2(center - extent / 2.0, extent), false)

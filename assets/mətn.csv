@@ -64,7 +64,7 @@ SOUND_ON,Səs açıqdır
 SOUND_OFF,Səs bağlıdır
 RULES,Qısa qaydalar
 CHAT,Sürətli söhbət
-PASS,Bitdi
+PASS,Pas
 BITO,Bito
 STOCK,Dəst
 TABLE_POT,Masa: %d Fiş
@@ -72,5 +72,5 @@ PODKIDNOY,Podkidnoy
 SURRENDER,Masadan çıxırsınız?
 SURRENDER_BODY,Çıxsanız cari sınaq başa çatacaq.
 CANCEL,Ləğv et
-RULES_BODY,"Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Bitdi» düyməsinə toxunun."
+RULES_BODY,"Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Pas» düyməsinə toxunun."
 CLOSE,Bağla

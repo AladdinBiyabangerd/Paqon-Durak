@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/table.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/table_viewport.gd" id="2"]
+
+[ext_resource type="Script" path="res://scripts/table_props.gd" id="3"]
 
 [node name="MəxmərÇayxana" type="Control"]
 layout_mode = 3
@@ -14,7 +16,7 @@ mouse_filter = 2
 script = ExtResource("2")
 
 [node name="ArxaFon" type="ColorRect" parent="."]
-z_index = -2
+z_index = -3
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -44,3 +46,12 @@ mouse_filter = 2
 
 [node name="Masa" type="Node2D" parent="TəhlükəsizSahə/Nisbət/Səhnə"]
 script = ExtResource("1")
+
+[node name="TableProps" type="Node2D" parent="TəhlükəsizSahə/Nisbət/Səhnə/Masa"]
+visible = false
+z_index = -1
+script = ExtResource("3")
+
+[node name="LeftRim" type="Marker2D" parent="TəhlükəsizSahə/Nisbət/Səhnə/Masa"]
+
+[node name="RightRim" type="Marker2D" parent="TəhlükəsizSahə/Nisbət/Səhnə/Masa"]

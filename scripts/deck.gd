@@ -106,7 +106,7 @@ static func prepare_surfaces() -> void:
 	back_surface = _make_surface(Design.CARD_BACK_LIGHT, Design.CARD_BACK_SHADE, Design.CARD_BACK_LINE)
 
 static func _make_surface(light: Color, shade: Color, bevel: Color) -> ImageTexture:
-	var dimensions := Vector2i(SURFACE_BOUNDS.size * 2.0)
+	var dimensions := Vector2i(SURFACE_BOUNDS.size * Design.ART_DENSITY)
 	var image := Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
 	for y in dimensions.y:
 		for x in dimensions.x:
@@ -127,6 +127,7 @@ static func _make_surface(light: Color, shade: Color, bevel: Color) -> ImageText
 			surface = surface.lerp(rim, near_edge)
 			pixel = pixel.blend(Color(surface, 1.0 - smoothstep(-0.45, 0.45, dist)))
 			image.set_pixel(x, y, pixel)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 static func _rounded_distance(at: Vector2) -> float:
@@ -167,3 +168,5 @@ static func _draw_symbol_polygon(board: Node2D, points: PackedVector2Array,
 	for i in points.size():
 		points[i] = center + points[i].rotated(rotation) * size
 	board.draw_colored_polygon(points, ink)
+	points.append(points[0])
+	board.draw_polyline(points, ink, 0.75, true)

@@ -1,12 +1,17 @@
 extends Node2D
 
 const Design = preload("res://scripts/table_theme.gd")
+const ActionButton = preload("res://scripts/table_action_button.gd")
+const COLLECT_ICON = preload("res://assets/craft/hud-collect.svg")
+const PASS_ICON = preload("res://assets/craft/hud-pass.svg")
+const SWORD_ICON = preload("res://assets/craft/hud-sword.svg")
+const SHIELD_ICON = preload("res://assets/craft/hud-shield.svg")
+const TIMER_ICON = preload("res://assets/craft/hud-hourglass.svg")
 const Props = preload("res://scripts/table_props.gd")
 const Craft = preload("res://scripts/table_craft.gd")
 const Deck = preload("res://scripts/deck.gd")
 const Scenario = preload("res://scripts/scenario.gd")
 const Phase = Scenario.Phase
-const UNDO_ICON = preload("res://assets/undo.svg")
 const RULE_MONEY = preload("res://assets/rule-money.svg")
 const RULE_TOKEN = preload("res://assets/rule-token.svg")
 const RULE_PLAYERS = preload("res://assets/rule-players.svg")
@@ -29,7 +34,7 @@ const DEMO_TABLE_POT := 100
 const REPLY_DELAY := 3.0
 
 var preview := ""
-var props := Props.new()
+@onready var props: Props = $TableProps
 var state := Scenario.new()
 var manat := DEMO_MANAT
 var tokens := DEMO_TOKENS
@@ -108,8 +113,12 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _add_button(key: String, action: Callable) -> void:
-	var button := Button.new()
-	button.text = tr(key)
+	var button: Button
+	if key in ["TAKE", "PASS"]:
+		button = ActionButton.new()
+	else:
+		button = Button.new()
+		button.text = tr(key)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.pressed.connect(action)
 	add_child(button)
@@ -140,10 +149,11 @@ func _draw_rule_button(button: Button, key: String) -> void:
 	var icon: Texture2D = content.icon
 	var ink := button.get_theme_color("font_disabled_color" if button.disabled else "font_color")
 	var text_width := font.get_string_size(text_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	var icon_width := float(icon.get_width())
+	var icon_width := icon.get_width() / Design.ART_DENSITY
 	var left := (button.size.x - icon_width - 8 - text_width) / 2.0
 	var middle := button.size.y / 2.0
-	button.draw_texture(icon, Vector2(left, middle - icon.get_height() / 2.0), ink)
+	var icon_size := icon.get_size() / Design.ART_DENSITY
+	button.draw_texture_rect(icon, Rect2(Vector2(left, middle - icon_size.y / 2.0), icon_size), false, ink)
 	button.draw_string(font, Vector2(left + icon_width + 8, middle + 6), text_value,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
 	if _rule_selected(key):
@@ -172,6 +182,7 @@ func _turn_limit_ms() -> int:
 func _sync_buttons() -> void:
 	var setup := state.phase == Phase.READY
 	velvet_background.visible = not setup
+	props.visible = not setup
 	var completed := state.phase == Phase.COMPLETE and pickup_progress >= 1.0
 	for key in buttons:
 		var button: Button = buttons[key]
@@ -199,6 +210,10 @@ func _sync_buttons() -> void:
 			rect.position.y += extra_height * 0.22
 		button.position = rect.position
 		button.disabled = (key == "DEAL" and manat < _entry_fee()) or (key == "PASS" and preview == "full")
+		if button is ActionButton:
+			button.set_content(tr(key), COLLECT_ICON if key == "TAKE" else PASS_ICON)
+			button.size = rect.size
+			continue
 		if setup:
 			button.text = ""
 			button.accessibility_name = _rule_button_content(key).name
@@ -206,10 +221,8 @@ func _sync_buttons() -> void:
 			button.text = tr("RESTART_FEE") % _entry_fee()
 			button.accessibility_name = button.text
 		elif key == "UNDO":
-			button.text = str(UNDO_TOKENS)
-			button.icon = UNDO_ICON
-			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			button.tooltip_text = tr("UNDO") % UNDO_TOKENS
+			button.text = tr("UNDO") % UNDO_TOKENS
+			button.tooltip_text = button.text
 			button.accessibility_name = button.tooltip_text
 		elif key in ["SOUND", "CHAT", "RULES"]:
 			button.text = ""
@@ -223,13 +236,15 @@ func _sync_buttons() -> void:
 		button.add_theme_constant_override("h_separation", 3)
 		for style_name in ["normal", "hover", "pressed", "disabled"]:
 			var style := Craft.panel(filled and style_name != "disabled", style_name)
-			if key in ["UNDO", "EXIT"]:
+			if key == "EXIT":
 				style = style.duplicate()
-				style.content_margin_left = 17 if key == "EXIT" else 15
+				style.content_margin_left = 17
 			button.add_theme_stylebox_override(style_name, style)
-		var title_size := 23 if key in ["PASS", "TAKE"] else 16
+		var title_size := 16
+		if key == "UNDO":
+			title_size = 14
 		button.add_theme_font_size_override("font_size", title_size)
-		if key in ["PASS", "TAKE", "EXIT"]:
+		if key == "EXIT":
 			button.add_theme_font_override("font", DISPLAY_FONT)
 		var focus := Deck.box(Color.TRANSPARENT, LAYOUT.radius)
 		focus.set_border_width_all(2)
@@ -493,7 +508,7 @@ func _build_velvet_background() -> void:
 	velvet_background.position = arena.position
 	velvet_background.size = arena.size
 	velvet_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	velvet_background.z_index = -1
+	velvet_background.z_index = -2
 	velvet_background.hide()
 	animate_velvet = "--static-background" not in OS.get_cmdline_user_args()
 	velvet_material.shader = VELVET_SHADER
@@ -506,6 +521,7 @@ func _build_velvet_background() -> void:
 	velvet_material.set_shader_parameter("rim", Design.VELVET_TABLE_RIM)
 	velvet_material.set_shader_parameter("velvet", Design.VELVET_TABLE_SURFACE)
 	velvet_material.set_shader_parameter("animate_light", animate_velvet)
+	props.animate_steam = animate_velvet
 	velvet_background.material = velvet_material
 	add_child(velvet_background)
 
@@ -519,6 +535,7 @@ func _check_background_performance(delta: float) -> void:
 	if low_fps_duration >= 3.0:
 		animate_velvet = false
 		velvet_material.set_shader_parameter("animate_light", false)
+		props.animate_steam = false
 
 func _box(rect: Rect2, color: Color, radius: int) -> void:
 	draw_style_box(Deck.box(color, radius), rect)
@@ -569,9 +586,9 @@ func _draw_setup() -> void:
 	_box(mode, PALETTE.panel, 18)
 	var divider := mode.position + Vector2(16, 52)
 	draw_line(divider, divider + Vector2(mode.size.x - 32, 0), PALETTE.rim, 1, true)
-	draw_texture(RULE_CARDS, mode.position + Vector2(16, 14), PALETTE.accent)
+	_draw_rule_icon(RULE_CARDS, mode.position + Vector2(16, 14), PALETTE.accent)
 	_label(tr("CLASSIC_PREVIEW"), mode.position + Vector2(50, 32), 16, PALETTE.ink)
-	draw_texture(RULE_TRANSFER, mode.position + Vector2(16, 66), PALETTE.muted)
+	_draw_rule_icon(RULE_TRANSFER, mode.position + Vector2(16, 66), PALETTE.muted)
 	_label(tr("TRANSFER_SHORT"), mode.position + Vector2(50, 84), 15, PALETTE.muted)
 	var pending := tr("PLANNED_MODE")
 	var pending_width := font.get_string_size(pending, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
@@ -581,16 +598,19 @@ func _draw_setup() -> void:
 	if manat < _entry_fee():
 		_label(tr("LOW_MANAT"), Vector2(216, 762), 14, PALETTE.ink, true)
 
+func _draw_rule_icon(icon: Texture2D, at: Vector2, ink: Color) -> void:
+	draw_texture_rect(icon, Rect2(at, icon.get_size() / Design.ART_DENSITY), false, ink)
+
 func _draw_icon_value(icon: Texture2D, value: String, center: Vector2, ink: Color) -> void:
 	var value_width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	var left := center.x - (30 + value_width) / 2.0
-	draw_texture(icon, Vector2(left, center.y - 12), ink)
+	_draw_rule_icon(icon, Vector2(left, center.y - 12), ink)
 	_label(value, Vector2(left + 30, center.y + 6), 18, ink)
 
 func _draw_rule_fact(rect: Rect2, label_key: String, icon: Texture2D, value: String) -> void:
 	_box(rect, PALETTE.panel, 16)
 	_label(tr(label_key), rect.position + Vector2(16, 24), 13, PALETTE.muted)
-	draw_texture(icon, rect.position + Vector2(16, 34), PALETTE.accent)
+	_draw_rule_icon(icon, rect.position + Vector2(16, 34), PALETTE.accent)
 	_label(value, rect.position + Vector2(49, 54), 21, PALETTE.ink)
 
 func _draw_tokens() -> void:
@@ -607,7 +627,6 @@ func _draw_velvet() -> void:
 	var center := badge.get_center()
 	_label(tr("TABLE_POT") % DEMO_TABLE_POT, center + Vector2(0, -4), 15, PALETTE.accent, true, DISPLAY_FONT)
 	_label(tr("PODKIDNOY"), center + Vector2(0, 13), 13, PALETTE.muted, true)
-	props.draw(self, Time.get_ticks_msec() * 0.001 if animate_velvet else 0.4)
 	var arena := Design.VELVET_ARENA
 	_outline(arena, PALETTE.rim, 44)
 	_outline(arena.grow(-8), Color(PALETTE.rim, 0.68), 36)
@@ -637,8 +656,16 @@ func _draw_profile(at: Vector2, yours: bool) -> void:
 		var fraction := float(remaining) / _turn_limit_ms()
 		draw_arc(at, 19, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
 		var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
-		draw_style_box(Craft.panel(true), Rect2(position, Vector2(43, 24)))
-		_label(tr("SECONDS") % ceili(remaining / 1000.0), position + Vector2(21.5, 16), 13, PALETTE.press, true)
+		var time_text := tr("SECONDS") % ceili(remaining / 1000.0)
+		var text_width := DISPLAY_FONT.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			Design.TIMER_FONT_SIZE).x
+		var width := ceilf(text_width) + 2 * Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
+		Craft.draw_timer_pill(self, Rect2(position, Vector2(width, Design.TIMER_HEIGHT)))
+		var icon_at := position + Vector2(Design.TIMER_PADDING, (Design.TIMER_HEIGHT - Design.TIMER_ICON_SIZE) / 2.0)
+		draw_texture_rect(TIMER_ICON, Rect2(icon_at, Vector2.ONE * Design.TIMER_ICON_SIZE), false, PALETTE.press)
+		var label_x := Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
+		_label(time_text, position + Vector2(label_x, Design.TIMER_BASELINE),
+			Design.TIMER_FONT_SIZE, PALETTE.press, false, DISPLAY_FONT)
 
 func _sound_label() -> String:
 	return "SOUND_OFF" if AudioServer.is_bus_mute(0) else "SOUND_ON"
@@ -693,11 +720,29 @@ func _draw_stock() -> void:
 		LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 	_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
 
+func _draw_phase_badge(key: String) -> void:
+	const FONT_SIZE := 15
+	const PADDING := 10.0
+	var label := tr(key)
+	var label_width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
+	var width := ceilf(label_width) + Design.PHASE_ICON_SIZE + Design.HUD_ICON_GAP + 2 * PADDING
+	var at: Vector2 = LAYOUT.phase - Vector2(width / 2.0, 17)
+	var rect := Rect2(at, Vector2(width, Design.PHASE_PILL_HEIGHT))
+	var pill := Deck.box(Color(PALETTE.panel, 0.86), 13)
+	pill.set_border_width_all(1)
+	pill.border_color = Color(PALETTE.rim, 0.64)
+	draw_style_box(pill, rect)
+	var icon_at := at + Vector2(PADDING, (rect.size.y - Design.PHASE_ICON_SIZE) / 2.0)
+	draw_texture_rect(SWORD_ICON if key == "ATTACK" else SHIELD_ICON,
+		Rect2(icon_at, Vector2.ONE * Design.PHASE_ICON_SIZE), false, PALETTE.accent)
+	_label(label, Vector2(icon_at.x + Design.PHASE_ICON_SIZE + Design.HUD_ICON_GAP, (LAYOUT.phase as Vector2).y),
+		FONT_SIZE, PALETTE.ink)
+
 func _draw_center() -> void:
 	var phase := state.phase
 	if phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]:
 		var key := "ATTACK" if phase == Phase.ATTACK else "DEFEND"
-		_label(tr(key), LAYOUT.phase, 15, PALETTE.ink, true)
+		_draw_phase_badge(key)
 	if phase == Phase.COMPLETE:
 		var title := tr("TIMEOUT" if timed_out else "DONE")
 		var at: Vector2 = LAYOUT.phase

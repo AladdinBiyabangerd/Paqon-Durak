@@ -1,0 +1,8 @@
+---
+description: Keep the latest Paqon Durak build running for review after changes.
+alwaysApply: true
+---
+
+# Godot preview
+
+After changing the game, finish verification, restart the project in Godot, and leave the latest version running. Open the normal game or the preview that best shows the change. Check that the new instance launched before closing any older preview instance started by the agent. If the launch fails, resolve it or report the blocker.

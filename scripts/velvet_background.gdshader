@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform sampler2D artwork : source_color, filter_linear, repeat_disable;
+uniform sampler2D artwork : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 felt : source_color;
 uniform vec2 panel_size = vec2(392.0, 506.0);
 uniform bool animate_light = true;
@@ -15,7 +15,7 @@ float oval(vec2 point, vec2 radii) {
 	return length(point / radii);
 }
 
-vec3 draw_table(vec3 backdrop, vec2 local) {
+vec3 draw_table(vec3 backdrop, vec2 local, float weave_fade) {
 	float shadow = oval(local - vec2(0.0, 24.0), table_radii + vec2(8.0, 11.0));
 	backdrop *= 1.0 - 0.68 * (1.0 - smoothstep(0.72, 1.07, shadow));
 
@@ -40,7 +40,7 @@ vec3 draw_table(vec3 backdrop, vec2 local) {
 	surface = mix(surface, rim.rgb, outside_bead * 0.8);
 
 	float cloth = oval(local, table_radii - vec2(14.0, 11.0));
-	float weave = sin(local.x * 1.55) * sin(local.y * 1.72) * 0.037;
+	float weave = sin(local.x * 1.55) * sin(local.y * 1.72) * 0.037 * weave_fade;
 	weave += sin((local.x + local.y * 0.56) * 0.38) * 0.008;
 	float shade = 0.81 + 0.35 * max(0.0, 1.0 - oval(local + vec2(58.0, 29.0), table_radii)) + weave;
 	vec3 felt_surface = velvet.rgb * shade;
@@ -73,8 +73,10 @@ void fragment() {
 		table_color += vec3(0.115, 0.056, 0.016) * light;
 	}
 	vec2 table_local = point - table_center;
+	vec2 weave_footprint = fwidth(table_local) * vec2(1.55, 1.72);
+	float weave_fade = 1.0 - smoothstep(1.2, 3.14, max(weave_footprint.x, weave_footprint.y));
 	if (table_local.y > -table_radii.y && table_local.y < table_radii.y + 72.0) {
-		table_color = draw_table(table_color, table_local);
+		table_color = draw_table(table_color, table_local, weave_fade);
 	}
 	COLOR = vec4(table_color, silhouette);
 }

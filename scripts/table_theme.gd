@@ -37,19 +37,35 @@ const LAYOUT := {
 	"drop": Rect2(96, 328, 240, 192), "phase": Vector2(216, 288),
 	"hint": Vector2(216, 780), "count": Vector2(404, 620), "radius": 24
 }
+const ACTION_ICON_SIZE := 24.0
+const ACTION_FONT_SIZE := 20
+const ACTION_PADDING := 24
+const ACTION_GAP := 8
+const ACTION_PRESS_SCALE := 0.95
+const PHASE_ICON_SIZE := 16.0
+const PHASE_PILL_HEIGHT := 26.0
+const HUD_ICON_GAP := 4.0
+const TIMER_ICON_SIZE := 14.0
+const TIMER_FONT_SIZE := 13
+const TIMER_HEIGHT := 24.0
+const TIMER_PADDING := 8.0
+const TIMER_BASELINE := 16.0
 const TOP_BET := Rect2(150, 12, 132, 48)
 const LIVE_CONTROLS := {
 	"EXIT": Rect2(12, 12, 72, 48), "SOUND": Rect2(92, 12, 48, 48),
 	"RULES": Rect2(372, 12, 48, 48), "CHAT": Rect2(368, 796, 48, 48),
-	"PASS": Rect2(150, 550, 132, 52), "TAKE": Rect2(150, 550, 132, 52),
+	"PASS": Rect2(142, 552, 148, 48), "TAKE": Rect2(142, 552, 148, 48),
 	"UNDO": Rect2(150, 550, 132, 52)
 }
 const BATTLE_COLUMN_GAP := 78.0
 const BATTLE_ROW_GAP := 110.0
 const DISCARD_AT := Vector2(370, 407)
-const PROP_ANCHORS := [Vector2(106, 288), Vector2(326, 288)]
-const PROP_SIZE := Vector2(68, 68)
-const PROP_BOUNDS := Rect2(-34, -40, 68, 74)
+const ART_DENSITY := 3.0
+const PROP_RIM_ANGLES := [deg_to_rad(229.0), deg_to_rad(311.0)]
+const PROP_RIM_INSET := 0.85
+const PROP_LEFT_LIGHT := 0.12
+const PROP_RIGHT_LIGHT := 0.07
+const PROP_SIZE := Vector2(64, 64)
 const CHROME_TINTS := {
 	"normal": Color.WHITE, "hover": Color(1.08, 1.08, 1.06),
 	"pressed": Color("#e1d4bd"), "disabled": Color("#a8a998")

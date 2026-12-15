@@ -41,8 +41,13 @@ func _fit_safe_area() -> void:
 		display_safe.position -= get_window().position - screen_origin
 		var safe := window_rect.intersection(display_safe)
 		if safe.has_area():
-			next = Vector4i(safe.position.x, safe.position.y,
-				window_rect.end.x - safe.end.x, window_rect.end.y - safe.end.y)
+			# DisplayServer reports physical pixels while margins use canvas units.
+			var pixels_per_unit := get_window().get_stretch_transform().get_scale()
+			next = Vector4i(
+				ceili(safe.position.x / pixels_per_unit.x),
+				ceili(safe.position.y / pixels_per_unit.y),
+				ceili((window_rect.end.x - safe.end.x) / pixels_per_unit.x),
+				ceili((window_rect.end.y - safe.end.y) / pixels_per_unit.y))
 	if next != insets:
 		insets = next
 		safe_margins.add_theme_constant_override("margin_left", next.x)
