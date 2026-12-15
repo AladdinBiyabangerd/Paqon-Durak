@@ -4,9 +4,8 @@ Məxmər çayxana 36 kartlıq orijinal dəstlə oflayn işləyən, Azərbaycan d
 
 ## İşə salma
 
-- Android cihazına `Mərhələ 1/Paqon-Durak.apk` sınaq paketini quraşdırın. Paket ARM64 və ARMv7 üçündür.
 - Kompüterdə `project.godot` faylını Godot 4-ə idxal edin və **F5** ilə layihənin əsas səhnəsini açın. Quruluş Godot 4.7.2 ilə yığılıb.
-- Android paketini yenidən yığmaq üçün Godot-da Android ixrac şablonlarını və SDK-nı qurun, sonra **Android** ixrac profilini seçin.
+- Android-də ayrıca sınaq lazım olanda APK yaratmaq üçün Godot-da Android ixrac şablonlarını və SDK-nı qurun, sonra **Android** ixrac profilini seçin.
 
 ## Sınaq
 
