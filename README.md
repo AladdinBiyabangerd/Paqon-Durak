@@ -1,6 +1,6 @@
-# Paqon Durak · Mərhələ 1
+# Paqon Durak
 
-Məxmər çayxana 36 kartlıq orijinal dəstlə oflayn işləyən, Azərbaycan dilində portret masa prototipidir.
+Məxmər çayxana yerli bota qarşı oflayn Podkidnoy oynamaq üçün Azərbaycan dilində portret masadır.
 
 ## İşə salma
 
@@ -9,9 +9,15 @@ Məxmər çayxana 36 kartlıq orijinal dəstlə oflayn işləyən, Azərbaycan d
 
 ## Sınaq
 
-Oyun ayarlarında balans və rəqəmli seçimlər ikonlarla göstərilir. Bölmə adları və vacib statuslar qısa saxlanılır. Ümumi interfeys qaydası master planın Əlavə A hissəsindədir.
+Real Android telefonunda bir əllə istifadə və əldə çox kartla oynama ayrıca yoxlanacaq. Yoxlama işləri mərhələlərin tamamlanma statusundan ayrıca izlənir.
 
-1. Oyun ayarlarında giriş haqqını, sürəti və əl ölçüsünü seçin, sonra **Payla** düyməsinə toxunun. Sıx və qısa əli eyni rəqiblə müqayisə edin.
+Oyun ayarlarında giriş haqqını, 18 və ya 12 saniyəlik sürəti və 24, 36 və ya 52 kartlıq dəsti seçin. **Payla** düyməsindən sonra ilk hücumçu müəyyənləşir. Kartı iki dəfə toxunaraq və ya masaya sürükləyərək oynayın. Matçın sonunda **Yenidən başla** yeni dəst paylayır.
+
+### Mərhələ 1-in sabit ssenarisi
+
+Köhnə ssenarini avtomatik yoxlamaq üçün `godot --headless -- --verify` əmrini işlədin. Aşağıdakı gedişlər həmin ssenariyə aiddir.
+
+1. 36 kartlıq dəstdən sabit əl paylanır.
 2. **6♣** kartına toxunun, sonra qaldırılmış karta təkrar toxunaraq hücum edin. Eyni kartı masaya sürükləmək də mümkündür. **9♠** ilə cəhd edin və ya kartı hədəfdən kənara buraxın. Azərbaycan dilində səbəb görünəcək.
 3. Rəqib **6♣** kartını **8♣** ilə vurur. **Bitdi** düyməsinə toxunun. Rəqib **6♥** ilə hücum edir. **7♥** kartını birbaşa onun üzərinə sürükləyin. Müdafiə kartı bir qədər sağa və aşağı oturur və altdakı kartın dəyəri ilə işarəsi görünür.
 4. Rəqibin **J♦** hücumundan sonra **Götür** düyməsinə toxunun. Valet ələ keçir və sınaq tamamlanır. **Yenidən başla** eyni paylamanı bərpa edir. **Masa ayarları** sınaq bitəndə hazırlıq ekranına qaytarır. Müdafiə zamanı **Götür** düyməsi görünür. Yuxarı paneldə **Çıxış**, səs və qısa qaydalar var.
@@ -46,4 +52,24 @@ Aktiv profil nişanında dolu rəng, azalan halqa və saniyə sayı görünür. 
 
 ## Təhvil
 
-Sonrakı çat üçün xülasə — Mərhələ 1 Godot 4 və GDScript-də yerli ssenari ilə qurulub. `scripts/scenario.gd` ssenarinin vəziyyətini, `scripts/deck.gd` ortaq kart görünüşünü, `scripts/table_theme.gd` rəngləri və `assets/mətn.csv` ekran mətnlərini saxlayır. MVP üçün Məxmər çayxananın düzülüşü təsdiqlənib. Real Android telefonunda bir əllə istifadə və sıx əl sınağı açıqdır. Cari iş sabit gedişli Mərhələ 1 prototipidir. Tam matç, yerli bot və çevirmə bu quruluşda hələ yoxdur.
+Mərhələ 1 tamamlanıb. Godot 4 və GDScript-də sabit gedişli yerli prototip hazırlanıb və MVP üçün Məxmər çayxananın düzülüşü təsdiqlənib. `scripts/scenario.gd` həmin ssenarini, `scripts/deck.gd` ortaq kart görünüşünü, `scripts/table_theme.gd` rəngləri və `assets/mətn.csv` ekran mətnlərini saxlayır.
+
+## Mərhələ 2 · Podkidnoy və yerli bot
+
+Məxmər çayxana masasında bir oyunçu və bir yerli bot üçün tam oflayn matç oynamaq mümkündür. `scripts/podkidnoy.gd` qaydaları və botun kart seçimini idarə edir.
+
+1. **Paylama.** Standart seçim 36 kartdır. 24 kartlıq dəst 9-dan tuza, 36 kartlıq dəst 6-dan tuza, 52 kartlıq dəst 2-dən tuza qədər hər dörd rəngi əhatə edir. Seçilmiş dəst qarışdırılır, hər tərəfə 6 kart verilir. Qalan dəstin altındakı açıq kart kozırın rəngini müəyyən edir və ən sonda çəkilir. İlk hücumu əlində ən kiçik kozır olan tərəf edir. Heç bir əldə kozır yoxdursa, ilk hücumçu təsadüfi seçilir.
+2. **Hücum və müdafiə.** İlk hücum kartı sərbəst seçilir. Sonrakı hücum kartının dəyəri masadakı istənilən kartın dəyərinə uyğun gəlməlidir. Bir raundda ən çox 6 kartla və müdafiəçinin raundun əvvəlində əlində olan kart sayı qədər hücum etmək olar. Eyni rəngin daha böyük kartı və ya adi karta qarşı kozır müdafiə üçün keçərlidir. Məsələn, ♦ kozırdırsa, 9♣ kartını J♣ və ya 6♦ vurur. Masada 9♣ və J♣ varsa, 9♥ və J♠ əlavə hücum ola bilər.
+3. **Raundun sonu.** Bütün hücum kartları vurulubsa, hücumçu «Bitdi» ilə raundu bağlaya bilər. Müdafiəçi «Götür» seçdikdə hücumçu raund limiti daxilində uyğun kartlar əlavə edə bilər. Raund bağlananda müdafiəçi masadakı bütün kartları götürür. Uğurlu müdafiədə masa kartları atılır və müdafiəçi yeni hücumçu olur. Götürmədə əvvəlki hücumçu davam edir.
+4. **Kart çəkmə.** Raunddan sonra əvvəl hücumçu, sonra müdafiəçi əli 6 karta çatana və ya dəst bitənə qədər kart çəkir. Məsələn, dəstdə 2 kart qalıbsa və hücumçunun əlində 4 kart varsa, hər iki kartı hücumçu çəkir.
+5. **Nəticə və yenidən oynamaq.** Dəst bitdikdən sonra raundun sonunda əlini boşaldan tərəf qalib gəlir. Hər iki əl həmin raundda boşalarsa, nəticə heç-heçədir. Yenidən oynamaq yeni qarışdırma və paylama ilə başlayır.
+6. **Bot.** Bot öz əlindən və açıq masa məlumatından istifadə edir. Hər gediş oyunçunun gedişi ilə eyni qayda yoxlamasından keçir.
+
+### «Oyunu başlat» seçimləri
+
+- **Mərhələ 2.** İki nəfərlik oflayn masada 24, 36 və 52 kartlıq dəst, normal və sürətli rejim, «Başlat» və yenidən oynamaq. Mövcud 18 və 12 saniyəlik növbə vaxtları saxlanılır. «At» üçün yuxarıdakı Podkidnoy tətbiq edilir, «klassik» əsas nəticə qaydası kimi işləyir. Yerli sınaq balansı ilə giriş haqqı seçimi saxlanılır.
+- **Mərhələ 3.** Şəbəkə üzərindən 1v1 matç və açıq masa axtarışının ilkin variantı.
+- **Mərhələ 4.** 2, 3, 4, 5 və 6 nəfərlik masalar, «qonşular / tümü» seçimləri və «Özəl oyun». Özəl masa otaq kodu ilə açılır. Çoxoyunçulu masada 24 kartla ilkin 6 kartlıq paylamadan sonra kozır üçün kart qalmalıdır, buna görə 24 kart seçimi 2 və 3 nəfərlik masalarla məhdudlaşır.
+- **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Giriş haqqı serverdə hesablanır.
+
+Rejim seçimlərinə «At / pas keç», «qonşular / tümü», «hileli / adil oyun» və «klassik / bərabərlik» daxildir. «Pas keç», «hileli» və «bərabərlik» rejimlərinin gedişə və nəticəyə təsiri ayrıca müəyyənləşdirilməlidir. «Qonşular / tümü» üçün kart əlavə edə bilən yerlər çoxoyunçulu qaydalarda dəqiqləşdirilməlidir.

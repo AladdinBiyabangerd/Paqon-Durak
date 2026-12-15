@@ -42,6 +42,7 @@ MANAT_BALANCE,%d manat
 TOKEN_BALANCE,%d jeton
 DEAL_FEE,Payla · %d manat
 RESTART_FEE,Yenidən başla · %d manat
+RESTART_FEE_SHORT,Yenidən oyna · %d
 UNDO,Geri çək · %d jeton
 LOW_MANAT,Giriş üçün manat çatmır.
 GAME_SETTINGS,Oyun ayarları
@@ -70,7 +71,14 @@ STOCK,Dəst
 TABLE_POT,Masa: %d Fiş
 PODKIDNOY,Podkidnoy
 SURRENDER,Masadan çıxırsınız?
-SURRENDER_BODY,Çıxsanız cari sınaq başa çatacaq.
+SURRENDER_BODY,Çıxsanız cari oyun başa çatacaq.
 CANCEL,Ləğv et
 RULES_BODY,"Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Pas» düyməsinə toxunun."
 CLOSE,Bağla
+MATCH_BAD_ATTACK,Masadakı kartlardan biri ilə eyni dəyəri seçin.
+MATCH_BAD_BEAT,Daha böyük eyni mastı və ya uyğun kozırı seçin.
+MATCH_WIN,Qalib gəldiniz
+MATCH_LOSS,Rəqib qalib gəldi
+MATCH_DRAW,Heç-heçə
+MATCH_LOST_TIME,Vaxt bitdi · Məğlubiyyət
+MATCH_RULES_BODY,"İlk kartı sərbəst oynayın. Əlavə kartın dəyəri masadakı bir kartla eyni olmalıdır. Hücumu eyni mastın daha böyük kartı və ya kozırla vurun. Kozırı yalnız daha böyük kozır vurur. «Pas» raundu bağlayır. «Götür» masadakı kartları müdafiəçinin əlinə verir."

@@ -12,6 +12,7 @@ const Craft = preload("res://scripts/table_craft.gd")
 const Deck = preload("res://scripts/deck.gd")
 const Scenario = preload("res://scripts/scenario.gd")
 const Phase = Scenario.Phase
+const Podkidnoy = preload("res://scripts/podkidnoy.gd")
 const RULE_MONEY = preload("res://assets/rule-money.svg")
 const RULE_TOKEN = preload("res://assets/rule-token.svg")
 const RULE_PLAYERS = preload("res://assets/rule-players.svg")
@@ -35,7 +36,10 @@ const REPLY_DELAY := 3.0
 
 var preview := ""
 @onready var props: Props = $TableProps
-var state := Scenario.new()
+var state: Scenario = Scenario.new()
+var match_random := RandomNumberGenerator.new()
+var deck_option := "DECK_36"
+var scenario_mode := false
 var manat := DEMO_MANAT
 var tokens := DEMO_TOKENS
 var previous_turn_deadline := 0
@@ -73,6 +77,9 @@ var animate_velvet := true
 
 func _ready() -> void:
 	TranslationServer.set_locale("az")
+	var args := OS.get_cmdline_user_args()
+	scenario_mode = "--verify" in args or "--capture" in args
+	match_random.randomize()
 	Deck.prepare_surfaces()
 	_build_velvet_background()
 	_build_timeline()
@@ -80,8 +87,9 @@ func _ready() -> void:
 		_add_button(option, _select_rule.bind(option))
 	for option in TURN_TIMES_MS:
 		_add_button(option, _select_rule.bind(option))
-	_add_button("SHORT", func(): dense = false; _reset())
-	_add_button("DENSE", func(): dense = true; _reset())
+	for deck_size in Podkidnoy.DECK_SIZES:
+		var option := "DECK_%d" % deck_size
+		_add_button(option, _select_rule.bind(option))
 	_add_button("DEAL", _deal_or_restart)
 	_add_button("TAKE", _take)
 	_add_button("PASS", _pass_attack)
@@ -91,7 +99,6 @@ func _ready() -> void:
 	_add_button("CHAT", func(): pass)
 	_add_button("BACK_SETUP", _reset)
 	_add_button("UNDO", _undo_card)
-	var args := OS.get_cmdline_user_args()
 	for mode in ["attack", "defend", "full"]:
 		if "--preview-" + mode in args:
 			_start_preview(mode)
@@ -139,7 +146,8 @@ func _rule_button_content(key: String) -> Dictionary:
 		var seconds: int = TURN_TIMES_MS[key] / 1000
 		return {"icon": RULE_PLAY if key == "NORMAL" else RULE_FAST, "text": tr("SECONDS") % seconds,
 			"name": tr(key) % seconds}
-	return {"icon": RULE_CARDS, "text": str(6 if key == "SHORT" else 12), "name": tr(key)}
+	var size := key.get_slice("_", 1).to_int()
+	return {"icon": RULE_CARDS, "text": str(size), "name": tr("COUNT") % size}
 
 func _draw_rule_button(button: Button, key: String) -> void:
 	if state.phase != Phase.READY:
@@ -162,15 +170,17 @@ func _draw_rule_button(button: Button, key: String) -> void:
 			mark + Vector2(6, -4)]), ink, 2, true)
 
 func _rule_selected(key: String) -> bool:
-	return key in [entry_option, speed_option, "DENSE" if dense else "SHORT"]
+	return key in [entry_option, speed_option, deck_option]
 
 func _select_rule(option: String) -> void:
 	if state.phase != Phase.READY:
 		return
 	if ENTRY_FEES.has(option):
 		entry_option = option
-	else:
+	elif TURN_TIMES_MS.has(option):
 		speed_option = option
+	else:
+		deck_option = option
 	_sync_buttons()
 
 func _entry_fee() -> int:
@@ -218,8 +228,8 @@ func _sync_buttons() -> void:
 			button.text = ""
 			button.accessibility_name = _rule_button_content(key).name
 		elif key == "DEAL":
-			button.text = tr("RESTART_FEE") % _entry_fee()
-			button.accessibility_name = button.text
+			button.text = tr("RESTART_FEE_SHORT") % _entry_fee()
+			button.accessibility_name = tr("RESTART_FEE") % _entry_fee()
 		elif key == "UNDO":
 			button.text = tr("UNDO") % UNDO_TOKENS
 			button.tooltip_text = button.text
@@ -291,7 +301,10 @@ func _build_timeline() -> void:
 	timeline.add_animation_library("", library)
 	timeline.animation_finished.connect(func(action: StringName):
 		if action == &"deal":
-			_set_phase(Phase.ATTACK)
+			if state is Podkidnoy:
+				_sync_match_turn()
+			else:
+				_set_phase(Phase.ATTACK)
 		else:
 			pickup_origin.clear()
 			_sync_buttons())
@@ -301,7 +314,12 @@ func _deal_or_restart() -> void:
 		return
 	manat -= _entry_fee()
 	_reset()
-	state.deal(dense, 2)
+	if scenario_mode:
+		state.deal(dense, 2)
+	else:
+		var match_state := Podkidnoy.new()
+		match_state.start(deck_option.get_slice("_", 1).to_int(), match_random)
+		state = match_state
 	props.reroll()
 	deal_progress = 0.0
 	timeline.play("deal")
@@ -310,7 +328,9 @@ func _deal_or_restart() -> void:
 func _set_phase(phase: int) -> void:
 	var was_your_turn := _your_turn()
 	state.phase = phase
-	turn_deadline = Time.get_ticks_msec() + _turn_limit_ms()
+	turn_deadline = 0
+	if _your_turn() or (phase == Phase.RIVAL and not state is Podkidnoy):
+		turn_deadline = Time.get_ticks_msec() + _turn_limit_ms()
 	if _your_turn() and not was_your_turn and OS.has_feature("mobile"):
 		Input.vibrate_handheld(TURN_VIBRATION_MS)
 	_sync_buttons()
@@ -331,12 +351,19 @@ func _check_turn_deadline() -> void:
 	_sync_buttons()
 
 func _can_pass() -> bool:
+	if state is Podkidnoy:
+		var match_state := state as Podkidnoy
+		return state.phase == Phase.ATTACK and match_state.can_pass_round(Podkidnoy.PLAYER)
 	return state.phase == Phase.ATTACK and not state.center.is_empty()
 
 func _pass_attack() -> void:
 	if not _can_pass():
 		return
 	selected = ""
+	if state is Podkidnoy:
+		(state as Podkidnoy).pass_round(Podkidnoy.PLAYER)
+		_sync_match_turn()
+		return
 	_set_phase(Phase.RIVAL)
 	_rival_move(Phase.ATTACK)
 
@@ -344,6 +371,10 @@ func _take() -> void:
 	if state.phase not in [Phase.DEFEND, Phase.TAKE]:
 		return
 	selected = ""
+	if state is Podkidnoy:
+		(state as Podkidnoy).take_round(Podkidnoy.PLAYER)
+		_sync_match_turn()
+		return
 	pickup_origin.clear()
 	for i in state.center.size():
 		pickup_origin.append(_table_position(i))
@@ -424,8 +455,9 @@ func _drop_zone() -> Rect2:
 	var target: Rect2 = LAYOUT.drop
 	if state.phase == Phase.DEFEND:
 		var size := Deck.SIZE * _played_card_scale()
-		var attack_area := Rect2(_table_position(0) - size / 2, size)
-		var cover_area := Rect2(_table_position(1) - size / 2, size)
+		var attack_index := state.center.size() - 1
+		var attack_area := Rect2(_table_position(attack_index) - size / 2, size)
+		var cover_area := Rect2(_table_position(attack_index + 1) - size / 2, size)
 		return attack_area.merge(cover_area).grow(8)
 	return target
 
@@ -458,15 +490,22 @@ func _play_selected() -> void:
 	var origin := pointer if dragging else _hand_pose(state.hand.find(selected), selected).origin
 	var card := selected
 	if not state.play(card):
-		hint_override = "BAD_ATTACK" if phase == Phase.ATTACK else "BAD_BEAT"
+		hint_override = "MATCH_BAD_ATTACK" if phase == Phase.ATTACK else "MATCH_BAD_BEAT"
+		if not state is Podkidnoy:
+			hint_override = "BAD_ATTACK" if phase == Phase.ATTACK else "BAD_BEAT"
 		if dragging:
 			_animate_card(card, origin, _hand_pose(state.hand.find(card), card).origin, _hand_scale(), _hand_scale())
 		return
 	selected = ""
 	previous_turn_deadline = turn_deadline
 	_set_phase(Phase.RIVAL)
-	_animate_card(card, origin, _table_position(state.center.size() - 1), _hand_scale(), _played_card_scale())
+	_animate_card(card, origin, _table_position(state.center.find(card)), _hand_scale(), _played_card_scale())
 	current_animation.tween_interval(REPLY_DELAY)
+	if state is Podkidnoy:
+		current_animation.tween_callback(func():
+			state.pending_hand_index = -1
+			_sync_match_turn())
+		return
 	current_animation.tween_callback(func():
 		if phase == Phase.ATTACK:
 			_rival_cover()
@@ -480,7 +519,10 @@ func _can_undo() -> bool:
 func _undo_card() -> void:
 	if not _can_undo():
 		return
-	var origin := flight if not flying_card.is_empty() else _table_position(state.center.size() - 1)
+	var card_index := state.center.size() - 1
+	if state.center[card_index].is_empty():
+		card_index -= 1
+	var origin := flight if not flying_card.is_empty() else _table_position(card_index)
 	var origin_scale := flight_scale if not flying_card.is_empty() else _played_card_scale()
 	var card := state.undo_play()
 	tokens -= UNDO_TOKENS
@@ -488,6 +530,28 @@ func _undo_card() -> void:
 	previous_turn_deadline = 0
 	_sync_buttons()
 	_animate_card(card, origin, _hand_pose(state.hand.find(card), card).origin, origin_scale, _hand_scale())
+
+func _sync_match_turn() -> void:
+	var match_state := state as Podkidnoy
+	held = ""
+	dragging = false
+	hint_override = ""
+	_set_phase(match_state.turn_phase())
+	if state.phase == Phase.RIVAL:
+		current_animation = create_tween()
+		current_animation.tween_interval(CARD_TRAVEL)
+		current_animation.tween_callback(_run_bot_turn)
+
+func _run_bot_turn() -> void:
+	var match_state := state as Podkidnoy
+	var card := match_state.choose_bot_card()
+	if not card.is_empty() and match_state.play_bot(card):
+		_animate_card(card, LAYOUT.rival_cards, _table_position(state.center.find(card)), 0.55, _played_card_scale())
+		current_animation.tween_callback(_sync_match_turn)
+		return
+	if not match_state.take_round(Podkidnoy.BOT):
+		match_state.pass_round(Podkidnoy.BOT)
+	_sync_match_turn()
 
 func _rival_cover() -> void:
 	state.cover_attack()
@@ -578,7 +642,7 @@ func _draw_setup() -> void:
 	_label(demo, Vector2(404 - demo_width, 90), 11, PALETTE.muted)
 
 	_draw_rule_fact(Design.SETUP_PLAYERS, "PLAYERS", RULE_PLAYERS, "2")
-	_draw_rule_fact(Design.SETUP_DECK, "DECK_SIZE", RULE_CARDS, "36")
+	_draw_rule_fact(Design.SETUP_DECK, "DECK_SIZE", RULE_CARDS, deck_option.get_slice("_", 1))
 
 	_label(tr("GAME_SPEED"), Vector2(28, 382), 15, PALETTE.ink)
 	_label(tr("GAME_MODE"), Vector2(28, 478), 15, PALETTE.ink)
@@ -587,14 +651,14 @@ func _draw_setup() -> void:
 	var divider := mode.position + Vector2(16, 52)
 	draw_line(divider, divider + Vector2(mode.size.x - 32, 0), PALETTE.rim, 1, true)
 	_draw_rule_icon(RULE_CARDS, mode.position + Vector2(16, 14), PALETTE.accent)
-	_label(tr("CLASSIC_PREVIEW"), mode.position + Vector2(50, 32), 16, PALETTE.ink)
+	_label(tr("PODKIDNOY"), mode.position + Vector2(50, 32), 16, PALETTE.ink)
 	_draw_rule_icon(RULE_TRANSFER, mode.position + Vector2(16, 66), PALETTE.muted)
 	_label(tr("TRANSFER_SHORT"), mode.position + Vector2(50, 84), 15, PALETTE.muted)
 	var pending := tr("PLANNED_MODE")
 	var pending_width := font.get_string_size(pending, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	_label(pending, mode.end + Vector2(-16 - pending_width, -20), 13, PALETTE.muted)
 
-	_label(tr("HAND_SIZE"), Vector2(28, 632), 15, PALETTE.ink)
+	_label(tr("DECK_SIZE"), Vector2(28, 632), 15, PALETTE.ink)
 	if manat < _entry_fee():
 		_label(tr("LOW_MANAT"), Vector2(216, 762), 14, PALETTE.ink, true)
 
@@ -686,7 +750,7 @@ func _confirm_exit() -> void:
 func _show_rules() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = tr("RULES")
-	dialog.dialog_text = tr("RULES_BODY")
+	dialog.dialog_text = tr("MATCH_RULES_BODY" if state is Podkidnoy else "RULES_BODY")
 	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.get_label().custom_minimum_size = Vector2(280, 0)
 	dialog.ok_button_text = tr("CLOSE")
@@ -716,7 +780,17 @@ func _draw_discard() -> void:
 	_label(tr("BITO") + count, at + Vector2(0, 51), 14, PALETTE.ink, true, DISPLAY_FONT)
 
 func _draw_stock() -> void:
-	Deck.draw_stock(self, Scenario.TRUMP, state.draw_count,
+	var trump := Scenario.TRUMP
+	if state is Podkidnoy:
+		trump = (state as Podkidnoy).trump
+		if state.draw_count == 0:
+			_label(tr("TRUMP") + " " + trump.right(1), LAYOUT.stock, 14, PALETTE.ink, true)
+			return
+		if state.draw_count == 1:
+			Deck.draw_card(self, trump, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
+			_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
+			return
+	Deck.draw_stock(self, trump, state.draw_count,
 		LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 	_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
 
@@ -744,14 +818,17 @@ func _draw_center() -> void:
 		var key := "ATTACK" if phase == Phase.ATTACK else "DEFEND"
 		_draw_phase_badge(key)
 	if phase == Phase.COMPLETE:
-		var title := tr("TIMEOUT" if timed_out else "DONE")
+		var result := "TIMEOUT" if timed_out else "DONE"
+		if state is Podkidnoy:
+			result = "MATCH_LOST_TIME" if timed_out else ["MATCH_WIN", "MATCH_LOSS", "MATCH_DRAW"][(state as Podkidnoy).winner]
+		var title := tr(result)
 		var at: Vector2 = LAYOUT.phase
 		var width := font.get_string_size(title, 0, -1, 14).x + 28
 		_box(Rect2(at.x - width / 2, at.y - 17, width, 25), PALETTE.bg, 12)
 		_label(title, at, 14, PALETTE.ink, true)
 	for i in state.center.size():
 		var card := state.center[i]
-		if flying_card != card:
+		if not card.is_empty() and flying_card != card:
 			Deck.draw_card(self, card, _table_position(i), -0.06 if i % 2 == 0 else 0.07, _played_card_scale())
 
 func _draw_hand() -> void:
@@ -828,7 +905,7 @@ func _run_checks() -> void:
 	_deal_or_restart()
 	if not _expect(manat == before_entry - _entry_fee(), "Manat entry"):
 		return
-	if not _expect(not buttons.DEAL.visible and not buttons.DENSE.visible, "Live controls"):
+	if not _expect(not buttons.DEAL.visible and not buttons.DECK_52.visible, "Live controls"):
 		return
 	await get_tree().create_timer(0.85).timeout
 	if not _expect(state.phase == Phase.ATTACK and state.hand.size() == (6 if compact else 12) and state.draw_count == (24 if compact else 18), "Deal"):

@@ -78,7 +78,8 @@ const SETUP_CONTROLS := {
 	"ENTRY_1": Rect2(28, 199, 120, 50), "ENTRY_2": Rect2(156, 199, 120, 50),
 	"ENTRY_5": Rect2(284, 199, 120, 50),
 	"NORMAL": Rect2(28, 398, 184, 50), "FAST": Rect2(220, 398, 184, 50),
-	"SHORT": Rect2(28, 648, 184, 50), "DENSE": Rect2(220, 648, 184, 50),
+	"DECK_24": Rect2(28, 648, 120, 50), "DECK_36": Rect2(156, 648, 120, 50),
+	"DECK_52": Rect2(284, 648, 120, 50),
 	"DEAL": Rect2(28, 780, 376, 58)
 }
 const END_CONTROLS := [Rect2(24, 789, 188, 51), Rect2(220, 789, 188, 51)]
