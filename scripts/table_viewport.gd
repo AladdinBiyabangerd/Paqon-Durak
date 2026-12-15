@@ -1,0 +1,66 @@
+extends Control
+
+const Design = preload("res://scripts/table_theme.gd")
+
+@onready var safe_margins: MarginContainer = $TəhlükəsizSahə
+@onready var aspect: AspectRatioContainer = $TəhlükəsizSahə/Nisbət
+@onready var stage: Control = $TəhlükəsizSahə/Nisbət/Səhnə
+@onready var board: Node2D = $TəhlükəsizSahə/Nisbət/Səhnə/Masa
+@onready var background: ColorRect = $ArxaFon
+var safe_override := Vector4i.ZERO
+var insets := Vector4i(-1, -1, -1, -1)
+var design_height := Design.HEIGHT
+
+func _ready() -> void:
+	background.color = Design.PALETTE.bg
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--safe-insets="):
+			var values := arg.trim_prefix("--safe-insets=").split(",")
+			if values.size() == 4:
+				safe_override = Vector4i(values[0].to_int(), values[1].to_int(),
+					values[2].to_int(), values[3].to_int())
+	resized.connect(_fit_safe_area)
+	stage.resized.connect(_fit_board)
+	_fit_safe_area()
+	_fit_board()
+
+func _process(_delta: float) -> void:
+	if OS.has_feature("mobile"):
+		_fit_safe_area()
+
+func _fit_safe_area() -> void:
+	var next := Vector4i(
+		clampi(safe_override.x, 0, int(size.x * 0.25)),
+		clampi(safe_override.y, 0, int(size.y * 0.25)),
+		clampi(safe_override.z, 0, int(size.x * 0.25)),
+		clampi(safe_override.w, 0, int(size.y * 0.25)))
+	if OS.has_feature("mobile") and next == Vector4i.ZERO:
+		var window_rect := Rect2i(Vector2i.ZERO, get_window().size)
+		var display_safe := DisplayServer.get_display_safe_area()
+		var screen_origin := DisplayServer.screen_get_position(DisplayServer.SCREEN_OF_MAIN_WINDOW)
+		display_safe.position -= get_window().position - screen_origin
+		var safe := window_rect.intersection(display_safe)
+		if safe.has_area():
+			next = Vector4i(safe.position.x, safe.position.y,
+				window_rect.end.x - safe.end.x, window_rect.end.y - safe.end.y)
+	if next != insets:
+		insets = next
+		safe_margins.add_theme_constant_override("margin_left", next.x)
+		safe_margins.add_theme_constant_override("margin_top", next.y)
+		safe_margins.add_theme_constant_override("margin_right", next.z)
+		safe_margins.add_theme_constant_override("margin_bottom", next.w)
+	var usable := size - Vector2(next.x + next.z, next.y + next.w)
+	if usable.x <= 0.0 or usable.y <= 0.0:
+		return
+	var height := clampf(Design.WIDTH * usable.y / usable.x, Design.HEIGHT, Design.MAX_HEIGHT)
+	if not is_equal_approx(design_height, height):
+		design_height = height
+		aspect.ratio = Design.WIDTH / design_height
+		_fit_board()
+
+func _fit_board() -> void:
+	var factor := minf(stage.size.x / Design.WIDTH, stage.size.y / design_height)
+	if factor <= 0.0:
+		return
+	board.scale = Vector2.ONE * factor
+	board.set_playfield(Vector2(stage.size.x / factor, design_height))

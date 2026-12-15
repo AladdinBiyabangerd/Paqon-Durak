@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="126" height="213" viewBox="0 0 42 71">
+<defs><linearGradient id="gold" x2="0%" y2="100%"><stop offset="0.000" stop-color="#fff2c4"/><stop offset="0.333" stop-color="#b0844c"/><stop offset="0.667" stop-color="#f3cb81"/><stop offset="1.000" stop-color="#71502c"/></linearGradient><linearGradient id="robe" x2="0%" y2="100%"><stop offset="0.000" stop-color="#225b4c"/><stop offset="1.000" stop-color="#13382d"/></linearGradient><linearGradient id="skin" x2="0%" y2="100%"><stop offset="0.000" stop-color="#eec593"/><stop offset="0.500" stop-color="#b77d58"/><stop offset="1.000" stop-color="#e4af7c"/></linearGradient>
+    <pattern id="brocade" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M3.5 0 7 3.5 3.5 7 0 3.5Z" stroke="#f3cb81" stroke-opacity=".5" fill="none" stroke-width=".42"/><circle cx="3.5" cy="3.5" r=".8" fill="#d2ad6e"/></pattern>
+    <clipPath id="window"><rect x="1" y="1" width="40" height="69" rx="4"/></clipPath>
+    <g id="royal"><path d="M1 35Q4 31 13 29l7 6 7-6q10 3 14 8v8H1Z" fill="url(#robe)" stroke="#d2ad6e" stroke-width=".75"/>
+    <path d="M1 35Q4 31 13 29l7 6 7-6q10 3 14 8v8H1Z" fill="url(#brocade)"/>
+    <path d="m10 31 10 11 11-10-4-3-7 8-7-8Z" fill="url(#gold)"/>
+    <path d="M12 18q0-7 9-7 8 0 9 7l-1 7-4 6-5 3-6-5-2-6Z" fill="url(#skin)" stroke="#613c30" stroke-width=".65"/>
+    <path d="M11 20q-1-10 8-10 7 0 9 4l9 1-9 5Z" fill="#245348"/><path d="M15 15Q19 3 29 3q-4 5-6 12" fill="#a4503c"/><path d="M18 15l5-10m-11 14 16-1" stroke="#ecc981"/>
+    <path d="M15 21q2-1 4 0m4 0q2-1 4 0m-6 0-1 5 2 1m-4 2q3 1 6-1" fill="none" stroke="#5a3b2d" stroke-width=".7" stroke-linecap="round"/>
+    <circle cx="17" cy="22" r=".8" fill="#2e231d"/><circle cx="25" cy="22" r=".8" fill="#2e231d"/>
+    <path d="M13 28q-1 6 5 7l4 4 5-5-1-4" fill="#412a1b"/><path d="M30 28h8v2h-5v17h-2V30h-4" fill="#dcc38e"/></g></defs>
+    <rect x="1" y="1" width="40" height="69" rx="4" fill="#132d27" stroke="#93714e" stroke-width="1.4"/>
+    <g clip-path="url(#window)"><rect x="1" y="1" width="40" height="69" fill="url(#brocade)"/><use href="#royal" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#royal" transform="translate(3 -1) scale(.86)"/>
+    <use href="#royal" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#royal" transform="translate(39 72) rotate(180) scale(.86)"/>
+    <path d="M0 48 42 23l2 3L0 51Z" fill="url(#gold)"/>
+    <polygon points="27.00,36.00 24.44,37.42 25.24,40.24 22.42,39.44 21.00,42.00 19.58,39.44 16.76,40.24 17.56,37.42 15.00,36.00 17.56,34.58 16.76,31.76 19.58,32.56 21.00,30.00 22.42,32.56 25.24,31.76 24.44,34.58" fill="#873c47" stroke="#f3cb81" stroke-width=".7"/></g>
+    <rect x="2.5" y="2.5" width="37" height="66" rx="3" fill="none" stroke="#f3cb81" stroke-width=".5"/>
+</svg>

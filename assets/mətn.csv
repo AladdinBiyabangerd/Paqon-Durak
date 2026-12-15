@@ -1,0 +1,76 @@
+keys,az
+VELVET,Məxmər çayxana
+SEATS_2,2 nəfər
+SEATS_4,4 nəfər
+SHORT,Qısa əl
+DENSE,Sıx əl
+OPPONENT,Rəqib
+YOU,Siz
+TURN_YOU,Sizin növbəniz
+TURN_OPP,Rəqibin növbəsi
+DEAL,Payla
+RESTART,Yenidən başla
+TAKE,Götür
+TRUMP,Kozır
+WAITING,Paylamaya hazır
+DEALING,Kartlar paylanır
+ATTACK,Hücum
+DEFEND,Müdafiə
+COLLECT,Götürmə
+DONE,Sınaq bitdi
+HINT_START,Eyni paylama ilə başlayın.
+HINT_DEAL,Kartlar dəstdən əllərə keçir.
+HINT_ATTACK,6♣ seçin və toxunun və ya masaya sürükləyin.
+HINT_BEAT,7♥ ilə 6♥ kartını vurun.
+HINT_TAKE,Valeti götürmək üçün «Götür» düyməsinə toxunun.
+HINT_WAIT,Rəqibin kartı masaya gəlir.
+BAD_ATTACK,Bu gedişdə 6♣ kartını oynayın.
+BAD_BEAT,6♥ kartını 7♥ kartı ilə vurun.
+BAD_DROP,Kartı masanın ortasına buraxın.
+DROP,Kartı bura buraxın
+DROP_BEAT,Vurmaq üçün bura buraxın
+COUNT,%d kart
+WEST,Sol
+EAST,Sağ
+PLAYER_COUNT,İŞTİRAKÇI SAYI
+HAND_SIZE,Əl ölçüsü
+BACK_SETUP,Masa ayarları
+SECONDS,%d san
+TIMEOUT,Vaxt bitdi
+DEMO_WALLET,SINAQ BALANSI
+MANAT_BALANCE,%d manat
+TOKEN_BALANCE,%d jeton
+DEAL_FEE,Payla · %d manat
+RESTART_FEE,Yenidən başla · %d manat
+UNDO,Geri çək · %d jeton
+LOW_MANAT,Giriş üçün manat çatmır.
+GAME_SETTINGS,Oyun ayarları
+ENTRY_FEE,Giriş haqqı
+PLAYERS,Oyunçular
+PLAYER_PAIR,2 nəfər · 1 rəqib
+DECK_SIZE,Kart dəsti
+GAME_SPEED,Sürət
+NORMAL,Normal · %d san
+FAST,Sürətli · %d san
+GAME_MODE,Oyun rejimi
+CLASSIC_PREVIEW,Klassik sınaq
+TRANSFER_MODE,Çevirməli · Perevodnoy
+PLANNED_MODE,Hazırlanır
+PAY_FEE_SHORT,Payla · %d
+TRANSFER_SHORT,Çevirməli
+EXIT,Çıxış
+SOUND,Səs
+SOUND_ON,Səs açıqdır
+SOUND_OFF,Səs bağlıdır
+RULES,Qısa qaydalar
+CHAT,Sürətli söhbət
+PASS,Bitdi
+BITO,Bito
+STOCK,Dəst
+TABLE_POT,Masa: %d Fiş
+PODKIDNOY,Podkidnoy
+SURRENDER,Masadan çıxırsınız?
+SURRENDER_BODY,Çıxsanız cari sınaq başa çatacaq.
+CANCEL,Ləğv et
+RULES_BODY,"Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Bitdi» düyməsinə toxunun."
+CLOSE,Bağla

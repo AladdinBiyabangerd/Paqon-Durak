@@ -1,0 +1,918 @@
+extends Node2D
+
+const Design = preload("res://scripts/table_theme.gd")
+const Props = preload("res://scripts/table_props.gd")
+const Craft = preload("res://scripts/table_craft.gd")
+const Deck = preload("res://scripts/deck.gd")
+const Scenario = preload("res://scripts/scenario.gd")
+const Phase = Scenario.Phase
+const UNDO_ICON = preload("res://assets/undo.svg")
+const RULE_MONEY = preload("res://assets/rule-money.svg")
+const RULE_TOKEN = preload("res://assets/rule-token.svg")
+const RULE_PLAYERS = preload("res://assets/rule-players.svg")
+const RULE_CARDS = preload("res://assets/rule-cards.svg")
+const RULE_PLAY = preload("res://assets/rule-play.svg")
+const RULE_FAST = preload("res://assets/rule-fast.svg")
+const RULE_TRANSFER = preload("res://assets/rule-transfer.svg")
+const VELVET_SHADER = preload("res://scripts/velvet_background.gdshader")
+const VELVET_ART_PATH := "res://assets/qiz-qalasi.jpg"
+const DISPLAY_FONT = preload("res://assets/Fraunces.ttf")
+const TURN_TIMES_MS := {"NORMAL": 18_000, "FAST": 12_000}
+const ENTRY_FEES := {"ENTRY_1": 1, "ENTRY_2": 2, "ENTRY_5": 5}
+const TURN_VIBRATION_MS := 75
+const CARD_TRAVEL := 0.22
+const SELECT_TIME := 0.12
+const DEMO_MANAT := 10
+const DEMO_TOKENS := 5
+const UNDO_TOKENS := 1
+const DEMO_TABLE_POT := 100
+const REPLY_DELAY := 3.0
+
+var preview := ""
+var props := Props.new()
+var state := Scenario.new()
+var manat := DEMO_MANAT
+var tokens := DEMO_TOKENS
+var previous_turn_deadline := 0
+var dense := false
+var entry_option := "ENTRY_1"
+var speed_option := "NORMAL"
+const PALETTE = Design.PALETTE
+const LAYOUT = Design.LAYOUT
+var buttons: Dictionary = {}
+var font: Font = ThemeDB.fallback_font
+var selected := ""
+var hand_width := Design.WIDTH
+var extra_height := 0.0
+var selected_mix := 0.0
+var pointer_start := Vector2.ZERO
+var pointer := Vector2.ZERO
+var held := ""
+var second_tap := false
+var dragging := false
+var hint_override := ""
+var current_animation: Tween
+var flying_card := ""
+var flight := Vector2.ZERO
+var flight_scale := 1.0
+var pickup_origin: Array[Vector2] = []
+var pickup_progress := 1.0
+var deal_progress := 1.0
+var turn_deadline := 0
+var timed_out := false
+var timeline := AnimationPlayer.new()
+var velvet_background := ColorRect.new()
+var velvet_material := ShaderMaterial.new()
+var low_fps_duration := 0.0
+var animate_velvet := true
+
+func _ready() -> void:
+	TranslationServer.set_locale("az")
+	Deck.prepare_surfaces()
+	_build_velvet_background()
+	_build_timeline()
+	for option in ENTRY_FEES:
+		_add_button(option, _select_rule.bind(option))
+	for option in TURN_TIMES_MS:
+		_add_button(option, _select_rule.bind(option))
+	_add_button("SHORT", func(): dense = false; _reset())
+	_add_button("DENSE", func(): dense = true; _reset())
+	_add_button("DEAL", _deal_or_restart)
+	_add_button("TAKE", _take)
+	_add_button("PASS", _pass_attack)
+	_add_button("EXIT", _confirm_exit)
+	_add_button("SOUND", _toggle_sound)
+	_add_button("RULES", _show_rules)
+	_add_button("CHAT", func(): pass)
+	_add_button("BACK_SETUP", _reset)
+	_add_button("UNDO", _undo_card)
+	var args := OS.get_cmdline_user_args()
+	for mode in ["attack", "defend", "full"]:
+		if "--preview-" + mode in args:
+			_start_preview(mode)
+			return
+	get_window().title = tr("VELVET")
+	_sync_buttons()
+	if "--setup-image" in args:
+		_capture_setup_and_quit.call_deferred()
+		return
+	if "--capture" in args or "--verify" in args:
+		_run_checks.call_deferred()
+
+func _process(delta: float) -> void:
+	_check_turn_deadline()
+	_check_background_performance(delta)
+	if buttons.UNDO.visible and not _can_undo():
+		_sync_buttons()
+	selected_mix = move_toward(selected_mix, 0.0 if selected.is_empty() else 1.0, delta / SELECT_TIME)
+	queue_redraw()
+
+func _add_button(key: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = tr(key)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.pressed.connect(action)
+	add_child(button)
+	buttons[key] = button
+	if Design.SETUP_CONTROLS.has(key):
+		button.draw.connect(_draw_rule_button.bind(button, key))
+	elif key in ["EXIT", "SOUND", "CHAT", "RULES"]:
+		button.draw.connect(_draw_hud_icon.bind(button, key))
+
+func _rule_button_content(key: String) -> Dictionary:
+	if key == "DEAL":
+		return {"icon": RULE_MONEY, "text": tr("PAY_FEE_SHORT") % _entry_fee(),
+			"name": tr("DEAL_FEE") % _entry_fee()}
+	if ENTRY_FEES.has(key):
+		return {"icon": RULE_MONEY, "text": str(ENTRY_FEES[key]),
+			"name": tr("MANAT_BALANCE") % ENTRY_FEES[key]}
+	if TURN_TIMES_MS.has(key):
+		var seconds: int = TURN_TIMES_MS[key] / 1000
+		return {"icon": RULE_PLAY if key == "NORMAL" else RULE_FAST, "text": tr("SECONDS") % seconds,
+			"name": tr(key) % seconds}
+	return {"icon": RULE_CARDS, "text": str(6 if key == "SHORT" else 12), "name": tr(key)}
+
+func _draw_rule_button(button: Button, key: String) -> void:
+	if state.phase != Phase.READY:
+		return
+	var content := _rule_button_content(key)
+	var text_value: String = content.text
+	var icon: Texture2D = content.icon
+	var ink := button.get_theme_color("font_disabled_color" if button.disabled else "font_color")
+	var text_width := font.get_string_size(text_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var icon_width := float(icon.get_width())
+	var left := (button.size.x - icon_width - 8 - text_width) / 2.0
+	var middle := button.size.y / 2.0
+	button.draw_texture(icon, Vector2(left, middle - icon.get_height() / 2.0), ink)
+	button.draw_string(font, Vector2(left + icon_width + 8, middle + 6), text_value,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+	if _rule_selected(key):
+		var mark := Vector2(button.size.x - 18, middle)
+		button.draw_polyline(PackedVector2Array([mark + Vector2(-5, 0), mark + Vector2(-1, 4),
+			mark + Vector2(6, -4)]), ink, 2, true)
+
+func _rule_selected(key: String) -> bool:
+	return key in [entry_option, speed_option, "DENSE" if dense else "SHORT"]
+
+func _select_rule(option: String) -> void:
+	if state.phase != Phase.READY:
+		return
+	if ENTRY_FEES.has(option):
+		entry_option = option
+	else:
+		speed_option = option
+	_sync_buttons()
+
+func _entry_fee() -> int:
+	return ENTRY_FEES[entry_option]
+
+func _turn_limit_ms() -> int:
+	return TURN_TIMES_MS[speed_option]
+
+func _sync_buttons() -> void:
+	var setup := state.phase == Phase.READY
+	velvet_background.visible = not setup
+	var completed := state.phase == Phase.COMPLETE and pickup_progress >= 1.0
+	for key in buttons:
+		var button: Button = buttons[key]
+		button.visible = (
+			(setup and Design.SETUP_CONTROLS.has(key))
+			or (completed and key in ["DEAL", "BACK_SETUP"])
+			or (not setup and key in ["EXIT", "SOUND", "RULES"])
+			or (not setup and not completed and key == "CHAT")
+			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
+			or (key == "PASS" and (_can_pass() or preview == "full"))
+			or (key == "UNDO" and _can_undo())
+		)
+		if not button.visible:
+			continue
+		var rect: Rect2
+		if setup:
+			rect = Design.SETUP_CONTROLS[key]
+		elif key in ["BACK_SETUP", "DEAL"]:
+			rect = Design.END_CONTROLS[0 if key == "BACK_SETUP" else 1]
+		else:
+			rect = Design.LIVE_CONTROLS[key]
+		if key == "CHAT" or key in ["DEAL", "BACK_SETUP"]:
+			rect.position.y += extra_height
+		elif key in ["PASS", "TAKE", "UNDO"]:
+			rect.position.y += extra_height * 0.22
+		button.position = rect.position
+		button.disabled = (key == "DEAL" and manat < _entry_fee()) or (key == "PASS" and preview == "full")
+		if setup:
+			button.text = ""
+			button.accessibility_name = _rule_button_content(key).name
+		elif key == "DEAL":
+			button.text = tr("RESTART_FEE") % _entry_fee()
+			button.accessibility_name = button.text
+		elif key == "UNDO":
+			button.text = str(UNDO_TOKENS)
+			button.icon = UNDO_ICON
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			button.tooltip_text = tr("UNDO") % UNDO_TOKENS
+			button.accessibility_name = button.tooltip_text
+		elif key in ["SOUND", "CHAT", "RULES"]:
+			button.text = ""
+			button.tooltip_text = tr(_sound_label() if key == "SOUND" else key)
+			button.accessibility_name = button.tooltip_text
+		else:
+			button.text = tr(key)
+			button.accessibility_name = button.text
+		var filled: bool = _rule_selected(key) or key in ["DEAL", "PASS", "TAKE", "UNDO"]
+		var foreground: Color = PALETTE.press if filled else PALETTE.ink
+		button.add_theme_constant_override("h_separation", 3)
+		for style_name in ["normal", "hover", "pressed", "disabled"]:
+			var style := Craft.panel(filled and style_name != "disabled", style_name)
+			if key in ["UNDO", "EXIT"]:
+				style = style.duplicate()
+				style.content_margin_left = 17 if key == "EXIT" else 15
+			button.add_theme_stylebox_override(style_name, style)
+		var title_size := 23 if key in ["PASS", "TAKE"] else 16
+		button.add_theme_font_size_override("font_size", title_size)
+		if key in ["PASS", "TAKE", "EXIT"]:
+			button.add_theme_font_override("font", DISPLAY_FONT)
+		var focus := Deck.box(Color.TRANSPARENT, LAYOUT.radius)
+		focus.set_border_width_all(2)
+		focus.border_color = foreground
+		button.add_theme_stylebox_override("focus", focus)
+		for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(color_name, foreground)
+		button.add_theme_color_override("font_disabled_color", PALETTE.muted)
+		for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			button.add_theme_color_override(color_name, foreground)
+		button.size = rect.size
+		button.queue_redraw()
+
+func _reset() -> void:
+	if current_animation:
+		current_animation.kill()
+	timeline.stop()
+	state.reset()
+	preview = ""
+	previous_turn_deadline = 0
+	turn_deadline = 0
+	timed_out = false
+	selected = ""
+	held = ""
+	dragging = false
+	selected_mix = 0.0
+	flying_card = ""
+	pickup_origin.clear()
+	pickup_progress = 1.0
+	hint_override = ""
+	_sync_buttons()
+
+func _build_timeline() -> void:
+	add_child(timeline)
+	var library := AnimationLibrary.new()
+	for action in ["deal", "pickup"]:
+		var clip := Animation.new()
+		clip.length = 0.70 if action == "deal" else 0.43
+		var track := clip.add_track(Animation.TYPE_VALUE)
+		clip.track_set_path(track, NodePath(".:" + action + "_progress"))
+		clip.track_insert_key(track, 0.0, 0.0)
+		clip.track_insert_key(track, clip.length, 1.0)
+		library.add_animation(action, clip)
+	timeline.add_animation_library("", library)
+	timeline.animation_finished.connect(func(action: StringName):
+		if action == &"deal":
+			_set_phase(Phase.ATTACK)
+		else:
+			pickup_origin.clear()
+			_sync_buttons())
+
+func _deal_or_restart() -> void:
+	if state.phase not in [Phase.READY, Phase.COMPLETE] or pickup_progress < 1.0 or manat < _entry_fee():
+		return
+	manat -= _entry_fee()
+	_reset()
+	state.deal(dense, 2)
+	props.reroll()
+	deal_progress = 0.0
+	timeline.play("deal")
+	_sync_buttons()
+
+func _set_phase(phase: int) -> void:
+	var was_your_turn := _your_turn()
+	state.phase = phase
+	turn_deadline = Time.get_ticks_msec() + _turn_limit_ms()
+	if _your_turn() and not was_your_turn and OS.has_feature("mobile"):
+		Input.vibrate_handheld(TURN_VIBRATION_MS)
+	_sync_buttons()
+
+func _check_turn_deadline() -> void:
+	if turn_deadline == 0 or Time.get_ticks_msec() < turn_deadline:
+		return
+	turn_deadline = 0
+	timed_out = true
+	if current_animation:
+		current_animation.kill()
+	flying_card = ""
+	held = ""
+	selected = ""
+	dragging = false
+	hint_override = ""
+	state.phase = Phase.COMPLETE
+	_sync_buttons()
+
+func _can_pass() -> bool:
+	return state.phase == Phase.ATTACK and not state.center.is_empty()
+
+func _pass_attack() -> void:
+	if not _can_pass():
+		return
+	selected = ""
+	_set_phase(Phase.RIVAL)
+	_rival_move(Phase.ATTACK)
+
+func _take() -> void:
+	if state.phase not in [Phase.DEFEND, Phase.TAKE]:
+		return
+	selected = ""
+	pickup_origin.clear()
+	for i in state.center.size():
+		pickup_origin.append(_table_position(i))
+	pickup_progress = 0.0
+	state.take()
+	turn_deadline = 0
+	timeline.play("pickup")
+	_sync_buttons()
+
+func set_playfield(playfield_size: Vector2) -> void:
+	hand_width = minf(playfield_size.x, Design.WIDTH)
+	var next_extra := maxf(0.0, playfield_size.y - Design.HEIGHT)
+	if not is_equal_approx(next_extra, extra_height):
+		extra_height = next_extra
+		_sync_buttons()
+
+func _hand_pose(index: int, card: String) -> Transform2D:
+	var count := state.hand.size()
+	var lift := 9.0 if state.can_play(card) else 0.0
+	if card == selected:
+		lift += 16.0 * selected_mix
+	var centered := index - (count - 1) * 0.5
+	var footprint := Deck.SURFACE_BOUNDS.size
+	var card_bounds := footprint.x * cos(Design.HAND_TILT) + footprint.y * sin(Design.HAND_TILT)
+	var span := hand_width - card_bounds * _hand_scale() - 2 * Design.HAND_SIDE_CLEARANCE
+	var gap := minf(Deck.SIZE.x, span / maxf(1, count - 1))
+	var spread := centered / maxf(1.0, (count - 1) * 0.5)
+	var at := Design.HAND_CENTER + Vector2(gap * centered, 14.0 * spread * spread + extra_height * 0.55 - lift)
+	return Transform2D(spread * Design.HAND_TILT, Vector2.ONE * _hand_scale(), 0.0, at)
+
+func _hand_scale() -> float:
+	return lerpf(1.0, Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size())))
+
+func _input(event: InputEvent) -> void:
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R and state.phase != Phase.READY:
+			props.preview_next()
+			get_viewport().set_input_as_handled()
+			return
+	if state.phase not in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE, Phase.COMPLETE] or pickup_progress < 1.0:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			held = _card_at(to_local(event.position))
+			if not held.is_empty():
+				pointer = to_local(event.position)
+				pointer_start = pointer
+				second_tap = selected == held
+				if not second_tap:
+					selected_mix = 0.0
+				selected = held
+				hint_override = ""
+		elif not held.is_empty():
+			var drop_zone := _drop_zone()
+			if (dragging and drop_zone.has_point(to_local(event.position))) or (not dragging and second_tap):
+				_play_selected()
+			elif dragging:
+				hint_override = "BAD_DROP"
+				var home := _hand_pose(state.hand.find(held), held).origin
+				_animate_card(held, pointer, home, _hand_scale(), _hand_scale())
+			held = ""
+			dragging = false
+	elif event is InputEventMouseMotion and not held.is_empty():
+		pointer = to_local(event.position)
+		dragging = dragging or pointer.distance_to(pointer_start) > 8.0
+
+func _card_at(at: Vector2) -> String:
+	var card_rect := Rect2(-Deck.SIZE / 2, Deck.SIZE)
+	if selected in state.hand and card_rect.has_point(_hand_pose(state.hand.find(selected), selected).affine_inverse() * at):
+		return selected
+	for index in range(state.hand.size() - 1, -1, -1):
+		var card := state.hand[index]
+		if card_rect.has_point(_hand_pose(index, card).affine_inverse() * at):
+			return card
+	return ""
+
+func _drop_zone() -> Rect2:
+	var target: Rect2 = LAYOUT.drop
+	if state.phase == Phase.DEFEND:
+		var size := Deck.SIZE * _played_card_scale()
+		var attack_area := Rect2(_table_position(0) - size / 2, size)
+		var cover_area := Rect2(_table_position(1) - size / 2, size)
+		return attack_area.merge(cover_area).grow(8)
+	return target
+
+func _table_position(index: int) -> Vector2:
+	var pair := index >> 1
+	var row := 0 if pair < 3 else 1
+	var slot := Vector2(((pair + 1) % 3 - 1) * Design.BATTLE_COLUMN_GAP, row * Design.BATTLE_ROW_GAP)
+	var attack_at: Vector2 = LAYOUT.play + slot + Design.ATTACK_CARD_OFFSET
+	return attack_at if index % 2 == 0 else attack_at + Design.COVER_CARD_OFFSET
+
+func _played_card_scale() -> float:
+	return Design.VELVET_PLAYED_CARD_SCALE
+
+func _animate_card(card: String, from: Vector2, to: Vector2,
+		from_scale: float, to_scale: float) -> void:
+	if current_animation:
+		current_animation.kill()
+	flying_card = card
+	flight = from
+	flight_scale = from_scale
+	current_animation = create_tween()
+	current_animation.tween_property(self, "flight", to, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	current_animation.parallel().tween_property(self, "flight_scale", to_scale, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	current_animation.tween_callback(func(): flying_card = "")
+
+func _play_selected() -> void:
+	var phase := state.phase
+	if phase not in [Phase.ATTACK, Phase.DEFEND] or not flying_card.is_empty():
+		return
+	var origin := pointer if dragging else _hand_pose(state.hand.find(selected), selected).origin
+	var card := selected
+	if not state.play(card):
+		hint_override = "BAD_ATTACK" if phase == Phase.ATTACK else "BAD_BEAT"
+		if dragging:
+			_animate_card(card, origin, _hand_pose(state.hand.find(card), card).origin, _hand_scale(), _hand_scale())
+		return
+	selected = ""
+	previous_turn_deadline = turn_deadline
+	_set_phase(Phase.RIVAL)
+	_animate_card(card, origin, _table_position(state.center.size() - 1), _hand_scale(), _played_card_scale())
+	current_animation.tween_interval(REPLY_DELAY)
+	current_animation.tween_callback(func():
+		if phase == Phase.ATTACK:
+			_rival_cover()
+		else:
+			_rival_move(Phase.DEFEND))
+
+func _can_undo() -> bool:
+	return state.phase == Phase.RIVAL and state.pending_hand_index >= 0 and (
+		tokens >= UNDO_TOKENS and Time.get_ticks_msec() < previous_turn_deadline)
+
+func _undo_card() -> void:
+	if not _can_undo():
+		return
+	var origin := flight if not flying_card.is_empty() else _table_position(state.center.size() - 1)
+	var origin_scale := flight_scale if not flying_card.is_empty() else _played_card_scale()
+	var card := state.undo_play()
+	tokens -= UNDO_TOKENS
+	turn_deadline = previous_turn_deadline
+	previous_turn_deadline = 0
+	_sync_buttons()
+	_animate_card(card, origin, _hand_pose(state.hand.find(card), card).origin, origin_scale, _hand_scale())
+
+func _rival_cover() -> void:
+	state.cover_attack()
+	_sync_buttons()
+	_animate_card(Scenario.RIVAL_COVER, LAYOUT.rival_cards, _table_position(1), 0.55, _played_card_scale())
+	current_animation.tween_callback(func(): _set_phase(Phase.ATTACK))
+
+func _rival_move(previous: int) -> void:
+	var attack := previous == Phase.ATTACK
+	var card: String = Scenario.RIVAL_ATTACK if attack else Scenario.RIVAL_LAST
+	state.rival_attack(card)
+	_sync_buttons()
+	_animate_card(card, LAYOUT.rival_cards, _table_position(0), 0.55, _played_card_scale())
+	current_animation.tween_callback(func(): _set_phase(Phase.DEFEND if attack else Phase.TAKE))
+
+func _build_velvet_background() -> void:
+	var arena := Design.VELVET_ARENA.grow(-8)
+	velvet_background.position = arena.position
+	velvet_background.size = arena.size
+	velvet_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	velvet_background.z_index = -1
+	velvet_background.hide()
+	animate_velvet = "--static-background" not in OS.get_cmdline_user_args()
+	velvet_material.shader = VELVET_SHADER
+	velvet_material.set_shader_parameter("artwork", load(VELVET_ART_PATH))
+	velvet_material.set_shader_parameter("felt", PALETTE.felt)
+	velvet_material.set_shader_parameter("panel_size", arena.size)
+	velvet_material.set_shader_parameter("table_center", Design.VELVET_TABLE_CENTER)
+	velvet_material.set_shader_parameter("table_radii", Design.VELVET_TABLE_RADII)
+	velvet_material.set_shader_parameter("wood", Design.VELVET_TABLE_WOOD)
+	velvet_material.set_shader_parameter("rim", Design.VELVET_TABLE_RIM)
+	velvet_material.set_shader_parameter("velvet", Design.VELVET_TABLE_SURFACE)
+	velvet_material.set_shader_parameter("animate_light", animate_velvet)
+	velvet_background.material = velvet_material
+	add_child(velvet_background)
+
+func _check_background_performance(delta: float) -> void:
+	if not animate_velvet or not velvet_background.visible:
+		return
+	if Engine.get_frames_per_second() >= 50:
+		low_fps_duration = 0.0
+		return
+	low_fps_duration += delta
+	if low_fps_duration >= 3.0:
+		animate_velvet = false
+		velvet_material.set_shader_parameter("animate_light", false)
+
+func _box(rect: Rect2, color: Color, radius: int) -> void:
+	draw_style_box(Deck.box(color, radius), rect)
+
+func _outline(rect: Rect2, color: Color, radius: int, width: int = 1) -> void:
+	var style := Deck.box(Color.TRANSPARENT, radius)
+	style.set_border_width_all(width)
+	style.border_color = color
+	draw_style_box(style, rect)
+
+func _label(value: String, at: Vector2, size: int, color: Color, centered := false, type: Font = font) -> void:
+	var bearing := type.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 2.0 if centered else 0.0
+	draw_string(type, at - Vector2(bearing, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+func _draw() -> void:
+	if state.phase == Phase.READY:
+		_draw_setup()
+		return
+	_draw_velvet()
+	if state.phase != Phase.COMPLETE:
+		_draw_tokens()
+	_draw_stock()
+	_draw_discard()
+	_draw_center()
+	_draw_hand()
+
+func _draw_setup() -> void:
+	_label(tr("VELVET"), Vector2(28, 39), 15, PALETTE.accent)
+	_label(tr("GAME_SETTINGS"), Vector2(28, 81), 36, PALETTE.ink, false, DISPLAY_FONT)
+	var balances := Design.SETUP_BALANCE
+	var middle := balances.get_center()
+	_box(balances, PALETTE.panel, LAYOUT.radius)
+	draw_line(middle - Vector2(0, 12), middle + Vector2(0, 12), PALETTE.rim, 1, true)
+	_draw_icon_value(RULE_MONEY, str(manat), middle + Vector2(-94, 0), PALETTE.ink)
+	_draw_icon_value(RULE_TOKEN, str(tokens), middle + Vector2(94, 0), PALETTE.ink)
+
+	_label(tr("ENTRY_FEE"), Vector2(28, 183), 15, PALETTE.ink)
+	var demo := tr("DEMO_WALLET")
+	var demo_width := font.get_string_size(demo, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	_label(demo, Vector2(404 - demo_width, 90), 11, PALETTE.muted)
+
+	_draw_rule_fact(Design.SETUP_PLAYERS, "PLAYERS", RULE_PLAYERS, "2")
+	_draw_rule_fact(Design.SETUP_DECK, "DECK_SIZE", RULE_CARDS, "36")
+
+	_label(tr("GAME_SPEED"), Vector2(28, 382), 15, PALETTE.ink)
+	_label(tr("GAME_MODE"), Vector2(28, 478), 15, PALETTE.ink)
+	var mode := Design.SETUP_MODE
+	_box(mode, PALETTE.panel, 18)
+	var divider := mode.position + Vector2(16, 52)
+	draw_line(divider, divider + Vector2(mode.size.x - 32, 0), PALETTE.rim, 1, true)
+	draw_texture(RULE_CARDS, mode.position + Vector2(16, 14), PALETTE.accent)
+	_label(tr("CLASSIC_PREVIEW"), mode.position + Vector2(50, 32), 16, PALETTE.ink)
+	draw_texture(RULE_TRANSFER, mode.position + Vector2(16, 66), PALETTE.muted)
+	_label(tr("TRANSFER_SHORT"), mode.position + Vector2(50, 84), 15, PALETTE.muted)
+	var pending := tr("PLANNED_MODE")
+	var pending_width := font.get_string_size(pending, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	_label(pending, mode.end + Vector2(-16 - pending_width, -20), 13, PALETTE.muted)
+
+	_label(tr("HAND_SIZE"), Vector2(28, 632), 15, PALETTE.ink)
+	if manat < _entry_fee():
+		_label(tr("LOW_MANAT"), Vector2(216, 762), 14, PALETTE.ink, true)
+
+func _draw_icon_value(icon: Texture2D, value: String, center: Vector2, ink: Color) -> void:
+	var value_width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var left := center.x - (30 + value_width) / 2.0
+	draw_texture(icon, Vector2(left, center.y - 12), ink)
+	_label(value, Vector2(left + 30, center.y + 6), 18, ink)
+
+func _draw_rule_fact(rect: Rect2, label_key: String, icon: Texture2D, value: String) -> void:
+	_box(rect, PALETTE.panel, 16)
+	_label(tr(label_key), rect.position + Vector2(16, 24), 13, PALETTE.muted)
+	draw_texture(icon, rect.position + Vector2(16, 34), PALETTE.accent)
+	_label(value, rect.position + Vector2(49, 54), 21, PALETTE.ink)
+
+func _draw_tokens() -> void:
+	var frame := Design.LIVE_TOKEN_BADGE
+	frame.position.y += extra_height
+	draw_style_box(Craft.panel(false), frame)
+	var icon := frame.position + Vector2(23, 23)
+	Craft.icon(self, "CHIP", icon, 37)
+	_label(str(tokens), icon + Vector2(17, 5), 17, PALETTE.ink, false, DISPLAY_FONT)
+
+func _draw_velvet() -> void:
+	var badge := Design.TOP_BET
+	draw_style_box(Craft.panel(false), badge)
+	var center := badge.get_center()
+	_label(tr("TABLE_POT") % DEMO_TABLE_POT, center + Vector2(0, -4), 15, PALETTE.accent, true, DISPLAY_FONT)
+	_label(tr("PODKIDNOY"), center + Vector2(0, 13), 13, PALETTE.muted, true)
+	props.draw(self, Time.get_ticks_msec() * 0.001 if animate_velvet else 0.4)
+	var arena := Design.VELVET_ARENA
+	_outline(arena, PALETTE.rim, 44)
+	_outline(arena.grow(-8), Color(PALETTE.rim, 0.68), 36)
+	_draw_profile(LAYOUT.rival_profile, false)
+	_draw_profile(LAYOUT.your_profile, true)
+	_draw_rival_cards()
+
+func _your_turn() -> bool:
+	return state.phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]
+
+func _draw_rival_cards() -> void:
+	var count := mini(state.rival_count, 6)
+	var appear := clampf(deal_progress * 1.5 - 0.10, 0.0, 1.0)
+	for i in count:
+		var at: Vector2 = LAYOUT.rival_cards + Vector2((i - (count - 1) * 0.5) * 14, 0)
+		Deck.draw_card(self, "", LAYOUT.stock.lerp(at, appear), 0.0, 0.55)
+
+func _draw_profile(at: Vector2, yours: bool) -> void:
+	var active := _your_turn() if yours else state.phase == Phase.RIVAL
+	var name_key := "YOU" if yours else "OPPONENT"
+	var remaining := clampi(turn_deadline - Time.get_ticks_msec(), 0, _turn_limit_ms())
+	var halo := Color(PALETTE.accent, 0.25) if active else Design.SHADOW
+	draw_circle(at, 19, halo, true, -1, true)
+	Craft.icon(self, name_key, at, 40)
+	_label(tr(name_key), at + Vector2(26, 5), 15, PALETTE.ink)
+	if active and turn_deadline > 0:
+		var fraction := float(remaining) / _turn_limit_ms()
+		draw_arc(at, 19, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
+		var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
+		draw_style_box(Craft.panel(true), Rect2(position, Vector2(43, 24)))
+		_label(tr("SECONDS") % ceili(remaining / 1000.0), position + Vector2(21.5, 16), 13, PALETTE.press, true)
+
+func _sound_label() -> String:
+	return "SOUND_OFF" if AudioServer.is_bus_mute(0) else "SOUND_ON"
+
+func _toggle_sound() -> void:
+	AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+	_sync_buttons()
+
+func _confirm_exit() -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = tr("SURRENDER")
+	dialog.dialog_text = tr("SURRENDER_BODY")
+	dialog.ok_button_text = tr("EXIT")
+	dialog.cancel_button_text = tr("CANCEL")
+	dialog.confirmed.connect(_reset)
+	_open_dialog(dialog)
+
+func _show_rules() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = tr("RULES")
+	dialog.dialog_text = tr("RULES_BODY")
+	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog.get_label().custom_minimum_size = Vector2(280, 0)
+	dialog.ok_button_text = tr("CLOSE")
+	_open_dialog(dialog)
+
+func _open_dialog(dialog: AcceptDialog) -> void:
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+
+func _draw_hud_icon(button: Button, key: String) -> void:
+	var icon := "MUTE" if key == "SOUND" and AudioServer.is_bus_mute(0) else key
+	var center := button.size / 2.0 - Vector2(0, 1)
+	if key == "EXIT":
+		center.x = 14
+	if button.button_pressed:
+		center.y += 1.0
+	Craft.icon(button, icon, center, 26 if key == "EXIT" else 39)
+
+func _draw_discard() -> void:
+	var at := Design.DISCARD_AT
+	draw_texture_rect(Craft.BITO, Rect2(at - Vector2(24, 32), Vector2(48, 64)), false)
+	for i in mini(state.discard.size(), 3):
+		Deck.draw_card(self, "", at + Vector2(0, 2 - i * 3), 0.09, 0.59)
+	var count := "" if state.discard.is_empty() else " · %d" % state.discard.size()
+	_label(tr("BITO") + count, at + Vector2(0, 51), 14, PALETTE.ink, true, DISPLAY_FONT)
+
+func _draw_stock() -> void:
+	Deck.draw_stock(self, Scenario.TRUMP, state.draw_count,
+		LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
+	_label(tr("STOCK"), LAYOUT.stock + Vector2(0, -54), 14, PALETTE.ink, true)
+
+func _draw_center() -> void:
+	var phase := state.phase
+	if phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]:
+		var key := "ATTACK" if phase == Phase.ATTACK else "DEFEND"
+		_label(tr(key), LAYOUT.phase, 15, PALETTE.ink, true)
+	if phase == Phase.COMPLETE:
+		var title := tr("TIMEOUT" if timed_out else "DONE")
+		var at: Vector2 = LAYOUT.phase
+		var width := font.get_string_size(title, 0, -1, 14).x + 28
+		_box(Rect2(at.x - width / 2, at.y - 17, width, 25), PALETTE.bg, 12)
+		_label(title, at, 14, PALETTE.ink, true)
+	for i in state.center.size():
+		var card := state.center[i]
+		if flying_card != card:
+			Deck.draw_card(self, card, _table_position(i), -0.06 if i % 2 == 0 else 0.07, _played_card_scale())
+
+func _draw_hand() -> void:
+	var phase := state.phase
+	var card_count := state.hand.size()
+	if not hint_override.is_empty():
+		_label(tr(hint_override), LAYOUT.hint + Vector2(0, extra_height * 0.72), 14, PALETTE.ink, true)
+	var count_text := tr("COUNT") % card_count
+	_label(count_text, LAYOUT.count - Vector2(font.get_string_size(count_text, 0, -1, 13).x, 0), 13, PALETTE.muted)
+	for i in card_count:
+		var card := state.hand[i]
+		if card == selected or card == flying_card:
+			continue
+		var pose := _hand_pose(i, card)
+		var origin := pose.origin
+		if phase == Phase.DEALING:
+			var progress := clampf(deal_progress * 1.8 - i * 0.65 / card_count, 0.0, 1.0)
+			origin = LAYOUT.stock.lerp(origin, ease(progress, 0.5))
+		var pickup_index := i - (card_count - pickup_origin.size())
+		var card_scale := _hand_scale()
+		if pickup_index >= 0:
+			var progress := ease(pickup_progress, 0.55)
+			origin = pickup_origin[pickup_index].lerp(origin, progress)
+			card_scale = lerpf(_played_card_scale(), card_scale, progress)
+		Deck.draw_card(self, card, origin, pose.get_rotation(), card_scale,
+			Color(PALETTE.accent, 0.76) if state.can_play(card) else Color.TRANSPARENT)
+	if not selected.is_empty() and selected != flying_card:
+		var pose := _hand_pose(state.hand.find(selected), selected)
+		var legal := state.can_play(selected)
+		Deck.draw_card(self, selected, pointer if dragging else pose.origin,
+			0.0 if dragging else pose.get_rotation(), _hand_scale(), PALETTE.accent if legal else PALETTE.rim)
+	if not flying_card.is_empty():
+		Deck.draw_card(self, flying_card, flight, 0.0, flight_scale)
+
+func _send_pointer(at: Vector2, pressed: bool) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.position = to_global(at)
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = pressed
+	_input(mouse)
+
+func _test_tap(at: Vector2) -> void:
+	_send_pointer(at, true)
+	_send_pointer(at, false)
+
+func _test_drag(from: Vector2, to: Vector2) -> void:
+	_send_pointer(from, true)
+	for step in range(1, 11):
+		var motion := InputEventMouseMotion.new()
+		motion.position = to_global(from.lerp(to, step / 10.0))
+		_input(motion)
+		await get_tree().create_timer(0.028).timeout
+	_send_pointer(to, false)
+
+func _expect(condition: bool, message: String) -> bool:
+	if not condition:
+		push_error(message)
+		get_tree().quit(1)
+	return condition
+
+func _run_checks() -> void:
+	var args := OS.get_cmdline_user_args()
+	var capture := "--capture" in args
+	var compact := "--short-hand" in args
+	var output := OS.get_environment("PAQON_CAPTURE_DIR")
+	_check_deal_sizes()
+	dense = not compact
+	if "--alternate-rules" in args:
+		_select_rule("ENTRY_2")
+		_select_rule("FAST")
+		if not _expect(_entry_fee() == 2 and _turn_limit_ms() == 12_000, "Selected house rules"):
+			return
+	var before_entry := manat
+	_deal_or_restart()
+	if not _expect(manat == before_entry - _entry_fee(), "Manat entry"):
+		return
+	if not _expect(not buttons.DEAL.visible and not buttons.DENSE.visible, "Live controls"):
+		return
+	await get_tree().create_timer(0.85).timeout
+	if not _expect(state.phase == Phase.ATTACK and state.hand.size() == (6 if compact else 12) and state.draw_count == (24 if compact else 18), "Deal"):
+		return
+	if not _expect(turn_deadline > Time.get_ticks_msec() and
+			turn_deadline - Time.get_ticks_msec() <= _turn_limit_ms(), "Selected turn limit"):
+		return
+	await _test_drag(_hand_pose(0, state.hand[0]).origin - Vector2(22, 22), Vector2(18, 310))
+	if not _expect(hint_override == "BAD_DROP" and state.hand.size() == (6 if compact else 12), "Invalid drop"):
+		return
+	await get_tree().create_timer(0.30).timeout
+	selected = ""
+	selected_mix = 0.0
+	var wrong := _hand_pose(1, state.hand[1]).origin + Vector2(-20, -15)
+	_test_tap(wrong)
+	_test_tap(wrong)
+	if not _expect(hint_override == "BAD_ATTACK" and state.hand.size() == (6 if compact else 12), "Invalid card"):
+		return
+	_test_tap(_hand_pose(0, state.hand[0]).origin - Vector2(22, 22))
+	if not _expect(selected == Scenario.ATTACK_CARD, "Select"):
+		return
+	await get_tree().create_timer(0.22).timeout
+	_test_tap(_hand_pose(0, state.hand[0]).origin)
+	await get_tree().create_timer(0.30).timeout
+	if not _expect(buttons.UNDO.visible, "Undo offered before reply"):
+		return
+	var before_tokens := tokens
+	var original_deadline := previous_turn_deadline
+	_undo_card()
+	_undo_card()
+	if not _expect(tokens == before_tokens - UNDO_TOKENS and turn_deadline == original_deadline
+			and state.hand[0] == Scenario.ATTACK_CARD and state.center.is_empty(), "Paid undo restores card once"):
+		return
+	await get_tree().create_timer(0.30).timeout
+	_test_tap(_hand_pose(0, state.hand[0]).origin - Vector2(22, 22))
+	_test_tap(_hand_pose(0, state.hand[0]).origin)
+	await get_tree().create_timer(0.30).timeout
+	if capture:
+		_capture_comparison(output.path_join("masa.png"))
+	await get_tree().create_timer(3.45).timeout
+	if not _expect(buttons.PASS.visible and state.center == [Scenario.ATTACK_CARD, Scenario.RIVAL_COVER], "Pass offered after cover"):
+		return
+	_pass_attack()
+	await get_tree().create_timer(0.30).timeout
+	if not _expect(state.phase == Phase.DEFEND and state.center == [Scenario.RIVAL_ATTACK] and not buttons.UNDO.visible, "Tap attack"):
+		return
+	var defense_index := state.hand.find(Scenario.DEFENSE_CARD)
+	var defense_at := _hand_pose(defense_index, Scenario.DEFENSE_CARD).origin - Vector2(22, 22)
+	await _test_drag(defense_at, _table_position(0))
+	if not _expect(state.center == [Scenario.RIVAL_ATTACK, Scenario.DEFENSE_CARD], "Drag to beat"):
+		return
+	if capture:
+		await get_tree().create_timer(0.30).timeout
+		_capture_comparison(output.path_join("beat.png"))
+	await get_tree().create_timer(3.65).timeout
+	if not _expect(state.phase == Phase.TAKE and state.center == [Scenario.RIVAL_LAST], "Rival follow-up"):
+		return
+	if not _expect(buttons.TAKE.visible, "Take button"):
+		return
+	if capture:
+		_capture_comparison(output.path_join("take.png"))
+		await get_tree().create_timer(0.25).timeout
+	_take()
+	await get_tree().create_timer(0.90).timeout
+	if not _expect(state.phase == Phase.COMPLETE and state.hand.has(Scenario.RIVAL_LAST) and state.center.is_empty(), "Take"):
+		return
+	_deal_or_restart()
+	if not _expect(state.hand.size() == (6 if compact else 12) and state.hand[0] == Scenario.ATTACK_CARD, "Restart"):
+		return
+	_set_phase(Phase.ATTACK)
+	turn_deadline = Time.get_ticks_msec() - 1
+	_check_turn_deadline()
+	if not _expect(timed_out and buttons.BACK_SETUP.visible and not buttons.TAKE.visible, "Turn expires"):
+		return
+	var balance_before_rejection := manat
+	manat = 0
+	_deal_or_restart()
+	if not _expect(state.phase == Phase.COMPLETE and manat == 0, "Cannot play with empty manat balance"):
+		return
+	manat = balance_before_rejection
+	print("PAQON: attack, beat, take, invalid moves and restart passed; turn expiry passed")
+	get_tree().quit()
+
+func _start_preview(mode: String) -> void:
+	preview = mode
+	props.reroll()
+	state.deal(mode == "full", 2)
+	deal_progress = 1.0
+	state.phase = Phase.ATTACK
+	if mode == "attack":
+		state.play(Scenario.ATTACK_CARD)
+		state.cover_attack()
+		state.phase = Phase.ATTACK
+	elif mode == "defend":
+		state.rival_attack(Scenario.RIVAL_ATTACK)
+		state.phase = Phase.DEFEND
+	else:
+		state.center.assign(["6♦", "7♦", "6♥", "7♥", "6♣", "8♣",
+			"8♠", "9♠", "10♠", "J♠", "Q♥", "K♥"])
+		state.discard.assign(["A♥", "K♦"])
+		var available := state.hand + state.opponent + state.stock
+		for card in state.center + state.discard + [Scenario.TRUMP]:
+			available.erase(card)
+		state.hand.assign(available.slice(0, 15))
+		state.opponent.assign(available.slice(15))
+		state.stock.assign([Scenario.TRUMP])
+	_sync_buttons()
+	if "--preview-image" in OS.get_cmdline_user_args():
+		_capture_preview.call_deferred()
+
+func _capture_preview() -> void:
+	var path := OS.get_environment("PAQON_CAPTURE_DIR").path_join(preview + ".png")
+	await _capture_comparison(path)
+	get_tree().quit()
+
+func _capture_setup_and_quit() -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(OS.get_environment("PAQON_CAPTURE_DIR").path_join("setup.png"))
+	get_tree().quit()
+
+func _capture_comparison(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+
+func _check_deal_sizes() -> void:
+	var sample := Scenario.new()
+	for people in [2, 4]:
+		for crowded in [false, true]:
+			sample.reset()
+			sample.deal(crowded, people)
+			_expect(sample.hand.size() == (12 if crowded else 6) and (
+				sample.draw_count + sample.hand.size() + sample.rival_count * (people - 1) == 36), "Deck count")
