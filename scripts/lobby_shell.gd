@@ -16,6 +16,7 @@ const BrandFont = preload("res://assets/Fraunces.ttf")
 const Aces = preload("res://assets/lobby/hero-aces.svg")
 const IconChoicePill = preload("res://scenes/ui/components/IconChoicePill.gd")
 const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
+const AdAction = preload("res://scenes/ui/components/GameActionButton.gd")
 const BetStepper = preload("res://scenes/ui/components/BetStepper.gd")
 enum Glyph { AVATAR, COIN, BOT, RANK, PEOPLE, CARDS, BOOK, GEAR, GLOBE, LOCK,
 	CLOCK, BOLT, THROW, TRANSFER, CROWN, ADJACENT, PLAY, ENTER, EYE, REFRESH, KEY, TICKET, ANY }
@@ -41,6 +42,9 @@ var _filters := {"mode": "", "players": 0, "entry": -1}
 var _room_type := "public_create"
 var _room := {}
 var _profile := {}
+var rewards := preload("res://scripts/rewarded_ads.gd").new()
+var _profile_uid := ""
+var _checking_reward := false
 var _chip_balance := -1
 var _tables: Array = []
 var _loading := false
@@ -67,6 +71,9 @@ var _starting_room := false
 var _waiting := ""
 
 func _ready() -> void:
+	add_child(rewards)
+	rewards.changed.connect(_reward_changed)
+	rewards.refresh_requested.connect(_refresh_reward)
 	_load_preferences()
 	_bold = LobbyTheme.embolden(ThemeDB.fallback_font)
 	theme = _make_theme()
@@ -109,7 +116,10 @@ func refresh_balance() -> void:
 		data_requested.emit("profile")
 
 func identity_changed(nickname: String) -> void:
-	if nickname != _nickname:
+	if nickname != _nickname or _profile_uid != GuestIdentity.uid:
+		_profile_uid = GuestIdentity.uid
+		_checking_reward = false
+		rewards.reset()
 		_profile.clear()
 		_chip_balance = -1
 		_tables.clear()
@@ -123,6 +133,7 @@ func identity_changed(nickname: String) -> void:
 		refresh_balance()
 
 func select_tab(next: int, fetch := true) -> void:
+	_checking_reward = false
 	tab = next
 	_expanded_filter = ""
 	page = ""
@@ -165,11 +176,16 @@ func accept_data(view: Dictionary) -> void:
 		_tables = view.tables
 	else:
 		_profile = view
+		rewards.update_profile(view.get("rewarded_ad"))
+		if _checking_reward and page == "economy" and is_visible_in_tree():
+			_checking_reward = false
+			rewards.watch()
 	_update_header()
 	if tab in [Tab.OPEN, Tab.CREATE] or page == "economy":
 		_render(false)
 
 func reject_data(key: String) -> void:
+	_checking_reward = false
 	_loading = false
 	_data_error = key
 	if tab == Tab.OPEN or page == "economy":
@@ -293,7 +309,10 @@ func _render(reset_scroll := true) -> void:
 
 func _build_profile() -> void:
 	if not page.is_empty():
-		_button(_body, "‹  " + tr("SHELL_PROFILE"), _show_page.bind(""))
+		if page == "economy":
+			_selector(_body, tr("SHELL_PROFILE"), Glyph.AVATAR, false, _show_page.bind(""))
+		else:
+			_button(_body, "‹  " + tr("SHELL_PROFILE"), _show_page.bind(""))
 		match page:
 			"economy": _build_economy()
 			"friends":
@@ -539,22 +558,23 @@ func _bet_selector(form: Container) -> void:
 	form.add_child(stepper)
 
 func _build_economy() -> void:
-	_title(_body, "ECONOMY_TITLE")
+	_emblem_title(_body, tr("ECONOMY_TITLE"), Glyph.RANK, Palette.tint)
 	if not _data_error.is_empty():
 		_label(_body, tr(_data_error), Design.SHELL_BODY_SIZE, Palette.accent)
-		_button(_body, tr("ECONOMY_RETRY"), _request_data.bind("profile"))
+		_selector(_body, tr("ECONOMY_RETRY"), Glyph.REFRESH, false, _request_data.bind("profile"))
 	if _profile.is_empty():
 		if _loading:
 			_label(_body, tr("SHELL_TABLES_LOADING"))
 		return
 	var panel := _card(_body)
-	_label(panel, "%s %s" % [_amount(int(_profile.balance)), tr("LOBBY_CHIPS")],
-		Design.SHELL_TITLE_SIZE, Palette.accent, _bold)
+	_emblem_title(panel, "%s %s" % [_amount(int(_profile.balance)), tr("LOBBY_CHIPS")], Glyph.COIN, Palette.gold_tint)
 	var label := tr("ECONOMY_CLAIMED") if _profile.daily_claimed else tr("ECONOMY_BONUS") % int(_profile.daily_chips)
-	_button(panel, label, _request_data.bind("bonus"), true).disabled = _profile.daily_claimed or _loading
+	var bonus := _selector(panel, label, Glyph.COIN, false, _request_data.bind("bonus"))
+	bonus.disabled = _profile.daily_claimed or _loading
+	_build_reward(panel)
 	var filters := _line(_body)
-	_choice(filters, tr("ECONOMY_WEEKLY"), _weekly, _rank_period.bind(true))
-	_choice(filters, tr("ECONOMY_OVERALL"), not _weekly, _rank_period.bind(false))
+	_selector(filters, tr("ECONOMY_WEEKLY"), Glyph.CLOCK, _weekly, _rank_period.bind(true))
+	_selector(filters, tr("ECONOMY_OVERALL"), Glyph.CROWN, not _weekly, _rank_period.bind(false))
 	var ranks: Array = _profile.weekly if _weekly else _profile.overall
 	if ranks.is_empty():
 		_label(_body, tr("ECONOMY_EMPTY"))
@@ -562,7 +582,43 @@ func _build_economy() -> void:
 		var rank: Dictionary = ranks[i]
 		_label(_card(_body), "%d. %s  ·  %s" % [i + 1, rank.name, tr("ECONOMY_WINS") % int(rank.wins)])
 
+func _check_reward() -> void:
+	if not _loading and not rewards.busy():
+		_checking_reward = true
+		_request_data("profile")
+
+func _reward_changed() -> void:
+	if page in ["economy", "settings"]:
+		_render(false)
+
+func _refresh_reward() -> void:
+	if is_visible_in_tree() and not _loading and tab != Tab.OPEN:
+		data_requested.emit("profile")
+
+func _build_reward(panel: Container) -> void:
+	var offer := rewards.offer
+	if offer.is_empty():
+		return
+	var label := tr("AD_WATCH") % _amount(int(offer.chips))
+	if rewards.busy() or rewards.at_limit() or _loading or not _data_error.is_empty():
+		_selector(panel, label, Glyph.LOCK, false, _check_reward).disabled = true
+	else:
+		var button := AdAction.new()
+		button.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
+		button.set_content(label, _glyph(Glyph.PLAY))
+		panel.add_child(button)
+		button.caption.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+		button.pressed.connect(_check_reward)
+	var remaining := maxi(0, int(offer.limit) - int(offer.used))
+	var text := tr("AD_LIMIT") if rewards.at_limit() else tr("AD_REMAINING") % [remaining, int(offer.limit)]
+	_label(panel, text, Design.SHELL_META_SIZE)
+	if not rewards.status.is_empty():
+		_label(panel, tr(rewards.status), Design.SHELL_META_SIZE, Palette.deep)
+
 func _build_settings() -> void:
+	if rewards.privacy_required():
+		_selector(_body, tr("AD_PRIVACY"), Glyph.LOCK, false, rewards.plugin.privacyOptions)
+
 	_title(_body, "SHELL_SETTINGS")
 	_toggle("SHELL_SOUND", not AudioServer.is_bus_mute(0), func(enabled: bool):
 		AudioServer.set_bus_mute(0, not enabled)
@@ -625,6 +681,7 @@ func _online_options() -> Dictionary:
 	return options
 
 func _show_page(next: String) -> void:
+	_checking_reward = false
 	tab = Tab.PROFILE
 	page = next
 	_data_error = ""
@@ -755,14 +812,6 @@ func _button(parent: Container, text: String, action: Callable, primary := false
 		_style_primary(button)
 	return button
 
-func _choice(parent: Container, text: String, active: bool, action: Callable) -> Button:
-	var button := _button(parent, text, action)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.toggle_mode = true
-	button.set_pressed_no_signal(active)
-	_style_selection(button)
-	return button
-
 func _style_primary(button: Button) -> void:
 	button.add_theme_font_override("font", _bold)
 	button.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
@@ -780,16 +829,6 @@ func _style_primary(button: Button) -> void:
 			button.draw_style_box(glow, Rect2(Vector2.ZERO, button.size)))
 	for color in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
 		button.add_theme_color_override(color, Palette.panel)
-
-func _style_selection(button: Button) -> void:
-	var selected := LobbyTheme.box(Palette.accent, LobbyTheme.CHIP_RADIUS, Design.LOBBY_GAP)
-	for state in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, selected)
-	for state in ["normal", "hover"]:
-		button.add_theme_stylebox_override(state, LobbyTheme.box(
-			Palette.option if state == "normal" else Palette.tint, LobbyTheme.CHIP_RADIUS, Design.LOBBY_GAP))
-	button.add_theme_color_override("font_pressed_color", Palette.panel)
-	button.add_theme_color_override("font_hover_pressed_color", Palette.panel)
 
 func _tile(parent: Container, key: String, icon: Texture2D, action: Callable) -> void:
 	var button := _button(parent, "", action)

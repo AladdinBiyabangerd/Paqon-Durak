@@ -34,9 +34,11 @@ import org.godotengine.godot.Godot;
 import org.godotengine.godot.GodotActivity;
 import org.godotengine.godot.plugin.GodotPlugin;
 
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 
+import az.paqon.durak.ads.RewardedAdPlugin;
 import az.paqon.durak.identity.GuestIdentityPlugin;
 
 import android.os.Bundle;
@@ -52,7 +54,7 @@ import androidx.core.splashscreen.SplashScreen;
 public class GodotApp extends GodotActivity {
 	@Override
 	public Set<GodotPlugin> getHostPlugins(Godot godot) {
-		return Collections.singleton(new GuestIdentityPlugin(godot));
+		return new HashSet<>(Arrays.asList(new GuestIdentityPlugin(godot), new RewardedAdPlugin(godot)));
 	}
 
 	static {

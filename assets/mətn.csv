@@ -201,3 +201,13 @@ CHAT_MUTE,Söhbəti söndür
 CHAT_UNMUTE,Söhbəti aç
 CHAT_CLOSE,Bağla
 SHELL_LOW_BALANCE,Fiş çatmır. Mərci azaldın.
+AD_WATCH,Reklama bax · +%s fiş
+AD_REMAINING,Bu gün qalan reklam sayı · %d/%d
+AD_LIMIT,Gündəlik limit bitdi. Saat 00:00-da (UTC) yenilənir.
+AD_LOADING,Reklam yüklənir…
+AD_PENDING,Mükafat təsdiqlənir…
+AD_GRANTED,Fişlər balansınıza əlavə edildi.
+AD_SKIPPED,Reklamı sona qədər izlədikdə fiş qazanırsınız.
+AD_FAILED,Reklam hazır deyil. Bir az sonra yenidən cəhd edin.
+AD_DELAYED,Təsdiq gecikir. Bir az sonra balansı yoxlayın.
+AD_PRIVACY,Reklam məxfiliyi
