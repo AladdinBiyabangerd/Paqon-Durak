@@ -11,11 +11,13 @@ signal economy_failed(key: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
 const HTTP_ACTIONS := ["profile", "bonus", "tables", "community", "identity", "verify"]
-const RETRY_DELAYS := [250, 750, 1_500, 3_000]
+const RETRY_DELAYS := [100, 350, 750, 1_500]
+const RESUME_TIMEOUT := 2200
 const CONNECT_TIMEOUT := 7_000
 
 var _economy_http := HTTPRequest.new()
 
+var timing := preload("res://scripts/online_timing.gd").new()
 var socket := WebSocketPeer.new()
 var active := false
 var pending := false
@@ -50,6 +52,7 @@ func start(kind: String, options: Dictionary) -> void:
 	_request_token()
 
 func stop() -> void:
+	timing.reset()
 	_options = {}
 	_resume_id = ""
 	_economy_http.cancel_request()
@@ -72,6 +75,10 @@ func send_command(view: RefCounted, action: String, card := "") -> bool:
 		"action": action, "card": card
 	}))
 	pending = sent == OK
+	if pending:
+		timing.track(Time.get_ticks_msec(), view.revision)
+	else:
+		_retry()
 	return pending
 
 func send_chat(match_id: String, reaction: String) -> bool:
@@ -84,6 +91,10 @@ func send_chat(match_id: String, reaction: String) -> bool:
 func start_room(bots: bool) -> void:
 	if active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not pending:
 		pending = socket.send_text(JSON.stringify({"action": "start", "bots": bots})) == OK
+		if pending:
+			timing.track(Time.get_ticks_msec())
+		else:
+			_retry()
 
 func _process(_delta: float) -> void:
 	if not active:
@@ -91,7 +102,7 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if _next_attempt != 0 and now >= _next_attempt:
 		_next_attempt = 0
-		_connect_until = now + CONNECT_TIMEOUT
+		_connect_until = now + (CONNECT_TIMEOUT if _resume_id.is_empty() else RESUME_TIMEOUT)
 		_request_token()
 	if _kind in HTTP_ACTIONS:
 		if _connect_until != 0 and now >= _connect_until:
@@ -102,39 +113,55 @@ func _process(_delta: float) -> void:
 	socket.poll()
 	match socket.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
-			_connect_until = 0
 			while socket.get_available_packet_count() > 0 and active:
 				var value: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
 				if value is Dictionary:
 					_handle_message(value)
+			if active and _socket_started:
+				_poll_health(now)
 		WebSocketPeer.STATE_CLOSED:
 			if _socket_started:
 				_retry()
 	if _connect_until != 0 and now >= _connect_until:
 		_retry()
 
+func _poll_health(now: int) -> void:
+	if timing.expired(now):
+		_retry()
+	elif timing.ping_due(now):
+		timing.ping_sent = now
+		if socket.send_text(JSON.stringify({"action": "ping", "command_id": str(now)})) != OK:
+			_retry()
+
 func _handle_message(value: Dictionary) -> void:
-	match value.get("type", ""):
+	var now := Time.get_ticks_msec()
+	var kind: String = value.get("type", "")
+	if kind in ["snapshot", "lobby", "waiting", "saving"]:
+		_connect_until = 0
+		_fresh = false
+		_attempts = 0
+	match kind:
+		"heartbeat":
+			timing.next_ping = maxi(1, now)
+		"pong":
+			timing.accept_pong(now, str(value.get("code", "")))
 		"chat":
 			chat_received.emit(value)
 		"snapshot":
 			_resume_id = str(value.get("match_id", ""))
-			_fresh = false
-			pending = false
-			_attempts = 0
+			pending = not timing.acknowledge(now, int(value.revision))
 			snapshot_received.emit(value)
 		"lobby":
-			pending = false
-			_attempts = 0
+			pending = timing.command_sent >= 0
 			lobby_received.emit(value)
 		"waiting":
-			_fresh = false
-			_attempts = 0
 			status_changed.emit("ONLINE_WAITING")
 		"saving":
+			timing.clear_command()
 			pending = true
 			status_changed.emit("ONLINE_SAVING")
 		"error":
+			timing.clear_command()
 			pending = false
 			if value.get("code") == "busy":
 				_retry()
@@ -197,7 +224,7 @@ func _open(endpoint: String, token: String) -> void:
 		return
 	socket = WebSocketPeer.new()
 	socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + token])
-	var query := "?deck=%d&speed=%s" % [_options.deck, _options.speed]
+	var query := "?heartbeat=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]
@@ -214,6 +241,7 @@ func _open(endpoint: String, token: String) -> void:
 		_socket_started = true
 
 func _retry() -> void:
+	timing.reset()
 	_socket_started = false
 	socket.close()
 	socket = WebSocketPeer.new()
