@@ -4,6 +4,7 @@ signal ready_for_online_play(uid: String, nickname: String)
 signal unavailable(error_code: String)
 signal id_token_result(token: String)
 signal google_sign_in_status(status: String)
+signal photo_selected(photo: String)
 
 var uid := ""
 var nickname := ""
@@ -14,6 +15,7 @@ func _ready() -> void:
 	if Engine.has_singleton("PaqonGuestIdentity"):
 		_android = Engine.get_singleton("PaqonGuestIdentity")
 		_android.guest_identity_result.connect(_on_identity_result)
+		_android.profile_photo.connect(func(photo: String): photo_selected.emit(photo))
 		_android.id_token_result.connect(func(token: String): id_token_result.emit(token))
 		_android.google_sign_in_status.connect(func(status: String): google_sign_in_status.emit(status))
 		ensure_identity()
@@ -51,3 +53,10 @@ func _on_identity_result(account_uid: String, account_name: String, account_prov
 	nickname = account_name
 	provider = account_provider
 	ready_for_online_play.emit(uid, nickname)
+
+func pick_photo() -> void:
+	if _android:
+		_android.pickProfilePhoto()
+
+func google_photo() -> String:
+	return _android.googlePhotoUrl() if _android and provider == "google" else ""

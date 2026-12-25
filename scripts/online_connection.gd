@@ -1,5 +1,6 @@
 extends Node
 
+signal portrait_received(view: Dictionary)
 signal snapshot_received(view: Dictionary)
 signal status_changed(status: String)
 signal chat_received(view: Dictionary)
@@ -10,13 +11,14 @@ signal economy_received(view: Dictionary)
 signal economy_failed(key: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
-const HTTP_ACTIONS := ["profile", "bonus", "tables", "community", "identity", "verify"]
+const HTTP_ACTIONS := ["profile", "bonus", "tables", "community", "portrait", "identity", "verify"]
 const RETRY_DELAYS := [100, 350, 750, 1_500]
 const RESUME_TIMEOUT := 2200
 const CONNECT_TIMEOUT := 7_000
 
 var _economy_http := HTTPRequest.new()
 
+var thumbnail := ""
 var timing := preload("res://scripts/online_timing.gd").new()
 var socket := WebSocketPeer.new()
 var active := false
@@ -40,8 +42,9 @@ func _ready() -> void:
 	GuestIdentity.unavailable.connect(_on_identity_unavailable)
 	GuestIdentity.id_token_result.connect(_on_id_token)
 
-func start(kind: String, options: Dictionary) -> void:
+func start(kind: String, options: Dictionary, temporary_photo := "") -> void:
 	stop()
+	thumbnail = temporary_photo
 	active = true
 	_options = options.duplicate()
 	_kind = kind
@@ -52,6 +55,7 @@ func start(kind: String, options: Dictionary) -> void:
 	_request_token()
 
 func stop() -> void:
+	thumbnail = ""
 	timing.reset()
 	_options = {}
 	_resume_id = ""
@@ -145,6 +149,8 @@ func _handle_message(value: Dictionary) -> void:
 			timing.next_ping = maxi(1, now)
 		"pong":
 			timing.accept_pong(now, str(value.get("code", "")))
+		"portrait":
+			portrait_received.emit(value)
 		"chat":
 			chat_received.emit(value)
 		"snapshot":
@@ -214,17 +220,22 @@ func _open(endpoint: String, token: String) -> void:
 	if _kind in HTTP_ACTIONS:
 		_connect_until = 0
 		var base := endpoint.replace("wss://", "https://").replace("ws://", "http://").get_base_dir()
-		var method := HTTPClient.METHOD_POST if _kind in ["bonus", "community", "verify"] else HTTPClient.METHOD_GET
+		var method := HTTPClient.METHOD_POST if _kind in ["bonus", "community", "portrait", "verify"] else HTTPClient.METHOD_GET
 		var url := base + "/" + _kind
 		if _kind in ["identity", "verify"]:
 			url = base.get_base_dir() + ("/billing/identity" if _kind == "identity" else "/billing/google/verify")
-		var payload := JSON.stringify(_options) if _kind in ["verify", "community"] else ""
+		var payload := JSON.stringify(_options) if _kind in ["verify", "community", "portrait"] else ""
 		if _economy_http.request(url, ["Authorization: Bearer " + token, "Content-Type: application/json"], method, payload) != OK:
 			_fail_economy("ECONOMY_UNAVAILABLE")
 		return
 	socket = WebSocketPeer.new()
 	socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + token])
-	var query := "?heartbeat=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
+	socket.inbound_buffer_size = 256 * 1024
+	if not thumbnail.is_empty():
+		var headers := socket.handshake_headers
+		headers.append("X-Paqon-Thumbnail: " + thumbnail)
+		socket.handshake_headers = headers
+	var query := "?portraits=1&heartbeat=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]

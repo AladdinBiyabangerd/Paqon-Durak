@@ -70,11 +70,11 @@ func _fit_safe_area() -> void:
 	if not is_equal_approx(design_height, height):
 		design_height = height
 		aspect.ratio = Design.WIDTH / design_height
-		_fit_board()
+	_fit_board.call_deferred()
 
 func _fit_board() -> void:
 	var factor := minf(stage.size.x / Design.WIDTH, stage.size.y / design_height)
 	if factor <= 0.0:
 		return
 	board.scale = Vector2.ONE * factor
-	board.set_playfield(Vector2(stage.size.x / factor, design_height))
+	board.set_playfield(Vector2(maxf(stage.size.x, safe_margins.size.x - insets.x - insets.z) / factor, design_height))

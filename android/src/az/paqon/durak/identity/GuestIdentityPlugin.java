@@ -1,6 +1,9 @@
 package az.paqon.durak.identity;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import java.io.IOException;
 
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
@@ -36,6 +39,46 @@ import java.util.Map;
 import java.util.Set;
 
 public final class GuestIdentityPlugin extends GodotPlugin {
+    private static final int PICK_PHOTO = 4291;
+
+    @UsedByGodot
+    public String googlePhotoUrl() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        Uri url = user == null ? null : user.getPhotoUrl();
+        return url != null && "https".equals(url.getScheme()) && url.getHost() != null
+                && url.getHost().endsWith(".googleusercontent.com") ? url.toString() : "";
+    }
+
+    @UsedByGodot
+    public void pickProfilePhoto() {
+        runOnUiThread(() -> {
+            try {
+                getActivity().startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT)
+                        .setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), PICK_PHOTO);
+            } catch (android.content.ActivityNotFoundException | SecurityException error) {
+                emitSignal("profile_photo", "error");
+            }
+        });
+    }
+
+    @Override
+    public void onMainActivityResult(int code, int result, Intent data) {
+        if (code != PICK_PHOTO) return;
+        if (result != Activity.RESULT_OK || data == null || data.getData() == null) {
+            emitSignal("profile_photo", "");
+            return;
+        }
+        Activity activity = getActivity();
+        new Thread(() -> {
+            try {
+                String image = ProfilePhoto.read(activity.getContentResolver(), data.getData());
+                runOnRenderThread(() -> emitSignal("profile_photo", image));
+            } catch (IOException | RuntimeException error) {
+                runOnRenderThread(() -> emitSignal("profile_photo", "error"));
+            }
+        }, "PaqonPhoto").start();
+    }
+
     private static final int MAX_NAME_ATTEMPTS = 8;
     private boolean inProgress;
     private AuthCredential pendingGoogleAccount;
@@ -56,6 +99,7 @@ public final class GuestIdentityPlugin extends GodotPlugin {
                 String.class, String.class, String.class, String.class));
         signals.add(new SignalInfo("google_sign_in_status", String.class));
         signals.add(new SignalInfo("id_token_result", String.class));
+        signals.add(new SignalInfo("profile_photo", String.class));
         return signals;
     }
 

@@ -1,36 +1,49 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
 [application]
+
 config/name="Paqon Durak"
-config/icon="res://assets/paqon-durak-icon.jpg"
 run/main_scene="res://table.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/paqon-durak-icon.jpg"
 
 [autoload]
+
 GuestIdentity="*res://scripts/guest_identity.gd"
 
 [display]
+
 window/size/viewport_width=432
 window/size/viewport_height=864
-window/handheld/orientation=1
-window/dpi/allow_hidpi=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=1
 
 [gui]
-fonts/dynamic_fonts/use_oversampling=true
+
 theme/default_font_generate_mipmaps=true
 
-[input_devices]
-pointing/emulate_mouse_from_touch=true
-
 [internationalization]
-locale/translations=PackedStringArray("res://assets/mətn.az.translation")
+
+locale/translations=PackedStringArray("res://assets/mətn.az.translation", "res://assets/mətn.en.translation", "res://assets/mətn.ru.translation", "res://assets/mətn.tr.translation")
 locale/fallback="az"
 
 [rendering]
+
+textures/canvas_textures/default_texture_filter=2
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=2
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.035, 0.07, 0.07, 1)

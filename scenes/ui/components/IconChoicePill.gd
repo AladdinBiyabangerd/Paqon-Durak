@@ -9,6 +9,8 @@ var glyph := TextureRect.new()
 var caption := Label.new()
 var press_tween: Tween
 var stacked := false
+var selected_icon: Texture2D
+var regular_icon: Texture2D
 var preserve_icon_color := false
 
 func _ready() -> void:
@@ -54,6 +56,8 @@ func set_choice(label: String, icon: Texture2D, selected: bool, stacked := false
 	self.stacked = stacked
 	self.preserve_icon_color = preserve_icon_color
 	caption.text = label
+	regular_icon = icon
+	selected_icon = IconContrast.tinted(icon, Color.WHITE) if selected and preserve_icon_color else icon
 	glyph.texture = icon
 	if preserve_icon_color:
 		glyph.material = null
@@ -76,11 +80,15 @@ func _draw_surface() -> void:
 	if disabled:
 		ink = LobbyTheme.Palette.muted
 	elif button_pressed:
-		style.border_color = LobbyTheme.Palette.accent
-		ink = LobbyTheme.Palette.brand
+		ink = Color.WHITE
+	glyph.texture = selected_icon if button_pressed and not disabled else regular_icon
 	glyph.modulate.a = 0.5 if disabled else 1.0
 	caption.add_theme_color_override("font_color", ink)
-	surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
+	if button_pressed and not disabled:
+		surface.draw_style_box(LobbyTheme.gradient_box(LobbyTheme.Palette.accent, LobbyTheme.Palette.deep,
+			LobbyTheme.CONTROL_RADIUS, LobbyTheme.CONTROL_PADDING, true), Rect2(Vector2.ZERO, surface.size))
+	else:
+		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 	surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(1, 1, 1, 0.68), 1.0, true)
 
 func _press(scale_factor: float) -> void:

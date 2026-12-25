@@ -13,30 +13,35 @@ const Palette = LobbyTheme.Palette
 const InterfaceIcons = preload("res://assets/lobby/interface.svg")
 const GameIcons = preload("res://assets/lobby/game-icons.svg")
 const BrandFont = preload("res://assets/Fraunces.ttf")
-const Aces = preload("res://assets/lobby/hero-aces.svg")
+const Art = preload("res://scenes/ui/components/TerraceArt.gd")
+const Sections = preload("res://scenes/ui/components/LobbySections.gd")
 const IconChoicePill = preload("res://scenes/ui/components/IconChoicePill.gd")
 const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 const AdAction = preload("res://scenes/ui/components/GameActionButton.gd")
 const BetStepper = preload("res://scenes/ui/components/BetStepper.gd")
 enum Glyph { AVATAR, COIN, BOT, RANK, PEOPLE, CARDS, BOOK, GEAR, GLOBE, LOCK,
-	CLOCK, BOLT, THROW, TRANSFER, CROWN, ADJACENT, PLAY, ENTER, EYE, REFRESH, KEY, TICKET, ANY }
+	CLOCK, BOLT, THROW, TRANSFER, CROWN, ADJACENT, PLAY, ENTER, EYE, REFRESH, KEY, TICKET, ANY, HOME, BACK, AUDIO, VIBRATE, PLUS, COPY, EXIT, SEARCH, REMOVE }
 const HeroArt = preload("res://assets/qiz-qalasi.jpg")
 const TabIcons := [
 	preload("res://assets/lobby/club.svg"), preload("res://assets/lobby/heart.svg"),
 	preload("res://assets/lobby/spade.svg"), preload("res://assets/lobby/diamond.svg"),
 ]
-const TabKeys := ["SHELL_PROFILE", "SHELL_OPEN", "SHELL_PRIVATE", "SHELL_CREATE"]
+const Home = preload("res://scenes/ui/components/CasualHome.gd")
+const TabKeys := ["SHELL_PROFILE", "SHELL_OPEN", "SHELL_CREATE", "SHELL_PRIVATE", "SHELL_FRIENDS"]
 const Fees := BetStepper.TIERS
+const LANGUAGES := {"az": "Azərbaycan", "en": "English", "ru": "Русский", "tr": "Türkçe"}
 const PreferencesPath := "user://lobby.cfg"
 
 enum Tab { PROFILE, OPEN, PRIVATE, CREATE }
 
+var preferences_path := PreferencesPath
 var tab := Tab.PROFILE
 var page := ""
 var room_code := ""
 var vibration := true
 var _settings := {"players": 2, "deck": 36, "speed": "normal", "mode": "podkidnoy",
 	"throw": "all", "entry": 0}
+var _show_filters := false
 var _expanded_filter := ""
 var _filters := {"mode": "", "players": 0, "entry": -1}
 var _room_type := "public_create"
@@ -55,9 +60,16 @@ var _data_error := ""
 var _room_error := ""
 var _weekly := true
 var _copied := false
+var _show_invites := false
+var portrait := preload("res://scripts/player_portrait.gd").new()
+var profile_page := preload("res://scenes/ui/components/ProfilePage.gd").new()
 var _nickname := ""
 var _layout := VBoxContainer.new()
 var _header := HBoxContainer.new()
+var _keyboard_settings := false
+var _preferences := ColorRect.new()
+var _preferences_body := VBoxContainer.new()
+var _pinned_code := VBoxContainer.new()
 var _nav := HBoxContainer.new()
 var _content := MarginContainer.new()
 var _bar_insets: Array[PanelContainer] = []
@@ -74,6 +86,7 @@ var _starting_room := false
 var _waiting := ""
 
 func _ready() -> void:
+	add_child(portrait)
 	add_child(members)
 	members.changed.connect(_member_changed)
 	members.refresh_profile.connect(_member_refresh)
@@ -88,6 +101,10 @@ func _ready() -> void:
 	_layout.add_theme_constant_override("separation", 0)
 	_add_bar(_header, SIDE_BOTTOM)
 	_build_header()
+	profile_page.setup(self)
+	_add_bar(_pinned_code, SIDE_BOTTOM)
+	_pinned_code.get_parent().hide()
+	_pinned_code.hide()
 	_layout.add_child(_scroll)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -95,19 +112,24 @@ func _ready() -> void:
 	_scroll.follow_focus = true
 	_scroll.add_child(_content)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.add_child(_body)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
 	_add_bar(_footer, SIDE_TOP)
 	_footer.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	_add_bar(_nav, SIDE_TOP)
-	_nav.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	_nav.add_theme_constant_override("separation", 2)
 	_nickname = GuestIdentity.nickname
 	resized.connect(_fit_width)
+	_setup_preferences()
 	_fit_width()
 	select_tab(Tab.PROFILE, false)
 
 func open() -> void:
+	_preferences.hide()
+	_layout.process_mode = Node.PROCESS_MODE_INHERIT
+	_show_invites = false
 	show()
 	_room.clear()
 	_starting_room = false
@@ -143,7 +165,9 @@ func identity_changed(nickname: String) -> void:
 	elif GuestIdentity.provider == "google":
 		members.restore()
 	_nickname = nickname
-	_update_header()
+	profile_page.dirty = false
+	portrait.reset()
+	profile_page.begin()
 	if tab == Tab.OPEN:
 		_fetch_tables()
 	elif page == "economy":
@@ -154,6 +178,7 @@ func identity_changed(nickname: String) -> void:
 func select_tab(next: int, fetch := true) -> void:
 	_checking_reward = false
 	tab = next
+	_show_invites = false
 	_expanded_filter = ""
 	page = ""
 	_data_error = ""
@@ -171,6 +196,7 @@ func show_room(view: Dictionary) -> void:
 	_room = view
 	if first_view:
 		_copied = false
+		_show_invites = false
 		room_code = str(view.room_code)
 		select_tab(Tab.PRIVATE, false)
 		if view.host:
@@ -196,21 +222,25 @@ func accept_data(view: Dictionary) -> void:
 	if view.has("tables"):
 		_tables = view.tables
 	else:
-		_profile = view
+		_profile = view.duplicate()
+		_profile.erase("portrait")
+		if view.has("portrait") and not portrait.api.active:
+			portrait.loaded = true
+			portrait.apply(view.portrait)
 		Style.update(view)
 		rewards.update_profile(view.get("rewarded_ad"))
 		if _checking_reward and page == "economy" and is_visible_in_tree():
 			_checking_reward = false
 			rewards.watch()
 	_update_header()
-	if tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "design", "friends"]:
+	if tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends"]:
 		_render(false)
 
 func reject_data(key: String) -> void:
 	_checking_reward = false
 	_loading = false
 	_data_error = key
-	if tab == Tab.OPEN or page in ["economy", "design", "friends"]:
+	if tab == Tab.OPEN or page in ["account", "economy", "ranking", "design", "friends"]:
 		_render(false)
 
 func _add_bar(content: Control, edge: Side) -> void:
@@ -237,8 +267,8 @@ func _fit_width() -> void:
 
 func _build_header() -> void:
 	_header.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	var avatar := _button(_header, "", func(): account_requested.emit())
-	_set_icon(avatar, _glyph(Glyph.AVATAR))
+	var avatar := _button(_header, "", _show_page.bind("account"))
+	_set_icon(avatar, Art.portrait(0), 46)
 	avatar.custom_minimum_size.x = Design.LOBBY_CONTROL_HEIGHT
 	avatar.accessibility_name = tr("ACCOUNT")
 	for state in ["normal", "hover", "pressed"]:
@@ -255,7 +285,7 @@ func _build_header() -> void:
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_name.pressed.connect(func(): account_requested.emit())
+	_name.pressed.connect(_show_page.bind("account"))
 	var pill := PanelContainer.new()
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pill.add_theme_stylebox_override("panel", LobbyTheme.box(Palette.tint, LobbyTheme.CHIP_RADIUS, 4))
@@ -274,32 +304,65 @@ func _build_header() -> void:
 	plus.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 	plus.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
 	plus.accessibility_name = tr("ECONOMY_TITLE")
+	var settings := _button(_header, "", _build_settings)
+	settings.name = "Settings"
+	settings.gui_input.connect(func(event: InputEvent):
+		if event.is_pressed():
+			_keyboard_settings = event is InputEventKey or event is InputEventJoypadButton)
+	var ring := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CHIP_RADIUS)
+	ring.set_border_width_all(2)
+	ring.border_color = Palette.accent
+	settings.add_theme_stylebox_override("focus", ring)
+	settings.accessibility_name = tr("SHELL_SETTINGS")
+	settings.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
+	settings.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_set_icon(settings, _glyph(Glyph.GEAR), 26)
+	settings.add_theme_stylebox_override("normal", LobbyTheme.raised(Palette.panel, 24))
 	_update_header()
 
 func _update_header() -> void:
+	var display: String = portrait.current.get("display_name","")
+	var face: Texture2D = portrait.face
+	if face:
+		var small := face.get_image()
+		small.resize(46,46,Image.INTERPOLATE_LANCZOS)
+		_header.get_child(0).icon = ImageTexture.create_from_image(small)
+	_name.tooltip_text = _nickname
 	_name.text = _nickname if not _nickname.is_empty() else tr("SHELL_GUEST")
+	if not display.is_empty():
+		_name.text = display
 	if Style.vip():
 		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Palette.deep)
 	else:
 		_name.icon = null
-	_balance.text = _amount(maxi(_chip_balance, 0))
+	_balance.text = _amount(_chip_balance) if _chip_balance >= 0 else "…"
 	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.nav)
 	_balance.accessibility_name = tr("LOBBY_CHIPS") if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
 	_balance.tooltip_text = tr("LOBBY_CHIPS") if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
 
 
+func _navigate(index: int) -> void:
+	if index == 4:
+		_show_page("friends")
+	elif index == 2 and not _room.is_empty():
+		select_tab(Tab.PRIVATE, false)
+	else:
+		if index == 2:
+			_room_type = "public_create"
+		select_tab([Tab.PROFILE, Tab.OPEN, Tab.CREATE, Tab.PRIVATE][index])
+
 func _render_nav() -> void:
 	_clear(_nav)
 	for i in TabKeys.size():
-		var button := _button(_nav, tr(TabKeys[i]), select_tab.bind(i))
+		var button := _button(_nav, tr(TabKeys[i]), _navigate.bind(i))
 		button.toggle_mode = true
 		button.disabled = not _waiting.is_empty()
-		button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-		var active := i == tab
-		var ink: Color = Palette.accent if active else Palette.nav
+		button.add_theme_font_size_override("font_size", 13)
+		var active: bool = i == (4 if page == "friends" else [0, 1, 3, 2][tab])
+		var ink: Color = Palette.deep if active else Palette.muted
 		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var fill: Color = Palette.tint if active or state == "hover" else Palette.panel
-			button.add_theme_stylebox_override(state, LobbyTheme.box(fill, LobbyTheme.CARD_RADIUS, 6))
+			button.add_theme_stylebox_override(state, LobbyTheme.box(fill, LobbyTheme.CARD_RADIUS, 2))
 		for color in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
 			button.add_theme_color_override(color, ink)
 		if active:
@@ -308,15 +371,27 @@ func _render_nav() -> void:
 		button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		_set_icon(button, TabIcons[i])
+		if i == 2:
+			_set_icon(button, _glyph(Glyph.PLUS), 26, Palette.panel)
+			button.draw.connect(func():
+				var center := Vector2(button.size.x / 2, 11)
+				button.draw_circle(center, 29, Palette.panel, true, -1, true)
+				button.draw_circle(center, 26, Palette.deep, true, -1, true)
+				button.draw_circle(center - Vector2(0, 2), 24, Palette.accent, true, -1, true)
+				button.draw_texture(button.icon, center - Vector2(13, 15)))
+		else:
+			_set_icon(button, _glyph([Glyph.HOME, Glyph.CARDS, Glyph.PLUS, Glyph.KEY, Glyph.PEOPLE][i]), 26)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_tint_icon(button, ink)
 
 func _render(reset_scroll := true) -> void:
 	_fit_width()
 	_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
 	_clear(_body)
+	_clear(_pinned_code)
+	_pinned_code.hide()
+	_pinned_code.get_parent().hide()
+	_body.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_clear(_footer)
 	_footer.get_parent().hide()
 	if not _waiting.is_empty():
@@ -335,62 +410,31 @@ func _render(reset_scroll := true) -> void:
 
 func _build_profile() -> void:
 	if not page.is_empty():
-		if page in ["economy", "friends", "design"]:
-			_selector(_body, tr("SHELL_PROFILE"), Glyph.AVATAR, false, _show_page.bind(""))
-		else:
-			_button(_body, "‹  " + tr("SHELL_PROFILE"), _show_page.bind(""))
+		var bar := _line(_body)
+		var back := _button(bar, "", _show_page.bind(""))
+		_set_icon(back, _glyph(Glyph.BACK), 24)
+		for state in ["normal", "hover", "pressed"]:
+			back.add_theme_stylebox_override(state, LobbyTheme.raised(
+				Palette.panel if state == "normal" else Palette.tint, LobbyTheme.CHIP_RADIUS))
+		back.accessibility_name = tr("SHELL_PROFILE")
+		back.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
+		var title: String = {"account": "PROFILE_TITLE", "economy": "ECONOMY_TITLE", "ranking": "GAME_RATING", "design": "SHELL_DESIGN",
+			"rules": "SHELL_RULES", "friends": "SHELL_FRIENDS"}[page]
+		var heading := _label(bar, tr(title), Design.SHELL_SECTION_SIZE, Palette.brand, _bold)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		match page:
+			"account": profile_page.build()
 			"economy": _build_economy()
 			"friends": pages.friends(self)
 			"design": pages.store(self)
-			"rules":
-				_title(_body, "SHELL_RULES")
-				_label(_body, tr("MATCH_RULES_BODY"))
-			"settings": _build_settings()
+			"rules": Sections.rules(self)
+			"ranking": _build_economy()
 		return
-	_section_header("Paqon Durak", TabIcons[0], BrandFont)
-	var backing := PanelContainer.new()
-	var glow := LobbyTheme.box(Palette.deep, LobbyTheme.CARD_RADIUS)
-	glow.shadow_color = Palette.glow
-	glow.shadow_size = 12
-	glow.shadow_offset = Vector2(0, 4)
-	backing.add_theme_stylebox_override("panel", glow)
-	_body.add_child(backing)
-	var hero := PanelContainer.new()
-	hero.custom_minimum_size.y = Design.SHELL_HERO_HEIGHT
-	hero.add_theme_stylebox_override("panel", LobbyTheme.gradient_box(
-		Palette.bright, Palette.deep, LobbyTheme.CARD_RADIUS, Design.LOBBY_PADDING))
-	backing.add_child(hero)
-	var content := _line(hero)
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	content.add_child(column)
-	_label(column, tr("SHELL_QUICK"), Design.SHELL_SECTION_SIZE + 4, Palette.panel, _bold)
-	_label(column, tr("SHELL_QUICK_INFO"), Design.SHELL_META_SIZE, Palette.panel)
-	var play := _button(column, tr("SHELL_START"), _quick_match, true)
-	play.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	play.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-	_set_icon(play, _glyph(Glyph.PLAY), LobbyTheme.SMALL_ICON, Palette.panel)
-	play.add_theme_stylebox_override("normal", LobbyTheme.gradient_box(
-		Color(Palette.bevel, 0.50), Color(Palette.bevel, 0.72), LobbyTheme.CHIP_RADIUS, Design.LOBBY_GAP, true))
-	var art := _icon(Aces, Color.WHITE, LobbyTheme.ART_WIDTH)
-	content.add_child(art)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
-	grid.add_theme_constant_override("v_separation", Design.LOBBY_GAP)
-	_body.add_child(grid)
-	_tile(grid, "PRACTICE", _glyph(Glyph.BOT), _practice)
-	_tile(grid, "ECONOMY_TITLE", _glyph(Glyph.RANK), _show_page.bind("economy"))
-	_tile(grid, "SHELL_FRIENDS", _glyph(Glyph.PEOPLE), _show_page.bind("friends"))
-	_tile(grid, "SHELL_DESIGN", _glyph(Glyph.CARDS), _show_page.bind("design"))
-	_tile(grid, "SHELL_RULES", _glyph(Glyph.BOOK), _show_page.bind("rules"))
-	_tile(grid, "SHELL_SETTINGS", _glyph(Glyph.GEAR), _show_page.bind("settings"))
+	Home.build(self)
 
 func _build_open() -> void:
-	var title_row := _section_header(tr("SHELL_OPEN_TITLE"), TabIcons[1])
+	var title_row := _section_header(tr("SHELL_OPEN_TITLE"), _glyph(Glyph.CARDS))
 	var refresh := _button(title_row, "", _fetch_tables)
 	_set_icon(refresh, _glyph(Glyph.REFRESH))
 	refresh.accessibility_name = tr("SHELL_REFRESH")
@@ -401,21 +445,34 @@ func _build_open() -> void:
 			Palette.panel if state == "normal" else Palette.tint, LobbyTheme.CHIP_RADIUS))
 	refresh.disabled = _loading
 	var filter_card := _card(_body)
+	var strip := _line(filter_card)
+	_selector(strip, tr("FIND_FILTERS"), Glyph.ANY, _show_filters, func():
+		_show_filters = not _show_filters
+		_expanded_filter = ""
+		_render(false))
+	_filter_choices(strip, filter_card, "players", Glyph.PEOPLE,
+		[0, 2, 3, 4, 5, 6], [tr("SHELL_PLAYERS"), "2", "3", "4", "5", "6"])
+	_filter_choices(strip, filter_card, "entry", Glyph.COIN,
+		[-1] + Fees, [tr("SHELL_ANY")] + _fee_labels())
+	if _show_filters:
+		_extra_filters(filter_card)
+	_table_list()
+
+func _extra_filters(filter_card: Container) -> void:
+	_label(filter_card, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Palette.muted, _bold)
 	var mode := _line(filter_card)
 	_selector(mode, tr("SHELL_ANY"), Glyph.ANY, _filters.mode == "", _filter.bind("mode", ""))
 	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _filters.mode == "podkidnoy", _filter.bind("mode", "podkidnoy"))
 	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _filters.mode == "perevodnoy", _filter.bind("mode", "perevodnoy"))
-	var filters := _line(filter_card)
-	_filter_choices(filters, filter_card, "players", Glyph.PEOPLE,
-		[0, 2, 3, 4, 5, 6], [tr("SHELL_ALL_PLAYERS"), "2", "3", "4", "5", "6"])
-	_filter_choices(filters, filter_card, "entry", Glyph.COIN,
-		[-1] + Fees, [tr("SHELL_BET") + " · " + tr("SHELL_ANY")] + _fee_labels())
+	_label(filter_card, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Palette.muted, _bold)
 	var throw_rules := _line(filter_card)
 	_selector(throw_rules, tr("SHELL_ANY"), Glyph.ANY, _filters.get("throw", "") == "", _filter.bind("throw", ""))
 	_selector(throw_rules, tr("LOBBY_NEIGHBORS"), Glyph.ADJACENT,
 		_filters.get("throw", "") == "neighbors", _filter.bind("throw", "neighbors"))
 	_selector(throw_rules, tr("LOBBY_ALL"), Glyph.CROWN,
 		_filters.get("throw", "") == "all", _filter.bind("throw", "all"))
+
+func _table_list() -> void:
 	if _loading and _tables.is_empty():
 		_label(_body, tr("SHELL_TABLES_LOADING"))
 	elif not _data_error.is_empty():
@@ -433,13 +490,31 @@ func _build_open() -> void:
 			continue
 		shown += 1
 		_room_item(table)
-	if shown == 0 and not _loading:
-		if _data_error.is_empty():
-			_label(_body, tr("SHELL_NO_TABLES"))
-		_room_item({"host": tr("SHELL_ROOM_PREVIEW"), "occupied": 2,
-			"options": {"entry": 100, "players": 4, "deck": 36, "mode": "podkidnoy", "throw": "all"}}, true)
+	if shown == 0 and not _loading and _data_error.is_empty():
+		var filtered: bool = _filters.mode != "" or _filters.players != 0 or _filters.entry >= 0 or _filters.get("throw", "") != ""
+		if _show_filters or not _expanded_filter.is_empty():
+			if not filtered:
+				_body.add_child(Art.illustration(Art.ROOM, 120))
+		else:
+			Sections.spotlight(self, Art.ROOM, 264)
+		_label(_body, tr("SHELL_NO_TABLES"), Design.SHELL_SECTION_SIZE, Palette.brand, _bold).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if filtered:
+			var reset := _button(_body, tr("CLEAR_FILTERS"), _reset_filters, true)
+			_set_icon(reset, _glyph(Glyph.REFRESH), 22, Palette.panel)
+		var create := _button(_body, tr("TABLE_NEW"), _configure_public, not filtered)
+		_set_icon(create, _glyph(Glyph.CARDS), 22, Palette.deep if filtered else Palette.panel)
 
-func _room_item(table: Dictionary, example := false) -> void:
+func _reset_filters() -> void:
+	_filters = {"mode": "", "players": 0, "entry": -1}
+	_show_filters = false
+	_expanded_filter = ""
+	_render()
+
+func _configure_public() -> void:
+	_room_type = "public_create"
+	select_tab(Tab.CREATE, false)
+
+func _room_item(table: Dictionary) -> void:
 	var options: Dictionary = table.options
 	var panel := _card(_body)
 	var row := _line(panel)
@@ -447,36 +522,33 @@ func _room_item(table: Dictionary, example := false) -> void:
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(details)
-	var host := _label(details, str(table.host), Design.SHELL_BODY_SIZE, Palette.brand, _bold)
+	var host := _label(details, str(table.host).trim_prefix("Paqon_"), Design.SHELL_BODY_SIZE, Palette.brand, _bold)
 	host.autowrap_mode = TextServer.AUTOWRAP_OFF
 	host.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_label(details, "%s · %s" % [_mode_name(options.mode), _throw_name(options.throw)], Design.SHELL_META_SIZE)
+	_label(details, "%s · %s" % [_mode_name(options.mode), _throw_name(options.throw)], Design.SHELL_BODY_SIZE)
 	var join := _button(row, tr("LOBBY_JOIN"), _send.bind("public_join", str(table.get("id", ""))), true)
-	_set_icon(join, _glyph(Glyph.ENTER), LobbyTheme.SMALL_ICON,
-		Palette.nav if example else Palette.panel)
-	if example:
-		join.add_theme_color_override("icon_disabled_color", Color.WHITE)
+	_set_icon(join, _glyph(Glyph.ENTER), LobbyTheme.SMALL_ICON, Palette.panel)
 	join.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 	join.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	join.disabled = example
 	var specs := _line(panel)
 	_stat(specs, _amount(int(options.entry)), Glyph.COIN, Palette.gold_tint, Palette.gold_ink)
 	_stat(specs, str(options.deck), Glyph.CARDS, Palette.tint, Palette.brand)
 	var seats := _line(specs)
 	seats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seats.alignment = BoxContainer.ALIGNMENT_END
-	var dots := HBoxContainer.new()
-	dots.alignment = BoxContainer.ALIGNMENT_END
-	seats.add_child(dots)
-	for i in int(options.players):
-		_single_line(dots, "●" if i < int(table.occupied) else "○", Palette.accent)
-	_single_line(seats, "%d/%d" % [int(table.occupied), int(options.players)], Palette.muted)
+	_stat(seats, "%d/%d" % [int(table.occupied), int(options.players)], Glyph.PEOPLE, Palette.tint, Palette.brand)
 
 func _build_private() -> void:
-	_section_header(tr("SHELL_PRIVATE_TITLE"), TabIcons[2])
+	if not _room.is_empty() and (not _room.host or not _room.occupied.has(false)):
+		_show_invites = false
+	if _show_invites:
+		_section_header(tr("FRIEND_INVITE"), _glyph(Glyph.PEOPLE))
+	else:
+		_section_header(tr("ROOM_WAIT" if not _room.is_empty() else "SHELL_PRIVATE_TITLE"), _glyph(Glyph.LOCK))
 	if not _room.is_empty():
 		_build_room()
 		return
+	Sections.spotlight(self, Art.INVITE, 284)
 	var join := _card(_body)
 	_emblem_title(join, tr("SHELL_JOIN_CODE"), Glyph.KEY, Palette.tint)
 	_code_field(join)
@@ -489,41 +561,61 @@ func _build_private() -> void:
 	_set_icon(watch, _glyph(Glyph.EYE), LobbyTheme.SMALL_ICON, Palette.accent)
 	_code_error = _label(join, "", Design.SHELL_META_SIZE, Palette.accent)
 	_code_error.hide()
-	var create := _card(_body)
-	_emblem_title(create, tr("LOBBY_CREATE"), Glyph.TICKET, Palette.gold_tint)
-	_label(create, tr("SHELL_PRIVATE_HINT"), Design.SHELL_META_SIZE)
-	_set_icon(_button(create, tr("SHELL_SETUP_ROOM"), _configure_private, true),
-		_glyph(Glyph.TICKET), LobbyTheme.SMALL_ICON, Palette.panel)
+	_footer.get_parent().show()
+	_set_icon(_button(_footer, tr("SHELL_CREATE_ROOM"), _configure_private, true),
+		_glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON, Palette.panel)
 
 func _build_room() -> void:
-	var panel := _card(_body)
-	_label(panel, tr("LOBBY_CODE"), Design.SHELL_META_SIZE)
-	_label(panel, room_code, Design.SHELL_TITLE_SIZE, Palette.accent, _bold)
-	_button(panel, tr("SHELL_COPIED" if _copied else "LOBBY_COPY"), func():
+	_body.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	var pin: bool = _show_invites and bool(_room.host) and _room.occupied.has(false)
+	_pinned_code.visible = pin
+	_pinned_code.get_parent().visible = pin
+	var panel := _card(_pinned_code if pin else _body)
+	var code_row := _line(panel)
+	var code := _single_line(code_row, room_code, Palette.accent)
+	code.accessibility_name = tr("LOBBY_CODE") + " " + room_code
+	code.add_theme_font_override("font", _bold)
+	code.add_theme_font_size_override("font_size", LobbyTheme.CODE_SIZE)
+	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var copy := _button(code_row, tr("SHELL_COPIED" if _copied else "LOBBY_COPY"), func():
 		DisplayServer.clipboard_set(room_code)
 		_copied = true
 		_render(false))
+	_set_icon(copy, _glyph(Glyph.COPY))
 	var options: Dictionary = _room.options
 	_label(panel, _match_summary(options))
 	_label(panel, "%s %s  ·  %s" % [_amount(int(options.entry)), tr("LOBBY_CHIPS"),
 		_throw_name(options.throw)], Design.SHELL_META_SIZE)
-	var occupied := 0
-	for i in _room.occupied.size():
-		var filled: bool = _room.occupied[i]
-		occupied += int(filled)
-		var status := "YOU" if i == int(_room.seat) else ("LOBBY_OCCUPIED" if filled else "LOBBY_EMPTY")
-		_label(_body, "%s  ·  %s" % [tr("LOBBY_SEAT") % (i + 1), tr(status)])
+	if pin:
+		_selector(_pinned_code, tr("ROOM_WAIT"), Glyph.BACK, false, _toggle_invites)
+		pages.friends(self, true)
+		return
+	var occupied := Sections.seats(self, _room)
 	if _room.host:
 		if occupied < 2:
 			_label(_body, tr("SHELL_WAIT_FOR_PLAYER"), Design.SHELL_META_SIZE, Palette.muted)
-		_button(_body, tr("SHELL_START"), _start_private.bind(false), true).disabled = occupied < 2 or _starting_room
-		if occupied < _room.occupied.size():
-			_button(_body, tr("LOBBY_BOTS"), _start_private.bind(true)).disabled = occupied < 2 or _starting_room
+		var start := _button(_body, tr("SHELL_START"), _start_private.bind(false), true)
+		_set_icon(start, _glyph(Glyph.PLAY), LobbyTheme.SMALL_ICON, Palette.panel)
+		start.disabled = occupied < 2 or _starting_room
 	else:
 		_label(_body, tr("LOBBY_WAIT_HOST"))
-	_button(_body, tr("EXIT"), func(): room_left.emit())
+	var actions := _line(_body)
 	if _room.host and occupied < _room.occupied.size():
-		pages.friends(self, true)
+		var bots := _button(actions, tr("LOBBY_BOTS"), _start_private.bind(true))
+		_set_icon(bots, _glyph(Glyph.BOT))
+		bots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bots.disabled = occupied < 2 or _starting_room
+	var leave := _button(actions, tr("ROOM_EXIT"), func(): room_left.emit())
+	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_set_icon(leave, _glyph(Glyph.EXIT))
+	for action in actions.get_children():
+		action.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+	if _room.host and occupied < _room.occupied.size():
+		_selector(_body, tr("FRIEND_INVITE"), Glyph.PEOPLE, false, _toggle_invites)
+
+func _toggle_invites() -> void:
+	_show_invites = not _show_invites
+	_render()
 
 func _start_private(bots: bool) -> void:
 	_room_error = ""
@@ -533,29 +625,36 @@ func _start_private(bots: bool) -> void:
 
 func _build_configurator() -> void:
 	_body.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	_section_header(tr("PRACTICE" if _room_type == "practice" else "TABLE_NEW"), _glyph(Glyph.BOT if _room_type == "practice" else Glyph.CARDS))
 	var room_types := _line(_body)
-	_selector(room_types, tr("LOBBY_PUBLIC"), Glyph.GLOBE, _room_type == "public_create", _change_room_type.bind("public_create"), true)
-	_selector(room_types, tr("LOBBY_PRIVATE"), Glyph.LOCK, _room_type == "create", _change_room_type.bind("create"), true)
+	_selector(room_types, tr("TABLE_PUBLIC"), Glyph.GLOBE, _room_type == "public_create", _change_room_type.bind("public_create"), true)
+	_selector(room_types, tr("TABLE_PRIVATE"), Glyph.LOCK, _room_type == "create", _change_room_type.bind("create"), true)
 	_selector(room_types, tr("SHELL_TRAINING_SHORT"), Glyph.BOT, _room_type == "practice", _change_room_type.bind("practice"), true)
+	if _room_type == "practice":
+		var deck_preview := Home.new()
+		deck_preview.compact = true
+		_body.add_child(deck_preview)
 	var form := _card(_body)
 	form.get_parent().get_theme_stylebox("panel").set_content_margin_all(Design.LOBBY_GAP)
 	var local := _room_type == "practice"
 	if not local:
+		_label(form, tr("SHELL_BET"), Design.SHELL_META_SIZE, Palette.brand, _bold)
 		_bet_selector(form)
+		_label(form, tr("SHELL_PLAYERS"), Design.SHELL_META_SIZE, Palette.brand, _bold)
 		var players := _line(form)
 		for count in range(2, 7):
 			_selector(players, str(count), Glyph.PEOPLE, _settings.players == count, _change.bind("players", count))
-	var speed := _line(form)
-	_selector(speed, tr("NORMAL") % 18, Glyph.CLOCK, _settings.speed == "normal", _change.bind("speed", "normal"))
-	_selector(speed, tr("FAST") % 12, Glyph.BOLT, _settings.speed == "fast", _change.bind("speed", "fast"))
-	var mode := _line(form)
+	var speed := _setting_row(form, "TABLE_TIME", Glyph.CLOCK)
+	_selector(speed, tr("SHELL_SECONDS") % 18, Glyph.CLOCK, _settings.speed == "normal", _change.bind("speed", "normal"))
+	_selector(speed, tr("SHELL_SECONDS") % 12, Glyph.BOLT, _settings.speed == "fast", _change.bind("speed", "fast"))
+	var mode := _setting_row(form, "TABLE_MODE", Glyph.THROW)
 	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _settings.mode == "podkidnoy", _change.bind("mode", "podkidnoy"))
 	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _settings.mode == "perevodnoy", _change.bind("mode", "perevodnoy"))
 	if not local:
-		var rules := _line(form)
+		var rules := _setting_row(form, "TABLE_THROW", Glyph.ADJACENT)
 		_selector(rules, tr("LOBBY_ALL"), Glyph.CROWN, _settings.throw == "all", _change.bind("throw", "all"))
 		_selector(rules, tr("LOBBY_NEIGHBORS"), Glyph.ADJACENT, _settings.throw == "neighbors", _change.bind("throw", "neighbors"))
-	var decks := _line(form)
+	var decks := _line(form) if local else _setting_row(form, "TABLE_DECK", Glyph.CARDS)
 	var locked: bool = not local and _settings.players >= 4
 	var small := _selector(decks, tr("SHELL_CARD_COUNT") % 24, Glyph.LOCK if locked else Glyph.CARDS,
 		_settings.deck == 24 and not locked, _change.bind("deck", 24))
@@ -568,11 +667,22 @@ func _build_configurator() -> void:
 	if locked:
 		_label(form, tr("SHELL_24_LIMIT"), Design.SHELL_META_SIZE)
 	_footer.get_parent().show()
-	var start := _button(_footer, tr("SHELL_START"), _launch, true)
+	var title := tr("TABLE_NEW" if _room_type == "public_create" else "SHELL_CREATE_ROOM")
+	var cost := "%s · %s" % [title, tr("SHOP_COUNT") % _amount(int(_settings.entry))]
+	var start := _button(_footer, tr("TABLE_PRACTICE") if local else cost, _launch, true)
+	start.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
 	_set_icon(start, _glyph(Glyph.PLAY), LobbyTheme.SMALL_ICON, Palette.panel)
 	if not local and _chip_balance >= 0 and _settings.entry > _chip_balance:
 		start.disabled = true
 		_label(form, tr("SHELL_LOW_BALANCE"), Design.SHELL_META_SIZE, Palette.muted)
+
+func _setting_row(form: Container, title: String, icon: int) -> HBoxContainer:
+	var row := _line(form)
+	row.add_child(_icon(_glyph(icon), Palette.panel, 20))
+	var label := _label(row, tr(title), Design.SHELL_META_SIZE, Palette.brand, _bold)
+	label.custom_minimum_size.x = 80
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return row
 
 func _bet_selector(form: Container) -> void:
 	var stepper := BetStepper.new()
@@ -581,7 +691,6 @@ func _bet_selector(form: Container) -> void:
 	form.add_child(stepper)
 
 func _build_economy() -> void:
-	_emblem_title(_body, tr("ECONOMY_TITLE"), Glyph.RANK, Palette.tint)
 	if not _data_error.is_empty():
 		_label(_body, tr(_data_error), Design.SHELL_BODY_SIZE, Palette.accent)
 		_selector(_body, tr("ECONOMY_RETRY"), Glyph.REFRESH, false, _request_data.bind("profile"))
@@ -589,21 +698,24 @@ func _build_economy() -> void:
 		if _loading:
 			_label(_body, tr("SHELL_TABLES_LOADING"))
 		return
-	var panel := _card(_body)
-	_emblem_title(panel, "%s %s" % [_amount(int(_profile.balance)), tr("LOBBY_CHIPS")], Glyph.COIN, Palette.gold_tint)
-	var label := tr("ECONOMY_CLAIMED") if _profile.daily_claimed else tr("ECONOMY_BONUS") % int(_profile.daily_chips)
-	var bonus := _selector(panel, label, Glyph.COIN, false, _request_data.bind("bonus"))
-	bonus.disabled = _profile.daily_claimed or _loading
-	_build_reward(panel)
+	if page != "ranking":
+		var panel := _card(_body)
+		var wallet := _line(panel)
+		var balance := _label(wallet, tr("SHOP_COUNT") % _amount(int(_profile.balance)), 24, Palette.brand, _bold)
+		balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		wallet.add_child(Art.illustration(Art.COINS, 80))
+		var label := tr("ECONOMY_CLAIMED") if _profile.daily_claimed else tr("ECONOMY_BONUS") % int(_profile.daily_chips)
+		var bonus := _selector(panel, label, Glyph.COIN, false, _request_data.bind("bonus"))
+		bonus.disabled = _profile.daily_claimed or _loading
+		_build_reward(panel)
+		_selector(_body, tr("GAME_RATING"), Glyph.RANK, false, _show_page.bind("ranking"))
+		return
 	var filters := _line(_body)
 	_selector(filters, tr("ECONOMY_WEEKLY"), Glyph.CLOCK, _weekly, _rank_period.bind(true))
 	_selector(filters, tr("ECONOMY_OVERALL"), Glyph.CROWN, not _weekly, _rank_period.bind(false))
 	var ranks: Array = _profile.weekly if _weekly else _profile.overall
-	if ranks.is_empty():
-		_label(_body, tr("ECONOMY_EMPTY"))
-	for i in ranks.size():
-		var rank: Dictionary = ranks[i]
-		_label(_card(_body), "%d. %s  ·  %s" % [i + 1, rank.name, tr("ECONOMY_WINS") % int(rank.wins)])
+	Sections.ranks(self, ranks)
 
 func _check_reward() -> void:
 	if not _loading and not rewards.busy():
@@ -611,7 +723,9 @@ func _check_reward() -> void:
 		_request_data("profile")
 
 func _reward_changed() -> void:
-	if page in ["economy", "settings"]:
+	if _preferences.visible:
+		_build_settings()
+	if page == "economy":
 		_render(false)
 
 func _refresh_reward() -> void:
@@ -638,18 +752,96 @@ func _build_reward(panel: Container) -> void:
 	if not rewards.status.is_empty():
 		_label(panel, tr(rewards.status), Design.SHELL_META_SIZE, Palette.deep)
 
-func _build_settings() -> void:
-	if rewards.privacy_required():
-		_selector(_body, tr("AD_PRIVACY"), Glyph.LOCK, false, rewards.plugin.privacyOptions)
+func _setup_preferences() -> void:
+	_preferences.name = "SettingsModal"
+	_preferences.color = Color(Palette.ink, 0.44)
+	_preferences.hide()
+	add_child(_preferences)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preferences.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", LobbyTheme.card())
+	panel.custom_minimum_size.x = 340
+	center.add_child(panel)
+	panel.add_child(_preferences_body)
+	_preferences_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
+	_preferences.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed:
+			_close_settings())
 
-	_title(_body, "SHELL_SETTINGS")
+func _close_settings() -> void:
+	_preferences.hide()
+	_layout.process_mode = Node.PROCESS_MODE_INHERIT
+	if _keyboard_settings:
+		_header.get_node("Settings").grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _preferences.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		_close_settings()
+		get_viewport().set_input_as_handled()
+
+func _build_settings() -> void:
+	_clear(_preferences_body)
+	_emblem_title(_preferences_body, tr("SHELL_SETTINGS"), Glyph.GEAR, Palette.tint)
+	_preferences.show()
+	_layout.process_mode = Node.PROCESS_MODE_DISABLED
+	if rewards.privacy_required():
+		_selector(_preferences_body, tr("AD_PRIVACY"), Glyph.LOCK, false, rewards.plugin.privacyOptions)
+
 	_toggle("SHELL_SOUND", not AudioServer.is_bus_mute(0), func(enabled: bool):
 		AudioServer.set_bus_mute(0, not enabled)
 		save_preferences())
 	_toggle("SHELL_VIBRATION", vibration, func(enabled: bool):
 		vibration = enabled
 		save_preferences())
-	_stat(_section("SHELL_LANGUAGE"), "Azərbaycan dili", Glyph.GLOBE, Palette.tint, Palette.brand)
+	_emblem_title(_preferences_body, tr("SHELL_LANGUAGE"), Glyph.GLOBE, Palette.tint)
+	var languages := GridContainer.new()
+	languages.columns = 2
+	for axis in ["h_separation", "v_separation"]:
+		languages.add_theme_constant_override(axis, Design.LOBBY_GAP)
+	_preferences_body.add_child(languages)
+	for code in LANGUAGES:
+		var selected: bool = TranslationServer.get_locale() == code
+		var choice := _selector(languages, LANGUAGES[code], Glyph.GLOBE, selected, _switch_language.bind(code))
+		choice.name = "Language_" + code
+		choice.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
+	var close := _button(_preferences_body, tr("CLOSE"), _close_settings, true)
+	_set_icon(close, _glyph(Glyph.BACK), 24, Palette.panel)
+	if _keyboard_settings:
+		close.grab_focus()
+
+static func load_language(path := PreferencesPath) -> void:
+	var config := ConfigFile.new()
+	var code := "az"
+	if config.load(path) == OK:
+		code = str(config.get_value("app", "language", "az"))
+	TranslationServer.set_locale(code if code in LANGUAGES else "az")
+
+func _switch_language(code: String) -> void:
+	if code not in LANGUAGES:
+		return
+	var previous := TranslationServer.get_locale()
+	TranslationServer.set_locale(code)
+	var saved := save_preferences()
+	if not saved:
+		TranslationServer.set_locale(previous)
+	_update_header()
+	_header.get_child(0).accessibility_name = tr("ACCOUNT")
+	_header.get_node("Settings").accessibility_name = tr("SHELL_SETTINGS")
+	_render_nav()
+	_render(false)
+	_build_settings()
+	if not saved:
+		_label(_preferences_body, tr("LANG_ERROR"), Design.SHELL_META_SIZE, Design.RED_CARD)
+
+func _configure_practice() -> void:
+	if not _room.is_empty():
+		select_tab(Tab.PRIVATE, false)
+		return
+	_room_type = "practice"
+	select_tab(Tab.CREATE, false)
 
 func _quick_match() -> void:
 	if not _room.is_empty():
@@ -704,17 +896,23 @@ func _online_options() -> Dictionary:
 	return options
 
 func _show_page(next: String) -> void:
+	if next == "account":
+		profile_page.begin()
+	if next == "design":
+		pages.section = "vip"
 	_checking_reward = false
 	tab = Tab.PROFILE
 	page = next
 	_data_error = ""
 	_render_nav()
 	_render()
-	if page in ["economy", "design", "friends"]:
+	if page in ["economy", "ranking", "design", "friends"]:
 		pages.confirming = ""
 		members.status = ""
 		_request_data("profile")
-	if page == "friends":
+	if page == "account" and not portrait.loaded:
+		_request_data("profile")
+	elif page == "friends":
 		members.request("list")
 	elif page == "design":
 		members.restore()
@@ -774,20 +972,14 @@ func _amount(value: int) -> String:
 func _toggle(key: String, enabled: bool, action: Callable) -> void:
 	var toggle := CheckButton.new()
 	toggle.text = tr(key)
+	toggle.icon = _fit_icon(_glyph(Glyph.AUDIO if key == "SHELL_SOUND" else Glyph.VIBRATE), 24)
+	toggle.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
 	toggle.button_pressed = enabled
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		toggle.add_theme_stylebox_override(state, LobbyTheme.card())
 	toggle.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
 	toggle.toggled.connect(action)
-	_body.add_child(toggle)
-
-func _section(key: String, parent: Container = null) -> HBoxContainer:
-	var group := _card(_body) if parent == null else VBoxContainer.new()
-	if parent:
-		group.add_theme_constant_override("separation", Design.LOBBY_GAP)
-		parent.add_child(group)
-	_label(group, tr(key), Design.SHELL_BODY_SIZE, Palette.ink, _bold)
-	return _line(group)
+	_preferences_body.add_child(toggle)
 
 func _line(parent: Container) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -835,6 +1027,10 @@ func _button(parent: Container, text: String, action: Callable, primary := false
 	button.text = text
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
+	button.button_down.connect(func():
+		button.pivot_offset = button.size * 0.5
+		button.scale = Vector2.ONE * 0.95)
+	button.button_up.connect(func(): button.scale = Vector2.ONE)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	if primary:
@@ -858,32 +1054,6 @@ func _style_primary(button: Button) -> void:
 			button.draw_style_box(glow, Rect2(Vector2.ZERO, button.size)))
 	for color in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
 		button.add_theme_color_override(color, Palette.panel)
-
-func _tile(parent: Container, key: String, icon: Texture2D, action: Callable) -> void:
-	var button := _button(parent, "", action)
-	button.accessibility_name = tr(key)
-	button.custom_minimum_size.y = Design.SHELL_TILE_HEIGHT
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for state in ["normal", "hover", "pressed"]:
-		var surface := LobbyTheme.card()
-		if state != "normal":
-			surface.border_color = Palette.accent
-		button.add_theme_stylebox_override(state, surface)
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	button.add_child(column)
-	var badge := PanelContainer.new()
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
-	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	badge.add_theme_stylebox_override("panel", LobbyTheme.box(Palette.tint, LobbyTheme.CHIP_RADIUS))
-	column.add_child(badge)
-	badge.add_child(_icon(icon, Color.WHITE))
-	var caption := _label(column, tr(key), Design.SHELL_BODY_SIZE, Palette.ink, _bold)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _section_header(title: String, icon: Texture2D, font: Font = null) -> HBoxContainer:
 	var row := _line(_body)
@@ -912,7 +1082,10 @@ func _badge(parent: Container, texture: Texture2D, fill: Color = Palette.tint,
 	badge.add_child(_icon(texture, tint, extent))
 
 func _glyph(glyph: int) -> AtlasTexture:
+	if _game_glyphs.has(glyph):
+		return _game_glyphs[glyph]
 	var texture := AtlasTexture.new()
+	_game_glyphs[glyph] = texture
 	texture.atlas = GameIcons
 	texture.region = Rect2(Vector2(glyph % 8, floori(glyph / 8.0)) * 48 + Vector2(8, 8), Vector2.ONE * 32)
 	texture.filter_clip = true
@@ -936,7 +1109,10 @@ func _filter_choices(row: Container, parent: Container, key: String, glyph: int,
 		values: Array, labels: Array) -> void:
 	var selected := values.find(_filters[key])
 	var expanded := _expanded_filter == key
-	_selector(row, labels[selected], glyph, expanded or selected > 0, func():
+	var caption: String = labels[selected]
+	if key == "entry" and selected > 0:
+		caption = _amount(values[selected])
+	_selector(row, caption, glyph, expanded or selected > 0, func():
 		_expanded_filter = "" if expanded else key
 		_render(false))
 	if not expanded:
@@ -960,6 +1136,8 @@ func _selector(parent: Container, title: String, glyph: int, active: bool, actio
 	if tab == Tab.CREATE and not stacked:
 		button.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
 	parent.add_child(button)
+	if tab == Tab.CREATE or (tab == Tab.OPEN and not stacked):
+		button.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 	return button
 
 func _code_field(parent: Container) -> void:
@@ -1040,8 +1218,32 @@ func _fit_icon(icon: Texture2D, extent: int) -> Texture2D:
 func _set_icon(button: Button, icon: Texture2D, extent := Design.SHELL_ICON_SIZE,
 		ink := Color.TRANSPARENT) -> void:
 	var fitted := _fit_icon(icon, extent)
-	button.icon = fitted if ink.a == 0.0 else IconContrast.tinted(fitted, ink)
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if not button.text.is_empty() else HORIZONTAL_ALIGNMENT_CENTER
+	button.icon = fitted if ink.a == 0.0 else IconContrast.tinted(fitted, ink, ink != Color.WHITE)
+	if button.text.is_empty() or button == _name or button.get_parent() == _nav:
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if button.text.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+		return
+	_center_action(button, extent)
+
+func _center_action(button: Button, extent: int) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	button.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_child(_icon(button.icon, Palette.panel, extent))
+	var caption := _single_line(row, button.text, button.get_theme_color("font_color"))
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.accessibility_name = button.text
+	button.text = ""
+	button.icon = null
+	var fit := func():
+		caption.add_theme_font_override("font", button.get_theme_font("font"))
+		caption.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
+		button.custom_minimum_size.x = row.get_combined_minimum_size().x + 2 * Design.LOBBY_GAP
+	button.theme_changed.connect(fit)
+	fit.call()
+	button.draw.connect(func(): row.modulate.a = 0.55 if button.disabled else 1.0)
 
 func _inset(parent: MarginContainer, padding: int) -> void:
 	for side in ["top", "left", "bottom", "right"]:
@@ -1104,7 +1306,7 @@ func _make_theme() -> Theme:
 
 func _load_preferences() -> void:
 	var config := ConfigFile.new()
-	if config.load(PreferencesPath) != OK:
+	if config.load(preferences_path) != OK:
 		return
 	_settings.players = clampi(int(config.get_value("table", "players", 2)), 2, 6)
 	_settings.deck = int(config.get_value("table", "deck", 36))
@@ -1119,10 +1321,14 @@ func _load_preferences() -> void:
 	vibration = bool(config.get_value("app", "vibration", true))
 	AudioServer.set_bus_mute(0, bool(config.get_value("app", "mute", false)))
 
-func save_preferences() -> void:
+func save_preferences() -> bool:
 	var config := ConfigFile.new()
 	for key in _settings:
 		config.set_value("table", key, _settings[key])
 	config.set_value("app", "vibration", vibration)
 	config.set_value("app", "mute", AudioServer.is_bus_mute(0))
-	config.save(PreferencesPath)
+	config.set_value("app", "language", TranslationServer.get_locale())
+	var error := config.save(preferences_path)
+	if error != OK:
+		push_error("Could not save lobby preferences: " + error_string(error))
+	return error == OK

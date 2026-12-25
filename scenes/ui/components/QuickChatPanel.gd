@@ -13,6 +13,7 @@ const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
 
 var muted := false
 var next_send := 0
+var close := Pill.new()
 var mute := Pill.new()
 var choices: Array[Button] = []
 var bubbles := {}
@@ -43,9 +44,14 @@ func _ready() -> void:
 		_choice(icons, key)
 	var actions := _grid(column, 2)
 	_add(actions, mute, tr("CHAT_MUTE"), ChatIcon, _toggle)
-	_add(actions, Pill.new(), tr("CHAT_CLOSE"), ExitIcon, hide)
+	_add(actions, close, tr("CHAT_CLOSE"), ExitIcon, hide)
 
 func open() -> void:
+	for i in PHRASES.size():
+		choices[i].caption.text = _caption(PHRASES[i])
+		choices[i].accessibility_name = choices[i].caption.text
+	mute.set_choice(tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon, false)
+	close.set_choice(tr("CHAT_CLOSE"), ExitIcon, false)
 	for i in range(16, choices.size()):
 		choices[i].visible = MemberStyle.vip()
 	show()
@@ -71,6 +77,12 @@ func _grid(parent: Control, count: int) -> GridContainer:
 
 func _add(grid: GridContainer, item: Pill, title: String, icon: Texture2D, action: Callable) -> void:
 	item.set_choice(title, icon, false)
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.set_corner_radius_all(Design.LOBBY_PADDING)
+	ring.set_border_width_all(2)
+	ring.border_color = Design.CARD_BACK
+	item.add_theme_stylebox_override("focus", ring)
 	item.size_flags_horizontal = SIZE_EXPAND_FILL
 	item.pressed.connect(action)
 	grid.add_child(item)
@@ -79,6 +91,7 @@ func _choice(grid: GridContainer, key: String) -> void:
 	var item := Pill.new()
 	_add(grid, item, _caption(key), ChatIcon, _select.bind(key))
 	if EMOJI.has(key):
+		item.glyph.hide()
 		item.caption.add_theme_font_override("font", emoji_font)
 		item.caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
 	choices.append(item)

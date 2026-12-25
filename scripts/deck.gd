@@ -31,25 +31,22 @@ static func draw_card(board: Node2D, card: String, at: Vector2,
 		var suit := card.right(1)
 		var rank := card.left(-1)
 		var ink := Design.RED_CARD if suit in ["♥", "♦"] else Design.INK_CARD
-		_draw_index(board, rank, suit, ink)
+		var inset := 24 if COURT_ART.has(rank) else 22
+		draw_suit(board, suit, Vector2(-inset, -14), 9, ink)
 		if COURT_ART.has(rank):
-			board.draw_texture_rect(COURT_ART[rank], Rect2(-14, -35, 28, 70), false)
+			board.draw_texture_rect(COURT_ART[rank], Rect2(-19, -31, 38, 62) if rank != "J" else Rect2(-18, -30, 36, 60), false)
 		elif rank == "A":
-			board.draw_texture_rect(ACE_ART, Rect2(-18, -26, 42, 54), false)
-			draw_suit(board, suit, Vector2(3, 1), 22, ink)
+			board.draw_texture_rect(ACE_ART, Rect2(-17, -22, 34, 44), false)
+			draw_suit(board, suit, Vector2(0, 0), 18, ink)
 		else:
 			_draw_number_pips(board, suit, rank.to_int(), ink)
-		var index_width := RANK_FONT.get_string_size(rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-		board.draw_string(RANK_FONT, Vector2(22 - index_width / 2, 38), rank,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
-		draw_suit(board, suit, Vector2(22, 16), 9, ink)
+		draw_suit(board, suit, Vector2(inset, 16), 9, ink)
+		# Rasterize both corner labels at twice their design size for rotated cards.
+		board.draw_set_transform(at, angle, Vector2.ONE * scale_factor * 0.5)
+		var half := RANK_FONT.get_string_size(rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x / 2
+		board.draw_string(RANK_FONT, Vector2(-44 - half, -48), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, ink)
+		board.draw_string(RANK_FONT, Vector2(44 - half, 76), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, ink)
 	board.draw_set_transform(Vector2.ZERO)
-
-static func _draw_index(board: Node2D, rank: String, suit: String, ink: Color) -> void:
-	var width := RANK_FONT.get_string_size(rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-	board.draw_string(RANK_FONT, Vector2(-22 - width / 2, -24), rank,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
-	draw_suit(board, suit, Vector2(-22, -14), 9, ink)
 
 static func _draw_number_pips(board: Node2D, suit: String, count: int, ink: Color) -> void:
 	var rows := 3 if count < 9 else 4
@@ -67,7 +64,7 @@ static func _draw_number_pips(board: Node2D, suit: String, count: int, ink: Colo
 			y = -midpoint if i == 0 else midpoint
 		draw_suit(board, suit, Vector2(0, y), 10, ink, PI if y > 0 else 0.0)
 
-static func draw_stock(board: Node2D, trump: String, count: int,
+static func draw_stock(board: Node2D, trump: String,
 		at: Vector2, angle: float, scale_factor: float) -> void:
 	var trump_at := at + (Vector2(4, 39) * scale_factor).rotated(angle)
 	_draw_tucked_card(board, trump, trump_at, angle, scale_factor)
@@ -78,12 +75,6 @@ static func draw_stock(board: Node2D, trump: String, count: int,
 		board.draw_style_box(box(Design.PAPER_EDGE, 8), Rect2(frame.position + Vector2(0, edge), frame.size))
 		board.draw_style_box(box(Design.PAPER, 7), Rect2(frame.position + Vector2(1.5, edge + 1.5), frame.size - Vector2(3, 3)))
 	_draw_frame(board, Design.CARD_BACK, Color.TRANSPARENT)
-	var value := str(count)
-	var width := RANK_FONT.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-	var badge := Rect2(-width / 2 - 7, -15, width + 14, 30)
-	board.draw_style_box(box(Design.PALETTE.rim, 9), badge)
-	board.draw_style_box(box(Design.PALETTE.bg, 8), badge.grow(-1))
-	board.draw_string(RANK_FONT, Vector2(-width / 2, 8), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Design.PAPER)
 	board.draw_set_transform(Vector2.ZERO)
 
 static func _draw_tucked_card(board: Node2D, card: String, at: Vector2,
@@ -116,18 +107,18 @@ static func _make_surface(light: Color, shade: Color, bevel: Color) -> ImageText
 			var at := SURFACE_BOUNDS.position + ratio * SURFACE_BOUNDS.size
 			var dist := _rounded_distance(at)
 			var depth := _rounded_distance(at - Vector2(0, 2.2))
-			var shadow := _rounded_distance(at - Vector2(1.5, 5.0))
-			var pixel := Color(Design.SHADOW, 0.43 * (1.0 - smoothstep(-1.0, 6.0, shadow)))
+			var shadow := _rounded_distance(at - Vector2(1.0, 3.0))
+			var pixel := Color(Design.SHADOW, 0.32 * (1.0 - smoothstep(-1.0, 4.0, shadow)))
 			pixel = pixel.blend(Color(Design.CARD_EDGE_DEPTH, 1.0 - smoothstep(-0.45, 0.45, depth)))
 			var tone := clampf(ratio.y * 0.83 + ratio.x * 0.17, 0.0, 1.0)
 			var surface := light.lerp(shade, tone)
 			var grain := sin(float(x * 31 + y * 43)) * cos(float(x * 17 - y * 13))
-			surface *= 1.0 + grain * 0.035
+			surface *= 1.0 + grain * 0.012
 			surface.a = 1.0
 			var near_edge := smoothstep(-2.3, -0.3, dist)
 			var rim := light.lerp(bevel, smoothstep(0.20, 0.85, tone))
 			surface = surface.lerp(rim, near_edge)
-			pixel = pixel.blend(Color(surface, 1.0 - smoothstep(-0.45, 0.45, dist)))
+			pixel = pixel.blend(Color(surface, 1.0 - smoothstep(-0.25, 0.25, dist)))
 			image.set_pixel(x, y, pixel)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)

@@ -28,16 +28,16 @@ const SHADOW := Color(0.06, 0.09, 0.16, 0.18)
 
 const PALETTE := {
 	"bg": Color("#EEF1F6"), "panel": Color("#FFFFFF"),
-	"felt": Color("#EEF1F6"), "rim": Color("#DCE2EC"), "ink": Color("#0F172A"),
+	"engraving": Color("#573D28"), "felt": Color("#EEF1F6"), "rim": Color("#DCE2EC"), "ink": Color("#0F172A"),
 	"muted": Color("#64748B"), "accent": Color("#4F46E5"), "press": Color("#3730A3"),
 	"primary": Color("#4F46E5"), "primary_light": Color("#6366F1"),
 	"icon_badge": Color("#EEF2FF"), "fiş": Color("#F59E0B")
 }
 const LAYOUT := {
-	"rival_profile": Vector2(156, 108), "your_profile": Vector2(34, 614),
-	"stock": Vector2(62, 399), "rival_cards": Vector2(216, 167), "play": Vector2(216, 375),
-	"drop": Rect2(96, 328, 240, 192), "phase": Vector2(216, 288),
-	"hint": Vector2(216, 780), "count": Vector2(404, 620), "radius": 24
+	"rival_profile": Vector2(216, 142), "your_profile": Vector2(65, 818),
+	"stock": Vector2(62, 399), "rival_cards": Vector2(216, 210), "play": Vector2(216, 375),
+	"drop": Rect2(96, 328, 240, 192), "phase": Vector2(216, 555),
+	"hint": Vector2(216, 763), "count": Vector2(404, 620), "radius": 24
 }
 const ACTION_ICON_SIZE := 24.0
 const ACTION_FONT_SIZE := 20
@@ -56,12 +56,12 @@ const TOP_BET := Rect2(126, 12, 180, 48)
 const LIVE_CONTROLS := {
 	"EXIT": Rect2(12, 12, 44, 44), "SOUND": Rect2(66, 12, 44, 44),
 	"RULES": Rect2(372, 12, 48, 48), "CHAT": Rect2(368, 796, 48, 48),
-	"PASS": Rect2(142, 552, 148, 48), "TAKE": Rect2(142, 552, 148, 48),
+	"PASS": Rect2(142, 791, 148, 56), "TAKE": Rect2(142, 791, 148, 56),
 	"UNDO": Rect2(150, 550, 132, 52)
 }
 const BATTLE_COLUMN_GAP := 78.0
 const BATTLE_ROW_GAP := 110.0
-const DISCARD_AT := Vector2(370, 407)
+const DISCARD_AT := Vector2(370, 399)
 const ART_DENSITY := 3.0
 const PROP_RIM_ANGLES := [deg_to_rad(229.0), deg_to_rad(311.0)]
 const PROP_RIM_INSET := 0.85
@@ -89,17 +89,17 @@ const ACCOUNT_DIALOG_WIDTH := 280.0
 const LOW_BALANCE_LABEL := Vector2(216, 776)
 const SETUP_BALANCE := Rect2(28, 101, 376, 48)
 const LIVE_TOKEN_BADGE := Rect2(16, 796, 72, 48)
-const RESULT_MODAL_SIZE := Vector2(352, 204)
+const RESULT_MODAL_SIZE := Vector2(352, 328)
 const HAND_COUNT_BADGE := Rect2(340, 610, 76, 32)
 
 const LOBBY_PADDING := 16
 const LOBBY_GAP := 8
 const LOBBY_CONTROL_HEIGHT := 56
-const ONLINE_SEAT_SIZE := Vector2(120, 48)
+const ONLINE_SEAT_SIZE := Vector2(126, 54)
 const ONLINE_SEAT_ROWS := [128.0, 222.0]
 const ONLINE_SEAT_GAP := 128.0
-const ONLINE_TRANSFER_RECT := Rect2(224, 552, 148, 48)
-const ONLINE_TAKE_RECT := Rect2(60, 552, 148, 48)
+const ONLINE_TRANSFER_RECT := Rect2(246, 793, 108, 52)
+const ONLINE_TAKE_RECT := Rect2(141, 793, 98, 52)
 const ONLINE_LOCAL_SEAT_Y := 628.0
 
 const SHELL_MAX_WIDTH := 512
@@ -108,7 +108,7 @@ const SHELL_TILE_HEIGHT := 104
 const SHELL_NAV_HEIGHT := 68
 const SHELL_HERO_HEIGHT := 176
 const SHELL_ICON_SIZE := 28
-const SHELL_TITLE_SIZE := 34
+const SHELL_TITLE_SIZE := 24
 const SHELL_SECTION_SIZE := 20
 const SHELL_BODY_SIZE := 16
 const SHELL_META_SIZE := 14

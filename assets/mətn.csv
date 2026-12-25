@@ -1,254 +1,308 @@
-keys,az
-VELVET,Məxmər çayxana
-SEATS_2,2 nəfər
-SEATS_4,4 nəfər
-SHORT,Qısa əl
-DENSE,Sıx əl
-OPPONENT,Rəqib
-YOU,Siz
-TURN_YOU,Sizin növbəniz
-TURN_OPP,Rəqibin növbəsi
-DEAL,Payla
-RESTART,Yenidən başla
-TAKE,Götür
-TRUMP,Kozır
-WAITING,Paylamaya hazır
-DEALING,Kartlar paylanır
-ATTACK,Hücum
-DEFEND,Müdafiə
-COLLECT,Götürmə
-DONE,Sınaq bitdi
-HINT_START,Eyni paylama ilə başlayın.
-HINT_DEAL,Kartlar dəstdən əllərə keçir.
-HINT_ATTACK,6♣ seçin və toxunun və ya masaya sürükləyin.
-HINT_BEAT,7♥ ilə 6♥ kartını vurun.
-HINT_TAKE,Valeti götürmək üçün «Götür» düyməsinə toxunun.
-HINT_WAIT,Rəqibin kartı masaya gəlir.
-BAD_ATTACK,Bu gedişdə 6♣ kartını oynayın.
-BAD_BEAT,6♥ kartını 7♥ kartı ilə vurun.
-BAD_DROP,Kartı masanın ortasına buraxın.
-DROP,Kartı bura buraxın
-DROP_BEAT,Vurmaq üçün bura buraxın
-COUNT,%d kart
-WEST,Sol
-EAST,Sağ
-PLAYER_COUNT,İŞTİRAKÇI SAYI
-HAND_SIZE,Əl ölçüsü
-BACK_SETUP,Masa ayarları
-SECONDS,%d san
-TIMEOUT,Vaxt bitdi
-DEMO_WALLET,SINAQ BALANSI
-MANAT_BALANCE,%d manat
-TOKEN_BALANCE,%d jeton
-DEAL_FEE,Payla · %d manat
-RESTART_FEE,Yenidən başla · %d manat
-RESTART_FEE_SHORT,Yenidən oyna · %d
-UNDO,Geri çək · %d jeton
-LOW_MANAT,Giriş üçün manat çatmır.
-GAME_SETTINGS,Oyun ayarları
-ENTRY_FEE,Giriş haqqı
-PLAYERS,Oyunçular
-PLAYER_PAIR,2 nəfər · 1 rəqib
-DECK_SIZE,Kart dəsti
-GAME_SPEED,Sürət
-NORMAL,Normal · %d san
-FAST,Sürətli · %d san
-GAME_MODE,Oyun rejimi
-TRANSFER_MODE,Çevirməli · Perevodnoy
-PAY_FEE_SHORT,Payla · %d
-TRANSFER_SHORT,Çevirməli
-EXIT,Çıxış
-SOUND,Səs
-SOUND_ON,Səs açıqdır
-SOUND_OFF,Səs bağlıdır
-RULES,Qısa qaydalar
-CHAT,Sürətli söhbət
-PASS,Pas
-BITO,Bito
-STOCK,Dəst
-TABLE_POT,Masa: %d Fiş
-PODKIDNOY,Podkidnoy
-SURRENDER,Masadan çıxırsınız?
-SURRENDER_BODY,Çıxsanız cari oyun başa çatacaq.
-CANCEL,Ləğv et
-RULES_BODY,"Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Pas» düyməsinə toxunun."
-CLOSE,Bağla
-MATCH_BAD_ATTACK,Masadakı kartlardan biri ilə eyni dəyəri seçin.
-MATCH_BAD_BEAT,Daha böyük eyni mastı və ya uyğun kozırı seçin.
-MATCH_WIN,Qələbə
-MATCH_LOSS,Məğlubiyyət · Paqon
-MATCH_DRAW,Heç-heçə
-REPLAY,Yenidən oyna
-RETURN_LOBBY,Lobbiyə qayıt
-MATCH_LOST_TIME,Vaxt bitdi · Məğlubiyyət
-MATCH_RULES_BODY,"İlk kartı sərbəst oynayın. Əlavə kartın dəyəri masadakı bir kartla eyni olmalıdır. Hücumu eyni mastın daha böyük kartı və ya kozırla vurun. Kozırı yalnız daha böyük kozır vurur. «Pas» raundu bağlayır. «Götür» masadakı kartları müdafiəçinin əlinə verir."
-ONLINE,Onlayn oyun
-ONLINE_CONNECTING,Onlayn masaya qoşulur…
-ONLINE_WAITING,Rəqib axtarılır…
-ONLINE_RECONNECTING,Yenidən qoşulur…
-ONLINE_SIGN_IN,Qonaq girişi Android-də açılır
-ONLINE_UNAVAILABLE,Onlayn masaya qoşulmaq olmadı
-ONLINE_SAVING,Nəticə saxlanılır…
-ONLINE_BAD_MOVE,Server bu gedişi qəbul etmədi
-RETRY,Təkrar cəhd
-ACCOUNT,Hesab
-ACCOUNT_GUEST,Qonaq kimi oynaya və ya Google hesabınla daxil ola bilərsən.
-ACCOUNT_ANDROID_ONLY,Google hesabı ilə giriş Android-də mövcuddur.
-ACCOUNT_NICKNAME,Qonaq ləqəbi · %s
-ACCOUNT_GOOGLE,Google hesabı bağlıdır. Ləqəb · %s
-GUEST_CONTINUE,Qonaq kimi davam et
-GOOGLE_CONTINUE,Google ilə daxil ol
-GOOGLE_CONFLICT,Bu Google hesabı artıq istifadə olunur. Həmin hesaba keçsən qonaq ləqəbin ona köçürülməyəcək.
-GOOGLE_SWITCH,Mövcud hesaba keç
-GOOGLE_BUSY,Hesab hazırlanır. Bir az sonra yenidən cəhd et.
-GOOGLE_NO_ACCOUNT,Google hesabı tapılmadı. Cihazda hesab əlavə edib yenidən cəhd et.
-GOOGLE_UNAVAILABLE,Bu quruluşda Google girişi üçün konfiqurasiya çatışmır.
-GOOGLE_FAILED,Google hesabına daxil olmaq olmadı. Yenidən cəhd et.
-LOBBY_PRIVATE,Özəl otaq
-LOBBY_THROW,Əlavə hücum
-LOBBY_NEIGHBORS,Qonşular
-LOBBY_ALL,Hamı
-LOBBY_CHIPS,Fiş
-LOBBY_PUBLIC,Açıq masa
-LOBBY_CREATE,Özəl otaq yarat
-LOBBY_JOIN,Qoşul
-LOBBY_WATCH,İzlə
-LOBBY_CODE,Otaq kodu
-LOBBY_COPY,Kodu kopyala
-LOBBY_SEAT,Yer %d
-LOBBY_EMPTY,Boş
-LOBBY_OCCUPIED,Dolu
-LOBBY_START,Başlat
-LOBBY_BOTS,Botlarla doldur
-LOBBY_WAIT_HOST,Otaq sahibi oyunu başladacaq
-LOBBY_INVALID_CODE,Altı simvolluq otaq kodunu yazın
-LOBBY_INVALID_DECK,Bu masa üçün 36 kart seçin
-LOBBY_ROOM_UNAVAILABLE,Otaq bu əməliyyat üçün əlçatan deyil
-LOBBY_ENTRY_UNAVAILABLE,Giriş haqqı tutulmadı. Balansları yoxlayıb yenidən cəhd edin.
-ONLINE_THROWER,Kart əlavə edə bilər
-ONLINE_FINISHED,Bitirib
-ONLINE_WAITING_SEAT,Gözləyir
-ONLINE_BOT,Bot %d
-ONLINE_SPECTATOR,Tamaşaçı
-ONLINE_WATCH_DONE,Oyun bitdi
-ONLINE_WATCH_LOSER,Uduzan yer %d
-ONLINE_DISCONNECT,Bağlantı itkisi
-ONLINE_TRANSFER,Ötür
-OFFLINE_ENTRY,Yerli oyun haqqı
-ECONOMY_TITLE,Fiş və reytinq
-ECONOMY_BALANCE,%d fiş
-ECONOMY_CLAIMED,Bugünkü bonus alınıb
-ECONOMY_BONUS,Gündəlik bonus · +%d fiş
-ECONOMY_WEEKLY,Həftəlik
-ECONOMY_OVERALL,Ümumi
-ECONOMY_EMPTY,Hələ qələbə qeydə alınmayıb.
-ECONOMY_WINS,%d qələbə
-ECONOMY_RETRY,Yenidən yoxla
-ECONOMY_UNAVAILABLE,Fiş və reytinq məlumatı yüklənmədi.
-PRACTICE,Pulsuz məşq
-SHELL_PROFILE,Profil
-SHELL_OPEN,Açıq
-SHELL_PRIVATE,Özəl
-SHELL_CREATE,Oyun yarat
-SHELL_GUEST,Qonaq
-SHELL_QUICK,Sürətli oyun
-SHELL_QUICK_INFO,Balansınıza uyğun ən tez açıq masaya qoşulun.
-SHELL_FRIENDS,Dostlar
-SHELL_DESIGN,Mağaza və VIP
-SHELL_ACTIVE_THEME,Aktiv masa görünüşü
-SHELL_ACTIVE_DECK,Aktiv kart dizaynı
-SHELL_DECK_NAME,Şəbəkəli kartlar
-SHELL_RULES,Qaydalar
-SHELL_SETTINGS,Ayarlar
-SHELL_OPEN_TITLE,Açıq masalar
-SHELL_PRIVATE_TITLE,Özəl otaqlar
-SHELL_ANY,Hamısı
-SHELL_ALL_PLAYERS,Bütün oyunçular
-SHELL_ANY_BET,Bütün mərc pillələri
-SHELL_REFRESH,Yenilə
-SHELL_TABLES_LOADING,Məlumat yüklənir…
-SHELL_NO_TABLES,Filtrlərə uyğun açıq masa yoxdur.
-SHELL_JOIN_CODE,Otaq kodu ilə qoşul
-SHELL_PRIVATE_HINT,Dostlarınıza qoşulmaq üçün otaq kodunu paylaşın.
-SHELL_SETUP_ROOM,Otağı qur
-SHELL_COPIED,Kod kopyalandı
-SHELL_ROOM_TYPE,Otaq tipi
-SHELL_TRAINING_SHORT,Məşq
-SHELL_BET,Mərc
-SHELL_PLAYERS,Oyunçular
-SHELL_START,Oyunu başlat
-SHELL_CREATE_ROOM,Otaq yarat
-SHELL_CARD_COUNT,%d kart
-SHELL_SECONDS,%d san
-SHELL_24_LIMIT,24 kartlıq dəst 2–3 oyunçulu masalar üçündür.
-SHELL_SOUND,Səs
-SHELL_VIBRATION,Vibrasiya
-SHELL_LANGUAGE,Dil
-SHELL_PLAYER_COUNT,%d nəfər
-SHELL_WAIT_FOR_PLAYER,Başlamaq üçün ən azı iki oyunçu lazımdır.
-SHELL_ROOM_PREVIEW,Nümunə masa
-SHELL_BALANCE_PENDING,Fiş balansı hələ təsdiqlənməyib
-CHAT_HELLO,Salam!
-CHAT_LUCK,Uğurlar!
-CHAT_NICE,Əla gediş!
-CHAT_THANKS,Təşəkkürlər!
-CHAT_CONGRATS,Təbriklər!
-CHAT_AGAIN,Yenidən oynayaq!
-CHAT_GOOD,Yaxşı oyun idi!
-CHAT_BYE,Sağ ol!
-CHAT_MUTE,Söhbəti söndür
-CHAT_UNMUTE,Söhbəti aç
-CHAT_CLOSE,Bağla
-SHELL_LOW_BALANCE,Fiş çatmır. Mərci azaldın.
-AD_WATCH,Reklama bax · +%s fiş
-AD_REMAINING,Bu gün qalan reklam sayı · %d/%d
-AD_LIMIT,Gündəlik limit bitdi. Saat 00:00-da (UTC) yenilənir.
-AD_LOADING,Reklam yüklənir…
-AD_PENDING,Mükafat təsdiqlənir…
-AD_GRANTED,Fişlər balansınıza əlavə edildi.
-AD_SKIPPED,Reklamı sona qədər izlədikdə fiş qazanırsınız.
-AD_FAILED,Reklam hazır deyil. Bir az sonra yenidən cəhd edin.
-AD_DELAYED,Təsdiq gecikir. Bir az sonra balansı yoxlayın.
-AD_PRIVACY,Reklam məxfiliyi
-SHOP_VIP,VIP
-SHOP_CHIPS,Fiş
-SHOP_STYLE,Dizayn
-SHOP_PACKS,Fiş paketləri
-SHOP_REFRESH,Alışları bərpa et
-SHOP_PENDING,Ödəniş təsdiq gözləyir.
-SHOP_VERIFIED,Alış təsdiqləndi.
-SHOP_UNAVAILABLE,Google Play alışını yoxlamaq mümkün olmadı. Yenidən cəhd edin.
-SHOP_PRICE_HINT,Qiymətlər Google Play-ə qoşulduqda görünəcək.
-SHOP_COUNT,%s fiş
-VIP_TITLE,Paqon VIP
-VIP_PERKS,Gündəlik 500 fiş · 2 qat reklam mükafatı · xüsusi dizaynlar və emojilər
-VIP_RENEWS,Abunəlik ləğv edilənədək seçilmiş dövrün sonunda avtomatik yenilənir. Google Play-də istənilən vaxt ləğv edə bilərsiniz.
-VIP_ACTIVE,VIP %02d.%02d.%04d tarixinədək aktivdir.
-VIP_MANAGE,Abunəliyi idarə et
-VIP_WEEKLY,Həftəlik
-VIP_MONTHLY,Aylıq
-VIP_QUARTERLY,3 aylıq
-VIP_YEARLY,İllik
-STYLE_BACK,Kart arxalığı
-STYLE_TABLE,Masa naxışı
-STYLE_FRAME,Avatar çərçivəsi
-STYLE_STAR,Səkkizguşə
-STYLE_ROYAL,Saray
-STYLE_USE,Seç
-STYLE_RESET,Standarta qayıt
-STYLE_CONFIRM,Alışı təsdiqlə
-MEMBER_WAIT,Gözləyin…
-FRIEND_HINT,12 simvolluq dost kodu
-FRIEND_SEARCH,Kodla axtar
-FRIEND_CODE,Kodum · %s
-FRIEND_INVITE,Dostunu dəvət et
-FRIEND_INVITED,Dəvət göndərildi. 5 dəqiqə etibarlıdır.
-FRIEND_MISSING,Kodu və bağlantını yoxlayın.
-FRIEND_ADD,Sorğu göndər · %s
-FRIEND_REFRESH,Siyahını yenilə
-FRIEND_EMPTY,Dost siyahısı boşdur.
-FRIEND_FRIEND,Dost
-FRIEND_SENT,Sorğu göndərilib
-FRIEND_RECEIVED,Dostluq sorğusu
-FRIEND_ACCEPT,Qəbul et
-FRIEND_REMOVE,Siyahıdan sil
+keys,az,en,ru,tr
+VELVET,Məxmər çayxana,Velvet tea house,Бархатная чайхана,Kadife çay evi
+SEATS_2,2 nəfər,2 players,2 игрока,2 kişi
+SEATS_4,4 nəfər,4 players,4 игрока,4 kişi
+SHORT,Qısa əl,Short hand,Мало карт,Az kart
+DENSE,Sıx əl,Full hand,Много карт,Çok kart
+OPPONENT,Rəqib,Rival,Соперник,Rakip
+YOU,Siz,You,Вы,Siz
+TURN_YOU,Sizin növbəniz,Your turn,Ваш ход,Sıra sizde
+TURN_OPP,Rəqibin növbəsi,Rival’s turn,Ход соперника,Rakibin sırası
+DEAL,Payla,Deal,Раздать,Dağıt
+RESTART,Yenidən başla,Restart,Начать заново,Yeniden başla
+TAKE,Götür,Take,Взять,Al
+TRUMP,Kozır,Trump,Козырь,Koz
+WAITING,Paylamaya hazır,Ready to deal,Можно раздавать,Dağıtıma hazır
+DEALING,Kartlar paylanır,Dealing cards,Раздача карт,Kartlar dağıtılıyor
+ATTACK,Hücum,Attack,Атака,Hücum
+DEFEND,Müdafiə,Defense,Защита,Savunma
+COLLECT,Götürmə,Picking up,Взятие карт,Kartları alma
+DONE,Sınaq bitdi,Trial complete,Проба завершена,Deneme bitti
+HINT_START,Eyni paylama ilə başlayın.,Start with the same deal.,Начните с той же раздачи.,Aynı dağıtımla başlayın.
+HINT_DEAL,Kartlar dəstdən əllərə keçir.,Cards move from the deck into each hand.,Игроки получают карты из колоды.,Kartlar desteden dağıtılır.
+HINT_ATTACK,6♣ seçin və toxunun və ya masaya sürükləyin.,Tap the 6♣ or drag it to the table.,Нажмите 6♣ или перетащите её на стол.,6♣ kartına dokunun veya masaya sürükleyin.
+HINT_BEAT,7♥ ilə 6♥ kartını vurun.,Beat the 6♥ with the 7♥.,Побейте 6♥ семёркой ♥.,6♥ kartını 7♥ ile yenin.
+HINT_TAKE,Valeti götürmək üçün «Götür» düyməsinə toxunun.,Tap Take to pick up the jack.,"Нажмите «Взять», чтобы забрать валета.",Valeyi almak için Al’a dokunun.
+HINT_WAIT,Rəqibin kartı masaya gəlir.,Your rival is playing a card.,Соперник выкладывает карту.,Rakip kart oynuyor.
+BAD_ATTACK,Bu gedişdə 6♣ kartını oynayın.,Play the 6♣ this turn.,Сейчас сыграйте 6♣.,Bu turda 6♣ oynayın.
+BAD_BEAT,6♥ kartını 7♥ kartı ilə vurun.,Use the 7♥ to beat the 6♥.,Побейте 6♥ картой 7♥.,6♥ kartını 7♥ ile yenin.
+BAD_DROP,Kartı masanın ortasına buraxın.,Drop the card in the center.,Положите карту в центр стола.,Kartı masanın ortasına bırakın.
+DROP,Kartı bura buraxın,Drop card here,Положите карту сюда,Kartı buraya bırakın
+DROP_BEAT,Vurmaq üçün bura buraxın,Drop here to beat,"Положите сюда, чтобы побить",Yenmek için buraya bırakın
+COUNT,%d kart,%d cards,Карт %d,%d kart
+WEST,Sol,Left,Слева,Sol
+EAST,Sağ,Right,Справа,Sağ
+PLAYER_COUNT,İŞTİRAKÇI SAYI,PLAYERS,ИГРОКИ,OYUNCU SAYISI
+HAND_SIZE,Əl ölçüsü,Hand size,Карт на руках,Eldeki kartlar
+BACK_SETUP,Masa ayarları,Table settings,Настройки стола,Masa ayarları
+SECONDS,%d san,%d s,%d с,%d sn
+TIMEOUT,Vaxt bitdi,Time’s up,Время вышло,Süre doldu
+DEMO_WALLET,SINAQ BALANSI,TEST BALANCE,ТЕСТОВЫЙ БАЛАНС,DENEME BAKİYESİ
+MANAT_BALANCE,%d manat,%d manat,Манаты · %d,%d manat
+TOKEN_BALANCE,%d jeton,%d tokens,Жетоны · %d,%d jeton
+DEAL_FEE,Payla · %d manat,Deal · %d manat,Раздать · %d ман.,Dağıt · %d manat
+RESTART_FEE,Yenidən başla · %d manat,Restart · %d manat,Заново · %d ман.,Yeniden başla · %d manat
+RESTART_FEE_SHORT,Yenidən oyna · %d,Play again · %d,Ещё раз · %d,Tekrar oyna · %d
+UNDO,Geri çək · %d jeton,Undo · %d tokens,Отмена · %d жет.,Geri al · %d jeton
+LOW_MANAT,Giriş üçün manat çatmır.,Not enough manat to enter.,Не хватает манатов для входа.,Giriş için yeterli manat yok.
+GAME_SETTINGS,Oyun ayarları,Game settings,Настройки игры,Oyun ayarları
+ENTRY_FEE,Giriş haqqı,Entry fee,Взнос,Giriş ücreti
+PLAYERS,Oyunçular,Players,Игроки,Oyuncular
+PLAYER_PAIR,2 nəfər · 1 rəqib,2 players · 1 rival,2 игрока · 1 соперник,2 kişi · 1 rakip
+DECK_SIZE,Kart dəsti,Deck size,Размер колоды,Deste boyutu
+GAME_SPEED,Sürət,Speed,Скорость,Hız
+NORMAL,Normal · %d san,Normal · %d s,Обычно · %d с,Normal · %d sn
+FAST,Sürətli · %d san,Fast · %d s,Быстро · %d с,Hızlı · %d sn
+GAME_MODE,Oyun rejimi,Game mode,Режим игры,Oyun modu
+TRANSFER_MODE,Çevirməli · Perevodnoy,Transfer · Perevodnoy,Переводной,Aktarmalı · Perevodnoy
+PAY_FEE_SHORT,Payla · %d,Deal · %d,Раздать · %d,Dağıt · %d
+TRANSFER_SHORT,Çevirməli,Transfer,Переводной,Aktarmalı
+EXIT,Çıxış,Leave,Выйти,Çık
+SOUND,Səs,Sound,Звук,Ses
+SOUND_ON,Səs açıqdır,Sound on,Звук включён,Ses açık
+SOUND_OFF,Səs bağlıdır,Sound off,Звук выключен,Ses kapalı
+RULES,Qısa qaydalar,Quick rules,Правила,Kısa kurallar
+CHAT,Sürətli söhbət,Quick chat,Быстрый чат,Hızlı sohbet
+PASS,Pas,Pass,Пас,Pas
+BITO,Bito,Discard,Бито,Atılanlar
+STOCK,Dəst,Deck,Колода,Deste
+TABLE_POT,Masa: %d Fiş,Pot · %d chips,Банк · %d фиш.,Pot · %d fiş
+PODKIDNOY,Podkidnoy,Throw-in,Подкидной,Eklemeli
+SURRENDER,Masadan çıxırsınız?,Leave the table?,Выйти из игры?,Masadan çıkılsın mı?
+SURRENDER_BODY,Çıxsanız cari oyun başa çatacaq.,Leaving will end your current game.,Выход завершит текущую игру.,Çıkarsanız bu oyun sona erer.
+CANCEL,Ləğv et,Cancel,Отмена,İptal
+RULES_BODY,Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Pas» düyməsinə toxunun.,Beat a card with a higher card of the same suit or a trump. Only a higher trump beats a trump. Tap Take if you cannot defend. Tap Pass to end your attack.,"Бейте старшей картой той же масти или козырем. Козырь бьётся только старшим козырем. Если не можете отбиться, нажмите «Взять». Для завершения атаки нажмите «Пас».","Aynı türden daha büyük bir kart veya koz oynayın. Kozu yalnız daha büyük bir koz yener. Savunamıyorsanız Al’a, hücumu bitirmek için Pas’a dokunun."
+CLOSE,Bağla,Close,Закрыть,Kapat
+MATCH_BAD_ATTACK,Masadakı kartlardan biri ilə eyni dəyəri seçin.,Match a rank already on the table.,"Выберите достоинство, которое уже есть на столе.",Masadaki kartlardan biriyle aynı değeri seçin.
+MATCH_BAD_BEAT,Daha böyük eyni mastı və ya uyğun kozırı seçin.,Play a higher card of the same suit or a valid trump.,Сыграйте старшую карту той же масти или подходящий козырь.,Aynı türden daha büyük bir kart veya uygun bir koz seçin.
+MATCH_WIN,Qələbə,Victory,Победа,Zafer
+MATCH_LOSS,Məğlubiyyət · Paqon,Defeat · Paqon,Поражение · Погон,Yenilgi · Paqon
+MATCH_DRAW,Heç-heçə,Draw,Ничья,Berabere
+REPLAY,Yenidən oyna,Play again,Ещё раз,Tekrar oyna
+RETURN_LOBBY,Lobbiyə qayıt,Back to lobby,В лобби,Lobiye dön
+MATCH_LOST_TIME,Vaxt bitdi · Məğlubiyyət,Time’s up · Defeat,Время вышло · Проигрыш,Süre doldu · Yenilgi
+MATCH_RULES_BODY,İlk kartı sərbəst oynayın. Əlavə kartın dəyəri masadakı bir kartla eyni olmalıdır. Hücumu eyni mastın daha böyük kartı və ya kozırla vurun. Kozırı yalnız daha böyük kozır vurur. «Pas» raundu bağlayır. «Götür» masadakı kartları müdafiəçinin əlinə verir.,Start with any card. Add cards matching a rank on the table. Defend with a higher card of the same suit or a trump. Only a higher trump beats a trump. Pass ends the round. Take adds the cards to your hand.,"Начните с любой карты. Подкидывайте карты того же достоинства, что на столе. Бейте старшей картой той же масти или козырем. Козырь бьётся старшим козырем. «Пас» завершает раунд. «Взять» забирает карты со стола.","İlk kartı serbestçe seçin. Masadaki değerlerden birini ekleyin. Aynı türden daha büyük bir kart veya kozla savunun. Kozu sadece daha büyük bir koz yener. Pas turu bitirir. Al, kartları elinize ekler."
+ONLINE,Onlayn oyun,Online game,Игра онлайн,Çevrimiçi oyun
+ONLINE_CONNECTING,Onlayn masaya qoşulur…,Joining table…,Подключение к столу…,Masaya katılınıyor…
+ONLINE_WAITING,Rəqib axtarılır…,Finding a rival…,Поиск соперника…,Rakip aranıyor…
+ONLINE_RECONNECTING,Yenidən qoşulur…,Reconnecting…,Переподключение…,Yeniden bağlanılıyor…
+ONLINE_SIGN_IN,Qonaq girişi Android-də açılır,Guest access is available on Android,Гостевой вход доступен на Android,Misafir girişi Android’de kullanılabilir
+ONLINE_UNAVAILABLE,Onlayn masaya qoşulmaq olmadı,Could not join the table,Не удалось войти за стол,Masaya katılınamadı
+ONLINE_SAVING,Nəticə saxlanılır…,Saving result…,Сохранение результата…,Sonuç kaydediliyor…
+ONLINE_BAD_MOVE,Server bu gedişi qəbul etmədi,The server rejected that move,Сервер отклонил ход,Sunucu bu hamleyi reddetti
+RETRY,Təkrar cəhd,Try again,Повторить,Tekrar dene
+ACCOUNT,Hesab,Account,Аккаунт,Hesap
+ACCOUNT_GUEST,Qonaq kimi oynaya və ya Google hesabınla daxil ola bilərsən.,Play as a guest or sign in with Google.,Играйте как гость или войдите через Google.,Misafir olarak oynayın veya Google ile giriş yapın.
+ACCOUNT_ANDROID_ONLY,Google hesabı ilə giriş Android-də mövcuddur.,Google sign-in is available on Android.,Вход через Google доступен на Android.,Google ile giriş Android’de kullanılabilir.
+ACCOUNT_NICKNAME,Qonaq ləqəbi · %s,Guest nickname · %s,Имя гостя · %s,Misafir adı · %s
+ACCOUNT_GOOGLE,Google hesabı bağlıdır. Ləqəb · %s,Google linked · %s,Google подключён · %s,Google bağlı · %s
+GUEST_CONTINUE,Qonaq kimi davam et,Continue as guest,Играть как гость,Misafir olarak devam et
+GOOGLE_CONTINUE,Google ilə daxil ol,Sign in with Google,Войти через Google,Google ile giriş yap
+GOOGLE_CONFLICT,Bu Google hesabı artıq istifadə olunur. Həmin hesaba keçsən qonaq ləqəbin ona köçürülməyəcək.,This Google account is already in use. Your guest nickname will not carry over if you switch.,Этот аккаунт Google уже используется. При переходе имя гостя не сохранится.,Bu Google hesabı zaten kullanımda. Geçiş yaparsanız misafir adınız aktarılmaz.
+GOOGLE_SWITCH,Mövcud hesaba keç,Switch account,Сменить аккаунт,Hesabı değiştir
+GOOGLE_BUSY,Hesab hazırlanır. Bir az sonra yenidən cəhd et.,Setting up your account. Try again shortly.,Аккаунт создаётся. Повторите чуть позже.,Hesap hazırlanıyor. Biraz sonra tekrar deneyin.
+GOOGLE_NO_ACCOUNT,Google hesabı tapılmadı. Cihazda hesab əlavə edib yenidən cəhd et.,No Google account found. Add one on this device.,Аккаунт Google не найден. Добавьте его на устройстве.,Google hesabı bulunamadı. Cihaza bir hesap ekleyin.
+GOOGLE_UNAVAILABLE,Bu quruluşda Google girişi üçün konfiqurasiya çatışmır.,Google sign-in is not configured in this build.,В этой версии вход через Google не настроен.,Bu sürümde Google girişi yapılandırılmadı.
+GOOGLE_FAILED,Google hesabına daxil olmaq olmadı. Yenidən cəhd et.,Could not sign in with Google. Try again.,Не удалось войти через Google. Повторите попытку.,Google ile giriş yapılamadı. Tekrar deneyin.
+LOBBY_PRIVATE,Özəl otaq,Private room,Приватный стол,Özel oda
+LOBBY_THROW,Əlavə hücum,Throw-in,Подкидывание,Ek hücum
+LOBBY_NEIGHBORS,Qonşular,Neighbors,Соседи,Komşular
+LOBBY_ALL,Hamı,Everyone,Все,Herkes
+LOBBY_CHIPS,Fiş,Chips,Фишки,Fiş
+LOBBY_PUBLIC,Açıq masa,Public table,Открытый стол,Açık masa
+LOBBY_CREATE,Özəl otaq yarat,Create private room,Создать комнату,Özel oda oluştur
+LOBBY_JOIN,Qoşul,Join,Играть,Katıl
+LOBBY_WATCH,İzlə,Watch,Смотреть,İzle
+LOBBY_CODE,Otaq kodu,Room code,Код комнаты,Oda kodu
+LOBBY_COPY,Kodu kopyala,Copy code,Копировать,Kodu kopyala
+LOBBY_SEAT,Yer %d,Seat %d,№ %d,Yer %d
+LOBBY_EMPTY,Boş,Empty,Пусто,Boş
+LOBBY_OCCUPIED,Dolu,Taken,Занято,Dolu
+LOBBY_START,Başlat,Start,Начать,Başla
+LOBBY_BOTS,Botlarla doldur,Fill with bots,Добавить ботов,Botlarla doldur
+LOBBY_WAIT_HOST,Otaq sahibi oyunu başladacaq,The host will start the game,Игру начнёт создатель комнаты,Oyunu oda sahibi başlatacak
+LOBBY_INVALID_CODE,Altı simvolluq otaq kodunu yazın,Enter the six-character room code,Введите код из шести символов,Altı karakterli oda kodunu girin
+LOBBY_INVALID_DECK,Bu masa üçün 36 kart seçin,Select 36 cards for this table,Для этого стола выберите 36 карт,Bu masa için 36 kart seçin
+LOBBY_ROOM_UNAVAILABLE,Otaq bu əməliyyat üçün əlçatan deyil,This room is unavailable for that action,Это действие недоступно в комнате,Bu işlem oda için kullanılamıyor
+LOBBY_ENTRY_UNAVAILABLE,Giriş haqqı tutulmadı. Balansları yoxlayıb yenidən cəhd edin.,Entry fee not collected. Check balances and try again.,Взнос не списан. Проверьте баланс и повторите попытку.,Giriş ücreti alınamadı. Bakiyeleri kontrol edip tekrar deneyin.
+ONLINE_THROWER,Kart əlavə edə bilər,Can add cards,Может подкинуть,Kart ekleyebilir
+ONLINE_FINISHED,Bitirib,Done,Вышел,Bitti
+ONLINE_WAITING_SEAT,Gözləyir,Waiting,Ожидает,Bekliyor
+ONLINE_BOT,Bot %d,Bot %d,Бот %d,Bot %d
+ONLINE_SPECTATOR,Tamaşaçı,Spectator,Зритель,İzleyici
+ONLINE_WATCH_DONE,Oyun bitdi,Game over,Игра окончена,Oyun bitti
+ONLINE_WATCH_LOSER,Uduzan yer %d,Seat %d lost,Проиграл № %d,%d. yer kaybetti
+ONLINE_DISCONNECT,Bağlantı itkisi,Offline,Нет сети,Çevrimdışı
+ONLINE_TRANSFER,Ötür,Shift,Перевод,Aktar
+OFFLINE_ENTRY,Yerli oyun haqqı,Local entry fee,Взнос за местную игру,Yerel giriş ücreti
+ECONOMY_TITLE,Fiş və reytinq,Chips & ranking,Фишки и рейтинг,Fiş ve sıralama
+ECONOMY_BALANCE,%d fiş,%d chips,Фишки · %d,%d fiş
+ECONOMY_CLAIMED,Bugünkü bonus alınıb,Daily bonus collected,Бонус получен,Günlük bonus alındı
+ECONOMY_BONUS,Gündəlik bonus · +%d fiş,Daily bonus · +%d chips,Бонус дня · +%d фиш.,Günlük bonus · +%d fiş
+ECONOMY_WEEKLY,Həftəlik,Weekly,За неделю,Haftalık
+ECONOMY_OVERALL,Ümumi,All time,За всё время,Genel
+ECONOMY_EMPTY,Hələ qələbə qeydə alınmayıb.,No wins yet.,Побед пока нет.,Henüz galibiyet yok.
+ECONOMY_WINS,%d qələbə,%d wins,Побед · %d,%d galibiyet
+ECONOMY_RETRY,Yenidən yoxla,Retry,Обновить,Tekrar dene
+ECONOMY_UNAVAILABLE,Fiş və reytinq məlumatı yüklənmədi.,Could not load chips and ranking.,Не удалось загрузить баланс и рейтинг.,Fiş ve sıralama yüklenemedi.
+PRACTICE,Pulsuz məşq,Free practice,Тренировка,Ücretsiz pratik
+SHELL_PROFILE,Ana səhifə,Home,Главная,Ana sayfa
+SHELL_OPEN,Masalar,Tables,Столы,Masalar
+SHELL_PRIVATE,Özəl otaq,Private,Комната,Özel oda
+SHELL_CREATE,Yarat,Create,Создать,Oluştur
+SHELL_GUEST,Qonaq,Guest,Гость,Misafir
+SHELL_QUICK,Sürətli oyun,Quick play,Быстрая игра,Hızlı oyun
+SHELL_QUICK_INFO,2 oyunçu · Giriş pulsuz,2 players · Free entry,2 игрока · Бесплатно,2 oyuncu · Ücretsiz
+SHELL_FRIENDS,Dostlar,Friends,Друзья,Arkadaşlar
+SHELL_DESIGN,Mağaza və VIP,Shop & VIP,Магазин и VIP,Mağaza ve VIP
+SHELL_ACTIVE_THEME,Aktiv masa görünüşü,Current table,Текущий стол,Etkin masa
+SHELL_ACTIVE_DECK,Aktiv kart dizaynı,Current deck,Текущая колода,Etkin deste
+SHELL_DECK_NAME,Şəbəkəli kartlar,Shabaka cards,Карты «Шебеке»,Şebekeli kartlar
+SHELL_RULES,Qaydalar,Rules,Правила,Kurallar
+SHELL_SETTINGS,Ayarlar,Settings,Настройки,Ayarlar
+SHELL_OPEN_TITLE,Açıq masalar,Open tables,Открытые столы,Açık masalar
+SHELL_PRIVATE_TITLE,Özəl otaqlar,Private rooms,Комнаты,Özel odalar
+SHELL_ANY,Hamısı,Any,Все,Tümü
+SHELL_ALL_PLAYERS,Bütün oyunçular,All players,Все игроки,Tüm oyuncular
+SHELL_ANY_BET,Bütün mərc pillələri,All stakes,Все ставки,Tüm bahisler
+SHELL_REFRESH,Yenilə,Refresh,Обновить,Yenile
+SHELL_TABLES_LOADING,Məlumat yüklənir…,Loading…,Загрузка…,Yükleniyor…
+SHELL_NO_TABLES,Uyğun masa tapılmadı,No matching tables,Подходящих столов нет,Uygun masa yok
+SHELL_JOIN_CODE,6 simvollu otaq kodu,6-character room code,Код из 6 символов,6 karakterli oda kodu
+SHELL_PRIVATE_HINT,Kodu dostlarınla paylaş.,Share the code with friends.,Поделитесь кодом с друзьями.,Kodu arkadaşlarınla paylaş.
+SHELL_SETUP_ROOM,Otağı qur,Set up room,Настроить комнату,Odayı ayarla
+SHELL_COPIED,Kod kopyalandı,Code copied,Скопировано,Kod kopyalandı
+SHELL_ROOM_TYPE,Otaq tipi,Room type,Тип комнаты,Oda türü
+SHELL_TRAINING_SHORT,Pulsuz məşq,Practice,Тренировка,Pratik
+SHELL_BET,Giriş haqqı,Entry fee,Взнос,Giriş ücreti
+SHELL_PLAYERS,Oyunçu sayı,Players,Игроки,Oyuncular
+SHELL_START,Oyunu başlat,Start game,Начать игру,Oyunu başlat
+SHELL_CREATE_ROOM,Otaq yarat,Create room,Создать комнату,Oda oluştur
+SHELL_CARD_COUNT,%d kart,%d cards,%d карт,%d kart
+SHELL_SECONDS,%d san,%d s,%d с,%d sn
+SHELL_24_LIMIT,24 kartlıq dəst 2–3 oyunçulu masalar üçündür.,24 cards are available for 2–3 players.,24 карты доступны для 2–3 игроков.,24 kartlık deste 2–3 kişilik masalar içindir.
+SHELL_SOUND,Səs,Sound,Звук,Ses
+SHELL_VIBRATION,Vibrasiya,Vibration,Вибрация,Titreşim
+SHELL_LANGUAGE,Dil,Language,Язык,Dil
+SHELL_PLAYER_COUNT,%d nəfər,%d players,Игроков · %d,%d kişi
+SHELL_WAIT_FOR_PLAYER,Başlamaq üçün ən azı iki oyunçu lazımdır.,At least two players are needed.,Нужно минимум два игрока.,En az iki oyuncu gerekli.
+SHELL_ROOM_PREVIEW,Nümunə masa,Sample table,Пример стола,Örnek masa
+SHELL_BALANCE_PENDING,Fiş balansı hələ təsdiqlənməyib,Chip balance pending,Баланс ещё не подтверждён,Fiş bakiyesi bekleniyor
+CHAT_HELLO,Salam!,Hello!,Привет!,Selam!
+CHAT_LUCK,Uğurlar!,Good luck!,Удачи!,Bol şans!
+CHAT_NICE,Əla gediş!,Nice move!,Хороший ход!,İyi hamle!
+CHAT_THANKS,Təşəkkürlər!,Thanks!,Спасибо!,Teşekkürler!
+CHAT_CONGRATS,Təbriklər!,Congrats!,Поздравляю!,Tebrikler!
+CHAT_AGAIN,Yenidən oynayaq!,Play again?,Ещё партию?,Tekrar mı?
+CHAT_GOOD,Yaxşı oyun idi!,Good game!,Хорошая игра!,Güzel oyundu!
+CHAT_BYE,Sağ ol!,Bye!,Пока!,Hoşça kal!
+CHAT_MUTE,Söhbəti söndür,Mute chat,Выключить чат,Sohbeti kapat
+CHAT_UNMUTE,Söhbəti aç,Unmute chat,Включить чат,Sohbeti aç
+CHAT_CLOSE,Bağla,Close,Закрыть,Kapat
+SHELL_LOW_BALANCE,Fiş çatmır. Giriş haqqını azalt.,Not enough chips. Lower the entry fee.,Не хватает фишек. Уменьшите взнос.,Fiş yetersiz. Giriş ücretini azaltın.
+AD_WATCH,Reklama bax · +%s fiş,Watch ad · +%s chips,За рекламу · +%s фиш.,Reklam izle · +%s fiş
+AD_REMAINING,Bu gün qalan reklam sayı · %d/%d,Ads left today · %d/%d,Осталось просмотров · %d/%d,Kalan reklam · %d/%d
+AD_LIMIT,Gündəlik limit bitdi. Saat 00:00-da (UTC) yenilənir.,Daily limit reached. Resets at 00:00 UTC.,Лимит исчерпан. Обновление в 00:00 UTC.,Günlük sınır doldu. 00.00 UTC’de yenilenir.
+AD_LOADING,Reklam yüklənir…,Loading ad…,Загрузка рекламы…,Reklam yükleniyor…
+AD_PENDING,Mükafat təsdiqlənir…,Verifying reward…,Проверка награды…,Ödül doğrulanıyor…
+AD_GRANTED,Fişlər balansınıza əlavə edildi.,Chips added to your balance.,Фишки зачислены.,Fişler bakiyenize eklendi.
+AD_SKIPPED,Reklamı sona qədər izlədikdə fiş qazanırsınız.,Watch the entire ad to earn chips.,"Досмотрите рекламу, чтобы получить фишки.",Fiş kazanmak için reklamı sonuna kadar izleyin.
+AD_FAILED,Reklam hazır deyil. Bir az sonra yenidən cəhd edin.,Ad unavailable. Try again later.,Реклама недоступна. Попробуйте позже.,Reklam hazır değil. Daha sonra deneyin.
+AD_DELAYED,Təsdiq gecikir. Bir az sonra balansı yoxlayın.,Verification delayed. Check your balance later.,Проверка задерживается. Проверьте баланс позже.,Onay gecikti. Bakiyenizi daha sonra kontrol edin.
+AD_PRIVACY,Reklam məxfiliyi,Ad privacy,Настройки рекламы,Reklam gizliliği
+SHOP_VIP,VIP,VIP,VIP,VIP
+SHOP_CHIPS,Fiş,Chips,Фишки,Fiş
+SHOP_STYLE,Dizayn,Style,Дизайн,Tasarım
+SHOP_PACKS,Fiş paketləri,Chip packs,Наборы фишек,Fiş paketleri
+SHOP_REFRESH,Alışları bərpa et,Restore purchases,Вернуть покупки,Satın alımları yükle
+SHOP_PENDING,Ödəniş təsdiq gözləyir.,Payment pending.,Ожидается подтверждение оплаты.,Ödeme onay bekliyor.
+SHOP_VERIFIED,Alış təsdiqləndi.,Purchase verified.,Покупка подтверждена.,Satın alma onaylandı.
+SHOP_UNAVAILABLE,Google Play alışını yoxlamaq mümkün olmadı. Yenidən cəhd edin.,Could not verify Google Play purchase. Try again.,Не удалось проверить покупку Google Play. Попробуйте ещё раз.,Google Play satın alımı doğrulanamadı. Tekrar deneyin.
+SHOP_PRICE_HINT,Qiymətlər Google Play-ə qoşulduqda görünəcək.,Prices will appear when Google Play connects.,Цены появятся при подключении к Google Play.,Google Play’e bağlanınca fiyatlar görünür.
+SHOP_COUNT,%s fiş,%s chips,%s фиш.,%s fiş
+VIP_TITLE,Paqon VIP,Paqon VIP,Paqon VIP,Paqon VIP
+VIP_PERKS,Gündə 500 fiş · 2× reklam mükafatı · özəl dizaynlar və emojilər,500 chips daily · 2× ad rewards · Exclusive styles and emoji,500 фишек в день · 2× награды за рекламу · Особые стили и эмодзи,Günde 500 fiş · 2× reklam ödülü · Özel tasarımlar ve emojiler
+VIP_RENEWS,Abunəlik ləğv edilənədək seçilmiş dövrün sonunda avtomatik yenilənir. Google Play-də istənilən vaxt ləğv edə bilərsiniz.,Your subscription renews automatically at the end of each period until canceled. Cancel anytime in Google Play.,Подписка продлевается автоматически в конце каждого периода до отмены. Отменить её можно в Google Play в любое время.,Abonelik iptal edilene kadar her dönem sonunda otomatik yenilenir. Google Play’de istediğiniz zaman iptal edebilirsiniz.
+VIP_ACTIVE,VIP %02d.%02d.%04d tarixinədək aktivdir.,VIP active until %02d.%02d.%04d.,VIP до %02d.%02d.%04d.,VIP %02d.%02d.%04d tarihine kadar etkin.
+VIP_MANAGE,Abunəliyi idarə et,Manage plan,Подписка,Aboneliği yönet
+VIP_WEEKLY,Həftəlik,Weekly,Неделя,Haftalık
+VIP_MONTHLY,Aylıq,Monthly,Месяц,Aylık
+VIP_QUARTERLY,3 aylıq,3 months,3 месяца,3 aylık
+VIP_YEARLY,İllik,Yearly,Год,Yıllık
+STYLE_BACK,Kart arxalığı,Card back,Рубашка карт,Kart arkası
+STYLE_TABLE,Masa naxışı,Table pattern,Узор стола,Masa deseni
+STYLE_FRAME,Avatar çərçivəsi,Avatar frame,Рамка аватара,Avatar çerçevesi
+STYLE_STAR,Səkkizguşə,Eight-point star,Звезда,Sekiz köşe
+STYLE_ROYAL,Saray,Palace,Дворец,Saray
+STYLE_USE,Seç,Equip,Выбрать,Kullan
+STYLE_RESET,Standarta qayıt,Reset,Сбросить,Sıfırla
+STYLE_CONFIRM,Alışı təsdiqlə,Confirm purchase,Купить,Satın al
+MEMBER_WAIT,Gözləyin…,Please wait…,Подождите…,Bekleyin…
+FRIEND_HINT,12 simvolluq dost kodu,12-character friend code,Код друга из 12 символов,12 karakterli arkadaş kodu
+FRIEND_SEARCH,Kodla axtar,Find by code,Найти по коду,Kodla ara
+FRIEND_CODE,Kodum · %s,My code · %s,Мой код · %s,Kodum · %s
+FRIEND_INVITE,Dostunu dəvət et,Invite a friend,Пригласить друга,Arkadaş davet et
+FRIEND_INVITED,Dəvət göndərildi. 5 dəqiqə etibarlıdır.,Invite sent. Valid for 5 minutes.,Приглашение отправлено на 5 минут.,Davet gönderildi. 5 dakika geçerli.
+FRIEND_MISSING,Kodu və bağlantını yoxlayın.,Check the code and your connection.,Проверьте код и подключение.,Kodu ve bağlantıyı kontrol edin.
+FRIEND_ADD,Sorğu göndər · %s,Send request · %s,Добавить · %s,İstek yolla · %s
+FRIEND_REFRESH,Siyahını yenilə,Refresh list,Обновить список,Listeyi yenile
+FRIEND_EMPTY,Dost siyahısı boşdur.,No friends yet.,Друзей пока нет.,Henüz arkadaş yok.
+FRIEND_FRIEND,Dost,Friend,Друг,Arkadaş
+FRIEND_SENT,Sorğu göndərilib,Request sent,Запрос отправлен,İstek gönderildi
+FRIEND_RECEIVED,Dostluq sorğusu,Friend request,Запрос в друзья,Arkadaşlık isteği
+FRIEND_ACCEPT,Qəbul et,Accept,Принять,Kabul et
+FRIEND_REMOVE,Siyahıdan sil,Remove,Удалить,Listeden sil
+PLAY_NOW,İndi oyna,Play now,Играть,Şimdi oyna
+FIND_FILTERS,Filtrlər,Filters,Фильтры,Filtreler
+CLEAR_FILTERS,Filtrləri sıfırla,Reset filters,Сбросить фильтры,Filtreleri sıfırla
+TABLE_NEW,Masa yarat,Create table,Создать стол,Masa oluştur
+TABLE_TIME,Gediş vaxtı,Turn time,Ход,Hamle süresi
+TABLE_MODE,Rejim,Mode,Режим,Mod
+TABLE_DECK,Dəst,Deck,Колода,Deste
+TABLE_THROW,Kim kart əlavə edir?,Who can add?,Подкидка,Kim ekler?
+TABLE_PRIVATE,Özəl,Private,Приватный,Özel
+TABLE_PUBLIC,Açıq,Public,Открытый,Açık
+TABLE_PRACTICE,Məşqə başla,Start practice,Начать тренировку,Pratiğe başla
+TABLE_FREE,Botla məşq üçün internet və fiş lazım deyil.,Practice with a bot offline for free.,Для игры с ботом не нужны интернет и фишки.,Botla pratik için internet veya fiş gerekmez.
+ROOM_WAIT,Gözləmə otağı,Waiting room,Зал ожидания,Bekleme odası
+ROOM_JOIN_HINT,Dostunun göndərdiyi 6 simvolu daxil et.,Enter the 6 characters your friend sent.,Введите 6 символов от друга.,Arkadaşınızın yolladığı 6 karakteri girin.
+ROOM_PLAYERS,Oyunçular,Players,Игроки,Oyuncular
+ROOM_INVITE,Dost dəvət et,Invite friend,Пригласить друга,Arkadaş davet et
+ROOM_EXIT,Otaqdan çıx,Leave room,Покинуть,Odadan çık
+GAME_RULE_GOAL,Oyunun məqsədi,Goal,Цель игры,Oyunun amacı
+GAME_RULE_INTRO,Kartlarını rəqibindən əvvəl bitir.,Get rid of your cards before your rival.,Избавьтесь от карт раньше соперника.,Kartlarınızı rakibinizden önce bitirin.
+GAME_RULE_ATTACK,İlk kartı sərbəst seç. Əlavə kartın dəyəri masadakı kartlardan biri ilə eyni olmalıdır.,Start with any card. Additional cards must match a rank on the table.,"Начните с любой карты. Подкидывайте карты того же достоинства, что на столе.",İlk kartı serbestçe seçin. Ek kartın değeri masadaki bir kartla aynı olmalı.
+GAME_RULE_DEFEND,Eyni mastdan daha böyük kart və ya kozır oyna. Kozırı yalnız daha böyük kozır vurur.,Play a higher card of the same suit or a trump. Only a higher trump beats a trump.,Бейте старшей картой той же масти или козырем. Козырь бьётся только старшим козырем.,Aynı türden daha büyük bir kart veya koz oynayın. Kozu sadece daha büyük bir koz yener.
+GAME_RULE_PASS,Hücumu bitir və raundu bağla.,Stop attacking and end the round.,Завершите атаку и раунд.,Hücumu ve turu bitirin.
+GAME_RULE_TAKE,"Müdafiə edə bilməsən, masadakı kartları əlinə götür.","If you cannot defend, pick up the cards on the table.","Если не можете отбиться, заберите карты со стола.",Savunamazsanız masadaki kartları alın.
+GAME_PREFS,Oyun ayarları,Game settings,Настройки игры,Oyun ayarları
+GAME_PREFS_HINT,Səs və titrəyişi özünə uyğun tənzimlə.,Adjust sound and vibration.,Настройте звук и вибрацию.,Sesi ve titreşimi ayarlayın.
+GAME_DEFEND,Müdafiə et,Defend,Отбивайтесь,Savun
+GAME_ATTACK,Hücum et,Attack,Атакуйте,Hücum et
+GAME_BALANCE,Balans,Balance,Баланс,Bakiye
+GAME_RATING,Reytinq,Ranking,Рейтинг,Sıralama
+GAME_FRIENDS,Dostlarım,My friends,Мои друзья,Arkadaşlarım
+GAME_TRAINING,Botla məşq,Bot practice,Игра с ботом,Botla pratik
+HOME_PLAY,OYNA,PLAY,ИГРАТЬ,OYNA
+HOME_RETURN,Otağa qayıt,Back to room,В комнату,Odaya dön
+HOME_BONUS,Bonus,Bonus,Бонус,Bonus
+BET_LESS,Mərci azalt,Lower stake,Уменьшить ставку,Bahsi azalt
+BET_MORE,Mərci artır,Raise stake,Повысить ставку,Bahsi artır
+LOSS_QUIP,Bu əl də belə getdi!,"Well, that was a hand!",Вот так раздача!,Bu el de böyle gitti!
+DRAW_QUIP,Hesab bağlanmadı!,We’ll settle it next hand!,До следующей раздачи!,Hesap kapanmadı!
+FRIEND_DECLINE,Rədd et,Decline,Отклонить,Reddet
+FRIEND_SEND,Dəvət et,Invite,Пригласить,Davet et
+FRIEND_NONE,Dəvət üçün dost yoxdur.,No friends to invite.,Некого пригласить.,Davet edilecek arkadaş yok.
+LANG_ERROR,Dil yadda saxlanmadı.,Language not saved.,Язык не сохранён.,Dil kaydedilemedi.
+PROFILE_TITLE,Profilim,My profile,Мой профиль,Profilim
+PROFILE_NAME,Oyunçu adı,Player name,Имя игрока,Oyuncu adı
+PROFILE_EDIT,Adı dəyiş,Edit name,Изменить имя,Adı değiştir
+PROFILE_PHOTO,Şəkli dəyiş,Change photo,Сменить фото,Fotoğrafı değiştir
+PROFILE_GOOGLE,Google hesabı bağlıdır,Google account linked,Google подключён,Google hesabı bağlı
+PROFILE_AVATAR,Avatar seç,Choose avatar,Выбрать аватар,Avatar seç
+PROFILE_SAVE,Yadda saxla,Save,Сохранить,Kaydet
+PROFILE_GOOGLE_PIC,Google şəkli,Google photo,Фото Google,Google fotoğrafı
+PROFILE_DEFAULT,Standart,Default,По умолчанию,Varsayılan
+PROFILE_PICK,Qalereyadan seç,Choose from gallery,Выбрать из галереи,Galeriden seç
+PROFILE_ERROR,Profil yenilənmədi. Yenidən yoxla.,Couldn’t update profile. Try again.,Не удалось обновить профиль. Повторите попытку.,Profil güncellenemedi. Tekrar dene.
+PROFILE_INVALID,Ad 2–18 simvol olmalıdır. Hərf və ya rəqəmlə başla.,Use 2–18 characters starting with a letter or number.,Введите 2–18 символов начиная с буквы или цифры.,2–18 karakter kullan. Harf veya rakamla başla.

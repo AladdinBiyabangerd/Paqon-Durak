@@ -6,6 +6,7 @@ const OPTIONS := {"deck": 36, "speed": "normal", "players": 2, "mode": "podkidno
 	"throw": "all", "entry": 0}
 var clients := [Connection.new(), Connection.new()]
 var views := [MatchState.new(), MatchState.new()]
+var faces := [{},{}]
 var snapshots := [0, 0]
 
 func _ready() -> void:
@@ -14,6 +15,7 @@ func _ready() -> void:
 		return
 	for i in 2:
 		add_child(clients[i])
+		clients[i].portrait_received.connect(func(view: Dictionary): faces[i] = view)
 		clients[i].snapshot_received.connect(func(view: Dictionary):
 			snapshots[i] += 1
 			views[i].apply_snapshot(view))
@@ -50,6 +52,19 @@ func _play() -> void:
 		clients[i].start("public", OPTIONS)
 	while snapshots.min() == 0 or clients[0].timing.next_ping == 0 or clients[0].timing.ping_sent >= 0:
 		await get_tree().process_frame
+	if faces[0].get("avatar") != 3 or faces[1].get("avatar") != -1 or not faces[1].has("photo"):
+		_fail("peer portraits not exchanged")
+		return
+	for i in 2:
+		if faces[i].seat != views[1-i].seat or not preload("res://scripts/player_portrait.gd").remote(faces[i]):
+			_fail("wrong seat photo")
+			return
+	print("PAQON: avatar and custom JPEG exchanged")
+	for view in views:
+		for player in view.seats:
+			if not str(player.get("nickname", "")).begins_with("Paqon_"):
+				_fail("missing public nickname")
+				return
 	var id: String = views[0].match_id
 	var seat := 0 if views[0].seat == views[0].active_seat else 1
 	var revision: int = views[seat].revision

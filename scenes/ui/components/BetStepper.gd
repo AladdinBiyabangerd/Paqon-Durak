@@ -17,9 +17,9 @@ var amount_label: Label
 func _ready() -> void:
 	add_theme_constant_override("separation", Design.LOBBY_GAP)
 	custom_minimum_size.y = LobbyTheme.BADGE_SIZE
-	minus = _step_button("−", "Mərci azalt", -1)
+	minus = _step_button("−", tr("BET_LESS"), -1)
 	_add_amount()
-	plus = _step_button("+", "Mərci artır", 1)
+	plus = _step_button("+", tr("BET_MORE"), 1)
 	update_value()
 
 func _add_amount() -> void:
@@ -64,8 +64,8 @@ func _step(direction: int) -> void:
 func update_value() -> void:
 	if not is_instance_valid(amount_label):
 		return
-	amount_label.text = "%s Fiş" % _amount(value)
-	amount_label.accessibility_name = "Mərc: %s Fiş" % _amount(value)
+	amount_label.text = tr("SHOP_COUNT") % _amount(value)
+	amount_label.accessibility_name = tr("SHELL_BET") + " · " + amount_label.text
 	minus.disabled = value == 0
 	var index := TIERS.find(value)
 	plus.disabled = index >= TIERS.size() - 1 or (available_balance >= 0 and TIERS[index + 1] > available_balance)

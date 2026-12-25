@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Palette := {
-	"bg": Color("#EEF1F6"), "top": Color("#F5F7FA"), "bottom": Color("#E6EBF2"),
+	"hero_end": Color("#D5DCFF"), "bg": Color("#EEF1F6"), "top": Color("#F5F7FA"), "bottom": Color("#E6EBF2"),
 	"panel": Color.WHITE, "chrome": Color("#F8FAFC"), "edge": Color("#DCE2EC"),
 	"divider": Color("#E2E8F0"), "option": Color("#F1F5F9"), "option_ink": Color("#334155"),
 	"brand": Color("#1E1B4B"), "bevel": Color("#312E81"), "gold_tint": Color("#FFF3D2"),
@@ -54,8 +54,8 @@ static func backdrop() -> TextureRect:
 
 static var gradients: Dictionary = {}
 
-static func gradient_box(start: Color, end: Color, radius: int, padding: int, glossy := false) -> StyleBoxTexture:
-	var key := [start, end, radius, glossy]
+static func gradient_box(start: Color, end: Color, radius: int, padding: int, glossy := false, soft := false) -> StyleBoxTexture:
+	var key := [start, end, radius, glossy, soft]
 	if not gradients.has(key):
 		var extent := radius * 4
 		var bitmap := Image.create_empty(extent, extent, false, Image.FORMAT_RGBA8)
@@ -67,7 +67,9 @@ static func gradient_box(start: Color, end: Color, radius: int, padding: int, gl
 				var travel := float(y) / (extent - 1) if glossy else (
 					0.68 * x + 0.32 * y) / (extent - 1)
 				var color: Color
-				if glossy:
+				if soft:
+					color = start.lerp(end, travel)
+				elif glossy:
 					color = start.lerp(end, travel)
 					if y <= 2:
 						color = color.lerp(Palette.panel, 0.26)

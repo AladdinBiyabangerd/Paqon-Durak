@@ -6,6 +6,7 @@ const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 @export var label_az := ""
 @export var action_icon: Texture2D
 @export var center_caption := false
+var secondary := false
 var surface := Control.new()
 var glyph := TextureRect.new()
 var caption := Label.new()
@@ -21,13 +22,14 @@ func _ready() -> void:
 	add_child(surface)
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	surface.draw.connect(_draw_surface)
+	draw.connect(surface.queue_redraw)
 	glyph.custom_minimum_size = Vector2.ONE * Design.ACTION_ICON_SIZE
 	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	IconContrast.apply(glyph, Color.WHITE)
+	IconContrast.apply(glyph, Design.PALETTE.accent if secondary else Color.WHITE)
 	caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
-	caption.add_theme_color_override("font_color", Color.WHITE)
+	caption.add_theme_color_override("font_color", Design.PALETTE.ink if secondary else Color.WHITE)
 	caption.add_theme_color_override("font_hover_color", Color.WHITE)
 	caption.add_theme_color_override("font_pressed_color", Color.WHITE)
 	caption.add_theme_color_override("font_focus_color", Color.WHITE)
@@ -74,7 +76,13 @@ func _draw_surface() -> void:
 		DRAW_PRESSED: state = "pressed"
 		DRAW_HOVER, DRAW_HOVER_PRESSED: state = "hover"
 		DRAW_DISABLED: state = "disabled"
-	surface.draw_style_box(Design.action_panel(state), Rect2(Vector2.ZERO, surface.size))
+	var style := Design.pearl_panel(state) if secondary or disabled else Design.action_panel(state)
+	var ink: Color = Design.PALETTE.ink if secondary or disabled else Color.WHITE
+	if caption.get_theme_color("font_color") != ink:
+		caption.add_theme_color_override("font_color", ink)
+	glyph.modulate.a = 0.55 if disabled else 1.0
+	surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
+	surface.draw_line(Vector2(16, 2), Vector2(surface.size.x - 16, 2), Color(Color.WHITE, 0.35), 1.5)
 
 func _press(scale_factor: float) -> void:
 	if press_tween:

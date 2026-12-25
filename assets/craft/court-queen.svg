@@ -1,19 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="126" height="213" viewBox="0 0 42 71">
-<defs><linearGradient id="gold" x2="0%" y2="100%"><stop offset="0.000" stop-color="#fff2c4"/><stop offset="0.333" stop-color="#b0844c"/><stop offset="0.667" stop-color="#f3cb81"/><stop offset="1.000" stop-color="#71502c"/></linearGradient><linearGradient id="robe" x2="0%" y2="100%"><stop offset="0.000" stop-color="#873c47"/><stop offset="1.000" stop-color="#512830"/></linearGradient><linearGradient id="skin" x2="0%" y2="100%"><stop offset="0.000" stop-color="#eec593"/><stop offset="0.500" stop-color="#b77d58"/><stop offset="1.000" stop-color="#e4af7c"/></linearGradient>
-    <pattern id="brocade" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M3.5 0 7 3.5 3.5 7 0 3.5Z" stroke="#f3cb81" stroke-opacity=".5" fill="none" stroke-width=".42"/><circle cx="3.5" cy="3.5" r=".8" fill="#d2ad6e"/></pattern>
-    <clipPath id="window"><rect x="1" y="1" width="40" height="69" rx="4"/></clipPath>
-    <g id="royal"><path d="M1 35Q4 31 13 29l7 6 7-6q10 3 14 8v8H1Z" fill="url(#robe)" stroke="#d2ad6e" stroke-width=".75"/>
-    <path d="M1 35Q4 31 13 29l7 6 7-6q10 3 14 8v8H1Z" fill="url(#brocade)"/>
-    <path d="m10 31 10 11 11-10-4-3-7 8-7-8Z" fill="url(#gold)"/>
-    <path d="M12 18q0-7 9-7 8 0 9 7l-1 7-4 6-5 3-6-5-2-6Z" fill="url(#skin)" stroke="#613c30" stroke-width=".65"/>
-    <path d="M9 25q-1-12 9-15l10 3 4 14-2 15-6-11H16l-8 10Z" fill="#26705a"/><path d="m12 17-1-8 6 4 4-8 4 8 6-4-2 8Z" fill="url(#gold)"/><circle cx="21" cy="13" r="2" fill="#873c47"/>
-    <path d="M15 21q2-1 4 0m4 0q2-1 4 0m-6 0-1 5 2 1m-4 2q3 1 6-1" fill="none" stroke="#5a3b2d" stroke-width=".7" stroke-linecap="round"/>
-    <circle cx="17" cy="22" r=".8" fill="#2e231d"/><circle cx="25" cy="22" r=".8" fill="#2e231d"/>
-    <path d="M10 25 8 34l4 3 5-5m12-7 4 10-4 3-4-6" fill="#d1a553"/><path d="M31 34q8-5 5 4t-4-2m1 3-2 7" fill="#9c4148"/></g></defs>
-    <rect x="1" y="1" width="40" height="69" rx="4" fill="#132d27" stroke="#93714e" stroke-width="1.4"/>
-    <g clip-path="url(#window)"><rect x="1" y="1" width="40" height="69" fill="url(#brocade)"/><use href="#royal" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#royal" transform="translate(3 -1) scale(.86)"/>
-    <use href="#royal" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#royal" transform="translate(39 72) rotate(180) scale(.86)"/>
-    <path d="M0 48 42 23l2 3L0 51Z" fill="url(#gold)"/>
-    <polygon points="27.00,36.00 24.44,37.42 25.24,40.24 22.42,39.44 21.00,42.00 19.58,39.44 16.76,40.24 17.56,37.42 15.00,36.00 17.56,34.58 16.76,31.76 19.58,32.56 21.00,30.00 22.42,32.56 25.24,31.76 24.44,34.58" fill="#873c47" stroke="#f3cb81" stroke-width=".7"/></g>
-    <rect x="2.5" y="2.5" width="37" height="66" rx="3" fill="none" stroke="#f3cb81" stroke-width=".5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="480" viewBox="0 0 100 160">
+<defs><linearGradient id="gold" x1="0%" x2="100%" y1="0%" y2="35%"><stop offset="0.00" stop-color="#B0844C"/><stop offset="0.25" stop-color="#FFF2C4"/><stop offset="0.50" stop-color="#D6A755"/><stop offset="0.75" stop-color="#FFF2C4"/><stop offset="1.00" stop-color="#B0844C"/></linearGradient><linearGradient id="robe" x1="0%" x2="100%" y1="0%" y2="35%"><stop offset="0.00" stop-color="#861F38"/><stop offset="0.50" stop-color="#D96663"/><stop offset="1.00" stop-color="#861F38"/></linearGradient><linearGradient id="skin" x1="0%" x2="100%" y1="0%" y2="35%"><stop offset="0.00" stop-color="#C48159"/><stop offset="0.50" stop-color="#FFE3BB"/><stop offset="1.00" stop-color="#FFF2D5"/></linearGradient><linearGradient id="hair" x1="0%" x2="100%" y1="0%" y2="35%"><stop offset="0.00" stop-color="#0F172A"/><stop offset="0.50" stop-color="#9C493E"/><stop offset="1.00" stop-color="#0F172A"/></linearGradient></defs>
+<g transform="translate(100 0) scale(-1 1)"><g stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+ <path fill="url(#robe)" d="M2 80V68Q4 60 28 55L32 40H65L69 55Q96 58 98 69V80"/>
+ <path fill="url(#gold)" d="M9 80L16 59L25 56L20 80M91 80L84 59L75 56L80 80"/>
+ <path fill="url(#hair)" d="M26 23Q24 42 17 46L22 48L15 54Q34 67 54 58L78 52Q71 42 70 23Z"/>
+ <path fill="url(#skin)" d="M39 45L40 59L52 68L61 54L60 48Z"/>
+ <path fill="url(#skin)" d="M35 25Q37 36 43 41Q53 57 64 54L67 45L73 43L68 35L67 23Z"/>
+ <path fill="url(#hair)" d="M31 23L61 20Q57 29 45 33L43 46L35 40Z"/>
+ <path fill="none" d="M53 33Q59 30 64 33M55 36Q59 35 63 37L60 38L59 36"/>
+ <path stroke="#9C323E" d="M62 48L66 47"/>
+ <path fill="url(#gold)" d="M20 57L28 53L50 68L71 53L78 56L54 80H46Z"/>
+ <path fill="#861F38" d="M50 65L58 72L50 79L42 72Z"/>
+ <path fill="#FFF2C4" stroke="none" d="M50 67L49 73L45 72Z"/><path fill="url(#hair)" d="M30 23Q43 26 41 42Q33 56 43 64Q23 63 27 45Q23 56 15 55Q27 44 24 30Z"/>
+ <path fill="none" stroke="#D6C29F" stroke-width="1.5" d="M31 28Q36 34 32 45T36 59"/>
+ <path fill="url(#gold)" d="M19 11Q38 25 36 10L43 14L49 1L56 14L63 10Q60 25 75 11L69 26H26Z"/>
+ <path fill="#3730A3" d="M49 8L54 16L49 22L44 16Z"/>
+ <path fill="#FFF2C4" d="M42 38Q32 51 42 52Q51 51 42 38Z"/>
+ <path fill="none" d="M55 37L52 35"/><path fill="url(#gold)" d="M25 21Q49 17 71 21L70 27Q50 24 26 28Z"/>
+ <path stroke="#FFF2C4" stroke-width="2" d="M8 68L6 75M92 68L94 75"/>
+ <path fill="none" stroke="#D6C29F" d="M26 78L31 68L39 78M61 78L69 68L74 78"/><path stroke="url(#gold)" stroke-width="2.5" fill="none" d="M14 78L20 61M86 78L80 61"/>
+ <path fill="url(#gold)" d="M29 78L32 72L35 78ZM65 78L68 72L71 78Z"/>
+ <path stroke="none" fill="#FFF2C4" d="M39 28L45 27L39 33ZM64 29L58 29L65 31Z"/>
+ <path fill="url(#gold)" d="M17 80L14 53L17 52L21 80Z"/>
+ <path fill="#9C323E" d="M15 39Q19 34 21 42Q30 41 25 48Q28 55 19 54Q14 62 10 54Q1 55 5 48Q1 40 10 42Q11 36 15 39Z"/>
+ <circle cx="15" cy="48" r="4" fill="url(#gold)"/>
+ <circle cx="31" cy="23" r="1.7" fill="#861F38" stroke="none"/><circle cx="40" cy="22" r="1.7" fill="#861F38" stroke="none"/><circle cx="49" cy="22" r="1.7" fill="#861F38" stroke="none"/><circle cx="58" cy="22" r="1.7" fill="#861F38" stroke="none"/><circle cx="67" cy="23" r="1.7" fill="#861F38" stroke="none"/></g></g>
+<g transform="rotate(180 50 80)"><g transform="translate(100 0) scale(-1 1)"><g stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+ <path fill="url(#robe)" d="M2 80V68Q4 60 28 55L32 40H65L69 55Q96 58 98 69V80"/>
+ <path fill="url(#gold)" d="M9 80L16 59L25 56L20 80M91 80L84 59L75 56L80 80"/>
+ <path fill="url(#hair)" d="M26 23Q24 42 17 46L22 48L15 54Q34 67 54 58L78 52Q71 42 70 23Z"/>
+ <path fill="url(#skin)" d="M39 45L40 59L52 68L61 54L60 48Z"/>
+ <path fill="url(#skin)" d="M35 25Q37 36 43 41Q53 57 64 54L67 45L73 43L68 35L67 23Z"/>
+ <path fill="url(#hair)" d="M31 23L61 20Q57 29 45 33L43 46L35 40Z"/>
+ <path fill="none" d="M53 33Q59 30 64 33M55 36Q59 35 63 37L60 38L59 36"/>
+ <path stroke="#9C323E" d="M62 48L66 47"/>
+ <path fill="url(#gold)" d="M20 57L28 53L50 68L71 53L78 56L54 80H46Z"/>
+ <path fill="#861F38" d="M50 65L58 72L50 79L42 72Z"/>
+ <path fill="#FFF2C4" stroke="none" d="M50 67L49 73L45 72Z"/><path fill="url(#hair)" d="M30 23Q43 26 41 42Q33 56 43 64Q23 63 27 45Q23 56 15 55Q27 44 24 30Z"/>
+ <path fill="none" stroke="#D6C29F" stroke-width="1.5" d="M31 28Q36 34 32 45T36 59"/>
+ <path fill="url(#gold)" d="M19 11Q38 25 36 10L43 14L49 1L56 14L63 10Q60 25 75 11L69 26H26Z"/>
+ <path fill="#3730A3" d="M49 8L54 16L49 22L44 16Z"/>
+ <path fill="#FFF2C4" d="M42 38Q32 51 42 52Q51 51 42 38Z"/>
+ <path fill="none" d="M55 37L52 35"/><path fill="url(#gold)" d="M25 21Q49 17 71 21L70 27Q50 24 26 28Z"/>
+ <path stroke="#FFF2C4" stroke-width="2" d="M8 68L6 75M92 68L94 75"/>
+ <path fill="none" stroke="#D6C29F" d="M26 78L31 68L39 78M61 78L69 68L74 78"/><path stroke="url(#gold)" stroke-width="2.5" fill="none" d="M14 78L20 61M86 78L80 61"/>
+ <path fill="url(#gold)" d="M29 78L32 72L35 78ZM65 78L68 72L71 78Z"/>
+ <path stroke="none" fill="#FFF2C4" d="M39 28L45 27L39 33ZM64 29L58 29L65 31Z"/>
+ <path fill="url(#gold)" d="M17 80L14 53L17 52L21 80Z"/>
+ <path fill="#9C323E" d="M15 39Q19 34 21 42Q30 41 25 48Q28 55 19 54Q14 62 10 54Q1 55 5 48Q1 40 10 42Q11 36 15 39Z"/>
+ <circle cx="15" cy="48" r="4" fill="url(#gold)"/>
+ <circle cx="31" cy="23" r="1.7" fill="#861F38" stroke="none"/><circle cx="40" cy="22" r="1.7" fill="#861F38" stroke="none"/><circle cx="49" cy="22" r="1.7" fill="#861F38" stroke="none"/><circle cx="58" cy="22" r="1.7" fill="#861F38" stroke="none"/><circle cx="67" cy="23" r="1.7" fill="#861F38" stroke="none"/></g></g></g>
 </svg>

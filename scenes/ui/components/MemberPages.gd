@@ -1,7 +1,10 @@
 extends RefCounted
 
+const Sections = preload("res://scenes/ui/components/LobbySections.gd")
+const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const Style = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
+const CardBack = preload("res://assets/craft/sebekeli-back.svg")
 const PLANS := ["weekly", "monthly", "quarterly", "yearly"]
 const PACKS := ["chips_5000", "chips_25000", "chips_100000"]
 const MANAGE := "https://play.google.com/store/account/subscriptions?sku=paqon_vip&package=az.paqon.durak"
@@ -17,22 +20,26 @@ func store(ui) -> void:
 	if section == "style":
 		_cosmetics(ui)
 		return
-	var panel = ui._card(ui._body)
+	var panel: VBoxContainer
 	if section == "vip":
-		ui._emblem_title(panel, tr("VIP_TITLE"), ui.Glyph.CROWN, ui.Palette.tint)
-		ui._label(panel, tr("VIP_PERKS"))
+		Sections.banner(ui, "VIP_TITLE", "VIP_PERKS", Art.CROWN)
+		panel = ui._card(ui._body)
 		if Style.vip():
 			var date := Time.get_date_dict_from_unix_time(int(ui._profile.vip_until))
 			ui._label(panel, tr("VIP_ACTIVE") % [date.day, date.month, date.year])
 		else:
 			ui._label(panel, tr("VIP_RENEWS"), Design.SHELL_META_SIZE, ui.Palette.deep)
 	else:
+		panel = ui._card(ui._body)
 		ui._emblem_title(panel, tr("SHOP_PACKS"), ui.Glyph.COIN, ui.Palette.gold_tint)
 	if section != "vip" or not Style.vip():
 		_products(ui, panel)
 	if section == "vip":
-		ui._selector(ui._body, tr("VIP_MANAGE"), ui.Glyph.GEAR, false, _manage.bind(ui))
-	ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+		var actions = ui._line(ui._body)
+		ui._selector(actions, tr("VIP_MANAGE"), ui.Glyph.GEAR, false, _manage.bind(ui))
+		ui._selector(actions, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+	else:
+		ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
 
 func _tab(ui, key: String) -> void:
 	section = key
@@ -55,6 +62,11 @@ func _products(ui, panel) -> void:
 	if GuestIdentity.provider != "google":
 		ui._selector(panel, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, false, ui.account_requested.emit)
 	var catalog: Dictionary = ui._profile.get("products", {})
+	var grid := GridContainer.new()
+	grid.columns = 2 if section == "vip" else 1
+	grid.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
+	grid.add_theme_constant_override("v_separation", Design.LOBBY_GAP)
+	panel.add_child(grid)
 	for key in PLANS if section == "vip" else PACKS:
 		var plan: bool = key in PLANS
 		var title := tr("VIP_" + key.to_upper()) if plan else tr("SHOP_COUNT") % ui._amount(int(catalog.get(key, key.get_slice("_", 1))))
@@ -62,7 +74,9 @@ func _products(ui, panel) -> void:
 		if ready:
 			title += "  ·  " + str(service.prices[key])
 		var icon = ui.Glyph.CROWN if plan else ui.Glyph.COIN
-		var button = ui._selector(panel, title, icon, false, service.buy.bind(key))
+		var button = ui._selector(grid, title, icon, false, service.buy.bind(key))
+		if title.length() > 15:
+			grid.columns = 1
 		button.disabled = not ready or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
 	if service.prices.is_empty() or catalog.is_empty():
 		ui._label(panel, tr("SHOP_PRICE_HINT"), Design.SHELL_META_SIZE)
@@ -79,7 +93,7 @@ func _cosmetics(ui) -> void:
 		return
 	for slot in ["back", "table", "frame"]:
 		var panel = ui._card(ui._body)
-		var glyph = {"back": ui.Glyph.CARDS, "table": ui.Glyph.PLAY, "frame": ui.Glyph.AVATAR}[slot]
+		var glyph = {"back": ui.Glyph.CARDS, "table": ui.Glyph.CARDS, "frame": ui.Glyph.AVATAR}[slot]
 		ui._emblem_title(panel, tr("STYLE_" + slot.to_upper()), glyph, ui.Palette.tint)
 		for name in ["star", "royal"]:
 			var key: String = slot + "_" + name
@@ -105,10 +119,30 @@ func _item(ui, panel, key: String, shop: Dictionary, glyph: int) -> void:
 	var preview := Control.new()
 	preview.custom_minimum_size = Vector2.ONE * Design.LOBBY_CONTROL_HEIGHT
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	preview.draw.connect(func(): Style.ornament(preview, preview.size / 2, Design.SHELL_ICON_SIZE, key))
+	preview.draw.connect(_preview.bind(preview, key))
 	row.add_child(preview)
 	var button = ui._selector(row, title, ui.Glyph.LOCK if locked else glyph, active, _equip.bind(ui, action, key))
 	button.disabled = locked or ui.members.api.active or (action in ["buy", "confirm"] and ui._chip_balance < int(item.cost))
+
+func _preview(view: Control, key: String) -> void:
+	var center := view.size * 0.5
+	match key.get_slice("_", 0):
+		"back":
+			view.draw_texture_rect(CardBack, Rect2(center - Vector2(17, 24), Vector2(34, 48)), false)
+			Style.ornament(view, center, 9, key)
+		"table":
+			view.draw_set_transform(center, 0, Vector2(1, 0.8))
+			view.draw_circle(Vector2.ZERO, 27, Design.VELVET_TABLE_WOOD, true, -1, true)
+			view.draw_circle(Vector2.ZERO, 25, Design.PAPER_EDGE, true, -1, true)
+			view.draw_circle(Vector2.ZERO, 23, Design.VELVET_TABLE_SURFACE, true, -1, true)
+			for i in 12:
+				Style.ornament(view, Vector2.RIGHT.rotated(i * TAU / 12) * 19, 3.5, key)
+			view.draw_set_transform(Vector2.ZERO)
+		"frame":
+			view.draw_texture_rect(Art.portrait(0), Rect2(center - Vector2.ONE * 21, Vector2.ONE * 42), false)
+			var rim := Design.PAPER_EDGE if key.ends_with("_royal") else Design.CARD_BACK_SHADE
+			view.draw_arc(center, 21, 0, TAU, 48, rim, 2.5, true)
+			Style.ornament(view, center + Vector2.UP * 21, 7, key)
 
 func _equip(ui, action: String, item: String) -> void:
 	if action == "confirm":
@@ -121,11 +155,10 @@ func _equip(ui, action: String, item: String) -> void:
 func friends(ui, inviting := false) -> void:
 	var service = ui.members
 	var panel = ui._card(ui._body)
-	ui._emblem_title(panel, tr("FRIEND_INVITE" if inviting else "SHELL_FRIENDS"), ui.Glyph.PEOPLE, ui.Palette.tint)
 	if not inviting:
 		var code := str(ui._profile.get("shop", {}).get("code", ""))
 		if not code.is_empty():
-			ui._selector(panel, tr("FRIEND_CODE") % code, ui.Glyph.KEY, false, _copy.bind(ui, code))
+			ui._selector(panel, tr("FRIEND_CODE") % code, ui.Glyph.COPY, false, _copy.bind(ui, code))
 		var field := LineEdit.new()
 		field.placeholder_text = tr("FRIEND_HINT")
 		field.max_length = 12
@@ -134,18 +167,31 @@ func friends(ui, inviting := false) -> void:
 		field.text_changed.connect(func(value: String): service.search = value.strip_edges().to_upper())
 		field.text_submitted.connect(func(_value: String): _search(ui))
 		panel.add_child(field)
-		ui._selector(panel, tr("FRIEND_SEARCH"), ui.Glyph.EYE, false, _search.bind(ui))
+		ui._selector(panel, tr("FRIEND_SEARCH"), ui.Glyph.SEARCH, false, _search.bind(ui))
 		if not service.found.is_empty():
 			ui._selector(panel, tr("FRIEND_ADD") % service.found, ui.Glyph.PEOPLE, false, service.request.bind("request", service.found))
-	ui._selector(panel, tr("FRIEND_REFRESH"), ui.Glyph.REFRESH, false, service.request.bind("list"))
+	var bar = panel if inviting else ui._section_header(tr("GAME_FRIENDS"), ui._glyph(ui.Glyph.PEOPLE))
+	var refresh = ui._button(bar, tr("FRIEND_REFRESH") if inviting else "", service.request.bind("list"))
+	refresh.accessibility_name = tr("FRIEND_REFRESH")
+	refresh.tooltip_text = tr("FRIEND_REFRESH")
+	refresh.custom_minimum_size = Vector2.ONE * ui.LobbyTheme.BADGE_SIZE
+	ui._set_icon(refresh, ui._glyph(ui.Glyph.REFRESH))
 	_message(ui)
+	var available := 0
 	for person in service.friends:
 		if inviting:
 			if person.state == "friend":
-				ui._selector(panel, person.code, ui.Glyph.ENTER, false, service.request.bind("invite", person.code, "", ui.room_code))
+				available += 1
+				var line = ui._line(panel)
+				var friend = ui._single_line(line, _friend_name(person), ui.Palette.brand)
+				friend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				friend.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				ui._selector(line, tr("FRIEND_SEND"), ui.Glyph.PEOPLE, false, service.request.bind("invite", person.code, "", ui.room_code))
 		else:
 			_person(ui, person)
-	if service.friends.is_empty() and not service.api.active:
+	if inviting and available == 0 and not service.api.active:
+		ui._label(panel, tr("FRIEND_NONE"), Design.SHELL_META_SIZE)
+	elif service.friends.is_empty() and not service.api.active:
 		ui._label(panel, tr("FRIEND_EMPTY"), Design.SHELL_META_SIZE)
 
 func _search(ui) -> void:
@@ -161,12 +207,31 @@ func _copy(ui, code: String) -> void:
 	ui.members.status = "SHELL_COPIED"
 	ui._render(false)
 
+func _friend_name(person: Dictionary) -> String:
+	for key in ["nickname", "name"]:
+		var value := str(person.get(key, "")).strip_edges()
+		if not value.is_empty():
+			return value
+	return str(person.code)
+
 func _person(ui, person: Dictionary) -> void:
 	var panel = ui._card(ui._body)
-	ui._emblem_title(panel, person.code, ui.Glyph.AVATAR, ui.Palette.tint)
-	ui._label(panel, tr("FRIEND_" + str(person.state).to_upper()), Design.SHELL_META_SIZE)
+	var row = ui._line(panel)
+	row.add_child(ui._icon(Art.portrait(1 + posmod(str(person.code).hash(), 5)), Color.WHITE, 46))
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(details)
+	var status := tr("FRIEND_" + str(person.state).to_upper())
+	var display := _friend_name(person)
+	var has_name: bool = display != person.code
+	var title = ui._single_line(details, display if has_name else status, ui.Palette.brand)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+	title.add_theme_font_override("font", ui._bold)
+	ui._label(details, status if has_name else str(person.code), Design.SHELL_META_SIZE)
+	var actions = ui._line(panel)
 	if person.state == "received":
-		ui._selector(panel, tr("FRIEND_ACCEPT"), ui.Glyph.PEOPLE, false, ui.members.request.bind("accept", person.code))
+		ui._selector(actions, tr("FRIEND_ACCEPT"), ui.Glyph.PEOPLE, false, ui.members.request.bind("accept", person.code))
 	if not person.room.is_empty():
-		ui._selector(panel, tr("LOBBY_JOIN") + " · " + person.room, ui.Glyph.PLAY, false, ui._send.bind("join", person.room))
-	ui._selector(panel, tr("FRIEND_REMOVE"), ui.Glyph.LOCK, false, ui.members.request.bind("remove", person.code))
+		ui._selector(actions, tr("LOBBY_JOIN") + " · " + person.room, ui.Glyph.KEY, false, ui._send.bind("join", person.room))
+	ui._selector(actions, tr("FRIEND_DECLINE" if person.state == "received" else "FRIEND_REMOVE"), ui.Glyph.REMOVE, false, ui.members.request.bind("remove", person.code))

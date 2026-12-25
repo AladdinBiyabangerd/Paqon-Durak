@@ -4,7 +4,7 @@ const Design = preload("res://scripts/table_theme.gd")
 const Action = preload("res://scenes/ui/components/GameActionButton.gd")
 const Choice = preload("res://scenes/ui/components/IconChoicePill.gd")
 const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
-const BACK = preload("res://assets/undo.svg")
+const BACK = preload("res://assets/craft/hud-pass.svg")
 const ACCOUNT = preload("res://assets/craft/you.svg")
 const RULES = preload("res://assets/craft/rules.svg")
 const EXIT = preload("res://assets/craft/exit.svg")
@@ -47,6 +47,8 @@ func present(title: String, message: String, emblem: Texture2D, stacked := false
 	header.add_child(icon)
 	header.add_child(_label(title, Design.SHELL_SECTION_SIZE))
 	var body := _label(message, Design.SHELL_BODY_SIZE)
+	if emblem == RULES:
+		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(body)
 	actions = VBoxContainer.new() if stacked else HBoxContainer.new()

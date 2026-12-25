@@ -5,10 +5,14 @@ signal lobby_requested
 
 const Design = preload("res://scripts/table_theme.gd")
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
-const RESULT_ICON = preload("res://assets/craft/hud-shield.svg")
+const LOSS_ART = preload("res://assets/craft/bad-hand.svg")
 const PLAY_ICON = preload("res://assets/rule-play.svg")
 const EXIT_ICON = preload("res://assets/craft/exit.svg")
 
+const Art = preload("res://scenes/ui/components/TerraceArt.gd")
+var picture := Art.illustration(Art.CROWN, 82)
+var quip := Label.new()
+var summary := Label.new()
 var title := Label.new()
 var replay := ActionButton.new()
 var lobby := ActionButton.new()
@@ -42,32 +46,35 @@ func _ready() -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 12)
 	margin.add_child(column)
+	column.add_child(picture)
 	var header := HBoxContainer.new()
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
 	header.add_theme_constant_override("separation", 10)
 	column.add_child(header)
-	var emblem := TextureRect.new()
-	emblem.texture = RESULT_ICON
-	emblem.custom_minimum_size = Vector2.ONE * 28
-	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	emblem.modulate = Design.PALETTE.accent
-	header.add_child(emblem)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
 	title.add_theme_color_override("font_color", Design.PALETTE.ink)
 	header.add_child(title)
-	var actions := HBoxContainer.new()
+	quip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	quip.add_theme_color_override("font_color", Design.CARD_BACK_SHADE)
+	quip.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+	column.add_child(quip)
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	summary.add_theme_color_override("font_color", Design.PALETTE.ink)
+	summary.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+	column.add_child(summary)
+	var actions := VBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	column.add_child(actions)
-	replay.center_caption = true
+	replay.center_caption = false
 	replay.custom_minimum_size = Vector2(0, 48)
 	replay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	replay.set_content(tr("REPLAY"), PLAY_ICON)
 	replay.pressed.connect(func(): replay_requested.emit())
 	actions.add_child(replay)
 	replay.caption.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-	lobby.center_caption = true
+	lobby.secondary = true
+	lobby.center_caption = false
 	lobby.custom_minimum_size = Vector2(0, 48)
 	lobby.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lobby.set_content(tr("RETURN_LOBBY"), EXIT_ICON)
@@ -75,16 +82,31 @@ func _ready() -> void:
 	actions.add_child(lobby)
 	lobby.caption.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 
-func present(value: String) -> void:
+func present(value: String, detail := "") -> void:
+	var loss := value in ["MATCH_LOSS", "MATCH_LOST_TIME"]
+	var draw_game := value == "MATCH_DRAW"
+	picture.visible = loss or draw_game or value == "MATCH_WIN"
+	picture.texture = LOSS_ART if loss else Art.item(Art.CARDS if draw_game else Art.CROWN)
+	picture.custom_minimum_size.y = 112 if loss else 86
+	quip.visible = loss or draw_game
+	quip.text = tr("DRAW_QUIP" if draw_game else "LOSS_QUIP")
+	replay.set_content(tr("REPLAY"), PLAY_ICON)
+	lobby.set_content(tr("RETURN_LOBBY"), EXIT_ICON)
+	summary.text = detail
+	summary.visible = not detail.is_empty()
 	title.text = tr(value)
+	var height := maxf(Design.RESULT_MODAL_SIZE.y, panel.get_combined_minimum_size().y)
+	panel.offset_top = -height / 2
+	panel.offset_bottom = height / 2
 	visible = true
 	queue_redraw()
 
 func dismiss() -> void:
 	visible = false
 
-func fit_playfield(height: float) -> void:
-	size = Vector2(Design.WIDTH, height)
+func fit_playfield(height: float, width := Design.WIDTH) -> void:
+	position.x = (Design.WIDTH - width) / 2.0
+	size = Vector2(width, height)
 	queue_redraw()
 
 func _draw_backdrop() -> void:

@@ -7,6 +7,7 @@ const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
 const ChipBadge = preload("res://scenes/ui/components/ChipBadge.gd")
 const ModalShell = preload("res://scenes/ui/components/ModalShell.gd")
 const COLLECT_ICON = preload("res://assets/craft/hud-collect.svg")
+const TRANSFER_ICON = preload("res://assets/craft/hud-transfer.svg")
 const PASS_ICON = preload("res://assets/craft/hud-pass.svg")
 const SWORD_ICON = preload("res://assets/craft/hud-sword.svg")
 const SHIELD_ICON = preload("res://assets/craft/hud-shield.svg")
@@ -27,7 +28,8 @@ const RULE_CARDS = preload("res://assets/rule-cards.svg")
 const RULE_PLAY = preload("res://assets/rule-play.svg")
 const RULE_FAST = preload("res://assets/rule-fast.svg")
 const VELVET_SHADER = preload("res://scripts/velvet_background.gdshader")
-const VELVET_ART_PATH := "res://assets/baku-terrace.jpg"
+const Terrace = preload("res://scripts/terrace_hud.gd")
+const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const DISPLAY_FONT = preload("res://assets/Fraunces.ttf")
 const TURN_TIMES_MS := {"NORMAL": 18_000, "FAST": 12_000}
 const ENTRY_FEES := {"ENTRY_1": 1, "ENTRY_2": 2, "ENTRY_5": 5}
@@ -42,6 +44,7 @@ const REPLY_DELAY := 3.0
 var preview := ""
 @onready var props: Props = $TableProps
 var state: Scenario = Scenario.new()
+var seat_faces := {}
 var online := OnlineConnection.new()
 var online_status := ""
 var lobby := LobbyShell.new()
@@ -69,6 +72,7 @@ var header_icons := HBoxContainer.new()
 var font: Font = ThemeDB.fallback_font
 var selected := ""
 var hand_width := Design.WIDTH
+var side_space := 0.0
 var chat := preload("res://scenes/ui/components/QuickChatPanel.gd").new()
 var extra_height := 0.0
 var selected_mix := 0.0
@@ -96,7 +100,7 @@ var next_clock_draw := 0
 var clock_layer := Node2D.new()
 
 func _ready() -> void:
-	TranslationServer.set_locale("az")
+	LobbyShell.load_language()
 	var args := OS.get_cmdline_user_args()
 	scenario_mode = "--verify" in args or "--capture" in args
 	match_random.randomize()
@@ -106,6 +110,7 @@ func _ready() -> void:
 	add_child(clock_layer)
 	clock_layer.draw.connect(_draw_clocks)
 	add_child(online)
+	online.portrait_received.connect(_receive_portrait)
 	online.snapshot_received.connect(_apply_online_snapshot)
 	online.status_changed.connect(_set_online_status)
 	online.move_rejected.connect(func(): hint_override = "ONLINE_BAD_MOVE")
@@ -149,7 +154,7 @@ func _ready() -> void:
 	lobby.requested.connect(_start_online)
 	lobby.room_left.connect(_reset)
 	lobby.start_requested.connect(online.start_room)
-	lobby.account_requested.connect(_show_account)
+	lobby.account_requested.connect(_google_sign_in)
 	add_child(lobby_api)
 	lobby.data_requested.connect(func(kind: String): lobby_api.start(kind, {}))
 	lobby_api.economy_received.connect(lobby.accept_data)
@@ -171,7 +176,7 @@ func _ready() -> void:
 		if "--preview-lobby-" + lobby_preview in args:
 			_preview_lobby(lobby_preview)
 			return
-	get_window().title = tr("VELVET")
+	get_window().title = "Paqon Durak"
 	_sync_buttons()
 	if "--setup-image" in args:
 		_capture_setup_and_quit.call_deferred()
@@ -206,8 +211,9 @@ func _process(delta: float) -> void:
 
 func _add_button(key: String, action: Callable) -> void:
 	var button: Button
-	if key in ["TAKE", "PASS"]:
+	if key in ["TAKE", "PASS", "ONLINE_TRANSFER"]:
 		button = ActionButton.new()
+		button.secondary = key == "ONLINE_TRANSFER"
 	else:
 		button = Button.new()
 		button.text = tr(key)
@@ -317,7 +323,8 @@ func _turn_limit_ms() -> int:
 func _sync_buttons() -> void:
 	queue_redraw()
 	clock_layer.queue_redraw()
-	chat.size = Vector2(Design.WIDTH, Design.HEIGHT + extra_height)
+	chat.position.x = -side_space
+	chat.size = Vector2(hand_width, Design.HEIGHT + extra_height)
 	var can_chat := state is OnlineMatch and (state as OnlineMatch).chat_enabled and state.phase != Phase.COMPLETE
 	if not can_chat:
 		chat.clear_chat()
@@ -334,7 +341,7 @@ func _sync_buttons() -> void:
 			var result_key := "MATCH_LOST_TIME"
 			if not timed_out:
 				result_key = ["MATCH_WIN", "MATCH_LOSS", "MATCH_DRAW"][(state as Podkidnoy).winner]
-			result_modal.present(result_key)
+			result_modal.present(result_key, tr("SHELL_CARD_COUNT") % int(deck_option.get_slice("_", 1)))
 		elif state is OnlineMatch and not (state as OnlineMatch).result.is_empty():
 			result_modal.present({"win": "MATCH_WIN", "loss": "MATCH_LOSS", "draw": "MATCH_DRAW"}.get((state as OnlineMatch).result, "ONLINE_UNAVAILABLE"))
 	else:
@@ -367,17 +374,22 @@ func _sync_buttons() -> void:
 			rect = Design.ONLINE_TAKE_RECT
 		else:
 			rect = Design.LIVE_CONTROLS[key]
-		if key == "CHAT" or key in ["DEAL", "BACK_SETUP"]:
+		if key in ["CHAT", "DEAL", "BACK_SETUP", "PASS", "TAKE", "ONLINE_TRANSFER"]:
 			rect.position.y += extra_height
-		elif key in ["PASS", "TAKE", "UNDO", "ONLINE_TRANSFER"]:
-			rect.position.y += extra_height * 0.22
+		elif key == "UNDO":
+			rect.position.y += extra_height * 0.55
+		if key in ["CHAT", "RULES"]:
+			rect.position.x += side_space
 		if key not in ["EXIT", "SOUND"]:
 			button.position = rect.position
 		button.disabled = (key == "DEAL" and not state is OnlineMatch and manat < _entry_fee()) or (key == "PASS" and preview == "full")
 		if state is OnlineMatch and key in ["PASS", "TAKE"]:
 			button.disabled = online.pending
 		if button is ActionButton:
-			button.set_content(tr(key), COLLECT_ICON if key == "TAKE" else PASS_ICON)
+			var icon: Texture2D = {"TAKE": COLLECT_ICON, "PASS": PASS_ICON, "ONLINE_TRANSFER": TRANSFER_ICON}[key]
+			button.set_content(tr(key), icon)
+			button.caption.add_theme_font_size_override("font_size",
+				Design.SHELL_BODY_SIZE if rect.size.x <= Design.ONLINE_TRANSFER_RECT.size.x else Design.ACTION_FONT_SIZE)
 			button.size = rect.size
 			continue
 		if setup:
@@ -413,6 +425,7 @@ func _reset(show_shell := true) -> void:
 	result_modal.dismiss()
 	free_practice = false
 	online.stop()
+	seat_faces.clear()
 	lobby_api.stop()
 	lobby.hide()
 	lobby.room_code = ""
@@ -504,9 +517,19 @@ func _start_online(kind: String, options: Dictionary) -> void:
 	props.reroll()
 	deal_progress = 1.0
 	lobby.show()
-	online.start(kind, options)
+	online.start(kind, options, lobby.portrait.thumbnail())
+
+func _receive_portrait(view: Dictionary) -> void:
+	var seat := int(view.get("seat",-1))
+	if seat >= 0 and seat < 6:
+		seat_faces[seat] = lobby.portrait.remote(view)
+		queue_redraw()
 
 func _show_private_lobby(view: Dictionary) -> void:
+	for seat in view.occupied.size():
+		if not view.occupied[seat]:
+			seat_faces.erase(seat)
+	view.faces = seat_faces
 	lobby.show_room(view)
 	_sync_buttons()
 
@@ -559,7 +582,7 @@ func _animate_online_snapshot(match_state: OnlineMatch, old_center: Array, old_h
 		if card in old_hand:
 			continue
 		var previous_slot := old_center.find(card)
-		var from: Vector2 = LAYOUT.stock if previous_slot < 0 else _table_position(previous_slot)
+		var from: Vector2 = _stock_at() if previous_slot < 0 else _table_position(previous_slot)
 		_online_flight(card, from, _hand_pose(i, card).origin,
 			0.75 if previous_slot < 0 else _played_card_scale(), _hand_scale(), i * 24 if initial else 0)
 	if state.center.is_empty() and not old_center.is_empty():
@@ -579,7 +602,7 @@ func _animate_online_snapshot(match_state: OnlineMatch, old_center: Array, old_h
 			var seat := int(public_seat.seat)
 			var old_count := int(old_seats[seat].card_count) if seat < old_seats.size() else 0
 			if seat != match_state.seat and int(public_seat.card_count) > old_count:
-				_online_flight("@%d" % seat, LAYOUT.stock, _online_seat_origin(seat), 0.75, 0.42, seat * 24)
+				_online_flight("@%d" % seat, _stock_at(), _online_seat_origin(seat), 0.75, 0.42, seat * 24)
 
 func _online_flight(card: String, from: Vector2, to: Vector2, from_scale: float,
 		to_scale: float, delay := 0) -> void:
@@ -725,29 +748,37 @@ func _take() -> void:
 	_sync_buttons()
 
 func set_playfield(playfield_size: Vector2) -> void:
-	hand_width = minf(playfield_size.x, Design.WIDTH)
-	var next_extra := maxf(0.0, playfield_size.y - Design.HEIGHT)
-	if not is_equal_approx(next_extra, extra_height):
-		extra_height = next_extra
-		result_modal.fit_playfield(Design.HEIGHT + extra_height)
-		_sync_buttons()
+	hand_width = maxf(playfield_size.x, Design.WIDTH)
+	side_space = (hand_width - Design.WIDTH) * 0.5
+	extra_height = maxf(0.0, playfield_size.y - Design.HEIGHT)
+	header_icons.position.x = 12 - side_space
+	result_modal.fit_playfield(Design.HEIGHT + extra_height, hand_width)
+	_fit_terrace()
+	_sync_buttons()
+
+func _fit_terrace() -> void:
+	var extent := Vector2(hand_width, Design.HEIGHT + extra_height - 94)
+	velvet_background.position = Vector2(-side_space, 0)
+	velvet_background.size = extent
+	velvet_material.set_shader_parameter("panel_size", extent)
+	props.fit_terrace(extent, side_space)
 
 func _hand_pose(index: int, card: String) -> Transform2D:
 	var count := state.hand.size()
-	var lift := 9.0 if state.can_play(card) else 0.0
+	var lift := 24.0 if state.can_play(card) and state.phase == Phase.DEFEND else (9.0 if state.can_play(card) else 0.0)
 	if card == selected:
 		lift += 16.0 * selected_mix
 	var centered := index - (count - 1) * 0.5
 	var footprint := Deck.SURFACE_BOUNDS.size
 	var card_bounds := footprint.x * cos(Design.HAND_TILT) + footprint.y * sin(Design.HAND_TILT)
 	var span := hand_width - card_bounds * _hand_scale() - 2 * Design.HAND_SIDE_CLEARANCE
-	var gap := minf(Deck.SIZE.x, span / maxf(1, count - 1))
+	var gap := minf(Deck.SIZE.x * _hand_scale(), span / maxf(1, count - 1))
 	var spread := centered / maxf(1.0, (count - 1) * 0.5)
 	var at := Design.HAND_CENTER + Vector2(gap * centered, 14.0 * spread * spread + extra_height * 0.55 - lift)
 	return Transform2D(spread * Design.HAND_TILT, Vector2.ONE * _hand_scale(), 0.0, at)
 
 func _hand_scale() -> float:
-	return lerpf(1.0, Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size())))
+	return lerpf(1.0 + minf(side_space / 540.0, 0.18), Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size())))
 
 func _input(event: InputEvent) -> void:
 	if dialog.visible:
@@ -816,11 +847,13 @@ func _table_position(index: int) -> Vector2:
 	var pair := index >> 1
 	var row := 0 if pair < 3 else 1
 	var slot := Vector2(((pair + 1) % 3 - 1) * Design.BATTLE_COLUMN_GAP, row * Design.BATTLE_ROW_GAP)
+	if state.center.size() <= 2:
+		slot.y += 35
 	var attack_at: Vector2 = LAYOUT.play + slot + Design.ATTACK_CARD_OFFSET
 	return attack_at if index % 2 == 0 else attack_at + Design.COVER_CARD_OFFSET
 
 func _played_card_scale() -> float:
-	return Design.VELVET_PLAYED_CARD_SCALE
+	return 0.94 if state.center.size() <= 2 else Design.VELVET_PLAYED_CARD_SCALE
 
 func _animate_card(card: String, from: Vector2, to: Vector2,
 		from_scale: float, to_scale: float) -> void:
@@ -942,22 +975,13 @@ func _rival_move(previous: int) -> void:
 	current_animation.tween_callback(func(): _set_phase(Phase.DEFEND if attack else Phase.TAKE))
 
 func _build_velvet_background() -> void:
-	var arena := Design.VELVET_ARENA.grow(-8)
-	velvet_background.position = arena.position
-	velvet_background.size = arena.size
 	velvet_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	velvet_background.z_index = -2
 	velvet_background.hide()
 	animate_velvet = "--static-background" not in OS.get_cmdline_user_args()
 	velvet_material.shader = VELVET_SHADER
-	velvet_material.set_shader_parameter("artwork", load(VELVET_ART_PATH))
-	velvet_material.set_shader_parameter("felt", Color("#EEF1F6"))
-	velvet_material.set_shader_parameter("panel_size", arena.size)
-	velvet_material.set_shader_parameter("table_center", Design.VELVET_TABLE_CENTER)
-	velvet_material.set_shader_parameter("table_radii", Design.VELVET_TABLE_RADII)
-	velvet_material.set_shader_parameter("wood", Design.VELVET_TABLE_WOOD)
-	velvet_material.set_shader_parameter("rim", Design.VELVET_TABLE_RIM)
-	velvet_material.set_shader_parameter("velvet", Color("#F7F4EE"))
+	velvet_material.set_shader_parameter("artwork", Art.TABLE)
+	_fit_terrace()
 	velvet_material.set_shader_parameter("animate_light", animate_velvet)
 	props.animate_steam = animate_velvet
 	velvet_background.material = velvet_material
@@ -978,12 +1002,6 @@ func _check_background_performance(delta: float) -> void:
 func _box(rect: Rect2, color: Color, radius: int) -> void:
 	draw_style_box(Deck.box(color, radius), rect)
 
-func _outline(rect: Rect2, color: Color, radius: int, width: int = 1) -> void:
-	var style := Deck.box(Color.TRANSPARENT, radius)
-	style.set_border_width_all(width)
-	style.border_color = color
-	draw_style_box(style, rect)
-
 func _label(value: String, at: Vector2, size: int, color: Color, centered := false, type: Font = font) -> void:
 	var bearing := type.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 2.0 if centered else 0.0
 	draw_string(type, at - Vector2(bearing, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
@@ -996,7 +1014,7 @@ func _draw() -> void:
 		_draw_setup()
 		return
 	_draw_velvet()
-	if state.phase != Phase.COMPLETE and not state is OnlineMatch:
+	if state.phase != Phase.COMPLETE and scenario_mode:
 		_draw_tokens()
 	_draw_stock()
 	_draw_discard()
@@ -1052,6 +1070,9 @@ func _draw_tokens() -> void:
 	ChipBadge.draw_badge(self, frame, tokens)
 
 func _draw_velvet() -> void:
+	var edge := Design.HEIGHT + extra_height - 94
+	draw_rect(Rect2(-side_space, edge, hand_width, 94), Design.VELVET_TABLE_SURFACE)
+	draw_line(Vector2(-side_space, edge), Vector2(Design.WIDTH + side_space, edge), Design.PAPER_EDGE, 3.0)
 	MemberStyle.table(self)
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
@@ -1062,7 +1083,9 @@ func _draw_velvet() -> void:
 		mode = (state as OnlineMatch).mode
 		entry = (state as OnlineMatch).entry
 	var table_title := "%d · %s" % [entry, tr("TRANSFER_SHORT" if mode == "perevodnoy" else "PODKIDNOY")]
-	if state is OnlineMatch and (state as OnlineMatch).is_watching():
+	if free_practice:
+		table_title = tr("GAME_TRAINING")
+	elif state is OnlineMatch and (state as OnlineMatch).is_watching():
 		table_title = tr("ONLINE_SPECTATOR")
 	elif not lobby.room_code.is_empty():
 		table_title = lobby.room_code
@@ -1071,34 +1094,26 @@ func _draw_velvet() -> void:
 	var coin: Texture2D = Craft.ICONS.CHIP
 	draw_texture_rect(coin, Rect2(center + Vector2(-70, -10), Vector2(19, 19)), false, PALETTE.fiş)
 	_label(table_title, center + Vector2(8, 5), 13, PALETTE.ink, true, DISPLAY_FONT)
-	var arena := Design.VELVET_ARENA
-	_outline(arena, Color("#D6C29F"), 44)
-	_outline(arena.grow(-8), Color("#FFFFFF", 0.8), 36)
 	if state is OnlineMatch and not (state as OnlineMatch).seats.is_empty():
 		for seat_view in (state as OnlineMatch).seats:
 			_draw_online_seat(seat_view)
 	else:
-		_draw_profile(LAYOUT.rival_profile, false)
-		_draw_profile(LAYOUT.your_profile, true)
-		_draw_rival_cards()
+		Terrace.seat(self, LAYOUT.rival_profile, 1, tr("OPPONENT"), state.rival_count,
+			state.phase == Phase.RIVAL, "", false, true)
+		if not scenario_mode:
+			Terrace.seat(self, _local_origin(), 0, tr("YOU"), state.hand.size(),
+				false, "", true, false)
+
+func _local_origin() -> Vector2:
+	return Terrace.seat_origin(0, 0, 2, hand_width, Design.HEIGHT + extra_height)
 
 func _online_seat_origin(seat: int) -> Vector2:
 	var match_state := state as OnlineMatch
 	if seat < 0 or match_state.seats.is_empty():
 		return LAYOUT.rival_cards
-	if seat == match_state.seat:
-		return Vector2(Design.WIDTH / 2.0, Design.ONLINE_LOCAL_SEAT_Y + extra_height * 0.22)
-	var remote_count := match_state.seats.size() - int(match_state.seat >= 0)
-	var relative := seat if match_state.seat < 0 else posmod(seat - match_state.seat - 1, match_state.seats.size())
-	var rows := 1 if remote_count <= 3 else 2
-	var first_row := ceili(float(remote_count) / rows)
-	var row := int(relative >= first_row)
-	var count := first_row if row == 0 else remote_count - first_row
-	var column := relative - row * first_row
-	return Vector2(Design.WIDTH * 0.5 + (column - (count - 1) * 0.5) * Design.ONLINE_SEAT_GAP,
-		Design.ONLINE_SEAT_ROWS[row])
+	return Terrace.seat_origin(seat, match_state.seat, match_state.seats.size(),
+		hand_width, Design.HEIGHT + extra_height)
 
-# Online clocks show whole seconds. Schedule only the earliest visible change.
 func _clock_seconds(deadline: int) -> int:
 	var remaining := maxi(0, deadline - Time.get_ticks_msec())
 	var seconds := ceili(remaining / 1000.0)
@@ -1113,19 +1128,24 @@ func _draw_online_seat(view: Dictionary) -> void:
 	var seat := int(view.seat)
 	var at := _online_seat_origin(seat)
 	var active := match_state.active_seat == seat and state.phase != Phase.COMPLETE
-	var area := Rect2(at - Design.ONLINE_SEAT_SIZE / 2.0, Design.ONLINE_SEAT_SIZE)
-	_box(area, PALETTE.primary if active else PALETTE.panel, LAYOUT.radius)
-	var ink: Color = Color.WHITE if active else PALETTE.ink
-	var name := tr("YOU") if seat == match_state.seat else tr("LOBBY_SEAT") % (seat + 1)
+	var local := seat == match_state.seat
+	var nickname := str(view.get("nickname", "")).strip_edges()
+	if nickname.begins_with("Paqon_"):
+		nickname = nickname.trim_prefix("Paqon_")
+	var label := tr("YOU") if local else (nickname if not nickname.is_empty() else tr("LOBBY_SEAT") % (seat + 1))
 	if view.get("bot", false):
-		name = tr("ONLINE_BOT") % (seat + 1)
-	if seat == match_state.seat:
-		AvatarFrame.decorate(self, at + Vector2(-42, -8), 15)
-	var seat_icon := "YOU" if seat == match_state.seat else "OPPONENT"
-	Craft.icon(self, seat_icon, at + Vector2(-42, -8), Design.ACTION_ICON_SIZE)
-	_label(name, at + Vector2(-10, -3), Design.TIMER_FONT_SIZE, ink, true)
-	draw_texture_rect(RULE_CARDS, Rect2(at + Vector2(15, -17), Vector2.ONE * Design.PHASE_ICON_SIZE), false, ink)
-	_label(str(view.card_count), at + Vector2(42, -3), Design.TIMER_FONT_SIZE, ink, true)
+		label = tr("ONLINE_BOT") % (seat + 1)
+	var rivals := match_state.seats.size() - int(match_state.seat >= 0)
+	var portrait := 0 if local else posmod(seat - match_state.seat - 1, match_state.seats.size()) + 1
+	if match_state.seat < 0:
+		portrait = seat
+	var role := str(view.get("role", ""))
+	if role == "finished":
+		label = tr("ONLINE_FINISHED")
+	if role == "empty":
+		label = tr("LOBBY_EMPTY")
+	Terrace.seat(self, at, portrait, label, int(view.card_count), active,
+		role, local, rivals <= 3, seat_faces.get(seat))
 
 func _draw_clocks() -> void:
 	next_clock_draw = 0
@@ -1146,68 +1166,35 @@ func _draw_online_clock(view: Dictionary) -> void:
 	var seat := int(view.seat)
 	var at := _online_seat_origin(seat)
 	var active := match_state.active_seat == seat and state.phase != Phase.COMPLETE
-	var ink: Color = Color.WHITE if active else PALETTE.ink
-	var role := str(view.role)
-	var role_label := tr({"attacker": "ATTACK", "defender": "DEFEND", "thrower": "ONLINE_THROWER",
-		"finished": "ONLINE_FINISHED", "empty": "LOBBY_EMPTY"}.get(role, "ONLINE_WAITING_SEAT"))
 	var deadline := int(view.get("disconnect_deadline_ms", 0))
 	if deadline > 0:
-		var local_deadline := match_state.received_ms + deadline - match_state.server_time_ms
-		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), _clock_seconds(local_deadline)]
-	if active and turn_deadline > 0 and deadline == 0:
-		var seconds := _clock_seconds(turn_deadline)
-		clock_layer.draw_texture_rect(TIMER_ICON, Rect2(at + Vector2(-45, 3), Vector2.ONE * Design.TIMER_ICON_SIZE), false)
-		role_label = "%s · %d" % [tr("DEFEND" if role == "defender" else "ATTACK"), seconds]
-		_clock_label(role_label, at + Vector2(8, 15), 12, ink)
-	else:
-		_clock_label(role_label, at + Vector2(0, 15), 11, ink)
+		var limit := match_state.received_ms + deadline - match_state.server_time_ms
+		var chip := Rect2(at + Vector2(-59, -24), Vector2(118, 24))
+		clock_layer.draw_style_box(Design.pearl_panel(), chip)
+		_clock_label("%s · %d" % [tr("ONLINE_DISCONNECT"), _clock_seconds(limit)],
+			at + Vector2(0, -7), 12, PALETTE.ink)
+	elif active and turn_deadline > 0:
+		_draw_profile_clock(seat == match_state.seat)
 
 func _your_turn() -> bool:
 	return state.phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]
 
-func _draw_rival_cards() -> void:
-	var rival_count := (state as OnlineMatch).remote_rival if state is OnlineMatch else state.rival_count
-	var count := mini(rival_count, 6)
-	var appear := clampf(deal_progress * 1.5 - 0.10, 0.0, 1.0)
-	for i in count:
-		var at: Vector2 = LAYOUT.rival_cards + Vector2((i - (count - 1) * 0.5) * 14, 0)
-		Deck.draw_card(self, "", LAYOUT.stock.lerp(at, appear), 0.0, 0.55)
-
-func _draw_profile(at: Vector2, yours: bool) -> void:
-	var active := _your_turn() if yours else state.phase == Phase.RIVAL
-	var name_key := "YOU" if yours else "OPPONENT"
-	var halo := Color(PALETTE.accent, 0.20) if active else Design.SHADOW
-	draw_circle(at, 19, halo, true, -1, true)
-	Craft.icon(self, name_key, at, 40)
-	var avatar := Rect2(at - Vector2(22, 22), Vector2(44, 44))
-	AvatarFrame.draw_frame(self, avatar, yours)
-	_label(tr(name_key), at + Vector2(27, 5), 14, PALETTE.ink)
-	if not yours:
-		var rival_count := (state as OnlineMatch).remote_rival if state is OnlineMatch else state.rival_count
-		var count_rect := Rect2(at + Vector2(27, -16), Vector2(43, 22))
-		draw_style_box(Design.pearl_panel(), count_rect)
-		draw_texture_rect(RULE_CARDS, Rect2(count_rect.position + Vector2(4, 4), Vector2(14, 14)), false, PALETTE.accent)
-		_label(str(rival_count), count_rect.position + Vector2(35, 15), 12, PALETTE.ink, true)
-
 func _draw_profile_clock(yours: bool) -> void:
-	var at: Vector2 = LAYOUT.your_profile if yours else LAYOUT.rival_profile
-	var name_key := "YOU" if yours else "OPPONENT"
-	var remaining := clampi(turn_deadline - Time.get_ticks_msec(), 0, _turn_limit_ms())
-	if remaining > 0:
-		next_clock_draw = mini(turn_deadline, Time.get_ticks_msec() + 50)
-	var fraction := float(remaining) / _turn_limit_ms()
-	clock_layer.draw_arc(at, 24, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
-	var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
-	var time_text := tr("SECONDS") % ceili(remaining / 1000.0)
-	var text_width := DISPLAY_FONT.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		Design.TIMER_FONT_SIZE).x
-	var width := ceilf(text_width) + 2 * Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
-	Craft.draw_timer_pill(clock_layer, Rect2(position, Vector2(width, Design.TIMER_HEIGHT)))
-	var icon_at := position + Vector2(Design.TIMER_PADDING, (Design.TIMER_HEIGHT - Design.TIMER_ICON_SIZE) / 2.0)
-	clock_layer.draw_texture_rect(TIMER_ICON, Rect2(icon_at, Vector2.ONE * Design.TIMER_ICON_SIZE), false, PALETTE.accent)
-	var label_x := Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
-	clock_layer.draw_string(DISPLAY_FONT, position + Vector2(label_x, Design.TIMER_BASELINE),
-		time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.TIMER_FONT_SIZE, PALETTE.ink)
+	var seconds := _clock_seconds(turn_deadline)
+	if yours and _your_turn():
+		if buttons.UNDO.visible or not online_status.is_empty():
+			return
+		var timer := _phase_at() + Vector2(77, 0)
+		if seconds <= 5:
+			clock_layer.draw_circle(timer, 18, Design.RED_CARD, true, -1, true)
+		_clock_label(str(seconds), timer + Vector2(0, 5), 15, Color.WHITE)
+	else:
+		var at: Vector2 = LAYOUT.rival_profile
+		if state is OnlineMatch:
+			at = _online_seat_origin((state as OnlineMatch).active_seat)
+		var center := at + Vector2(45, -10)
+		clock_layer.draw_circle(center, 14, PALETTE.press, true, -1, true)
+		_clock_label(str(seconds), center + Vector2(0, 5), 13, Color.WHITE)
 
 func _sound_label() -> String:
 	return "SOUND_OFF" if AudioServer.is_bus_mute(0) else "SOUND_ON"
@@ -1232,20 +1219,6 @@ func _leave_table() -> void:
 		if online.send_command(state, "leave"):
 			return
 	_reset()
-
-func _show_account() -> void:
-	if GuestIdentity.provider == "google":
-		dialog.present(tr("ACCOUNT"), tr("ACCOUNT_GOOGLE") % GuestIdentity.nickname, dialog.ACCOUNT)
-		dialog.add_action(tr("CLOSE"), dialog.BACK, Callable(), true)
-		return
-	var account_name := GuestIdentity.nickname
-	var message := tr("ACCOUNT_GUEST") if account_name.is_empty() else tr("ACCOUNT_NICKNAME") % account_name
-	if not GuestIdentity.android_available():
-		message = tr("ACCOUNT_ANDROID_ONLY")
-	dialog.present(tr("ACCOUNT"), message, dialog.ACCOUNT, true)
-	dialog.add_action(tr("GUEST_CONTINUE"), dialog.ACCOUNT, GuestIdentity.ensure_identity, true)
-	dialog.add_action(tr("GOOGLE_CONTINUE"), dialog.ACCOUNT, _google_sign_in, false, not GuestIdentity.android_available())
-	dialog.add_action(tr("CLOSE"), dialog.BACK)
 
 func _google_sign_in() -> void:
 	google_prompt_pending = true
@@ -1273,10 +1246,13 @@ func _on_account_ready(_uid: String, account_name: String) -> void:
 	if google_prompt_pending and GuestIdentity.provider == "google":
 		google_prompt_pending = false
 		if state.phase == Phase.READY:
-			_show_account()
+			lobby._show_page("account")
 
 func _show_rules() -> void:
-	var message := tr("RULES_BODY" if scenario_mode or not preview.is_empty() else "MATCH_RULES_BODY")
+	var message := tr("RULES_BODY")
+	if not scenario_mode and preview.is_empty():
+		message = "\n\n".join([tr("GAME_RULE_ATTACK"), tr("GAME_RULE_DEFEND"),
+			tr("PASS") + " · " + tr("GAME_RULE_PASS"), tr("TAKE") + " · " + tr("GAME_RULE_TAKE")])
 	dialog.present(tr("RULES"), message, dialog.RULES)
 	dialog.add_action(tr("CLOSE"), dialog.BACK, Callable(), true)
 
@@ -1287,18 +1263,14 @@ func _draw_hud_icon(button: Button, key: String) -> void:
 		center.y += 1.0
 	button.draw_style_box(Design.pearl_panel("pressed" if button.button_pressed else "normal"),
 		Rect2(Vector2.ZERO, button.size))
-	Craft.icon(button, icon, center, 27)
+	Craft.icon(button, icon, center, 38)
 
 func _draw_discard() -> void:
-	var at := Design.DISCARD_AT
-	var zone := Rect2(at - Vector2(38, 43), Vector2(76, 86))
-	draw_style_box(Design.pearl_panel(), zone)
-	draw_texture_rect(Craft.BITO, Rect2(at - Vector2(24, 32), Vector2(48, 64)), false)
-	var discard_count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
-	for i in mini(discard_count, 3):
-		Deck.draw_card(self, "", at + Vector2(0, 2 - i * 3), 0.09, 0.59)
-	var count := "" if discard_count == 0 else " · %d" % discard_count
-	_label(tr("BITO") + count, at + Vector2(0, 54), 13, PALETTE.ink, true, DISPLAY_FONT)
+	var count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
+	Terrace.discard(self, Design.DISCARD_AT + Vector2(side_space, 0), count)
+
+func _stock_at() -> Vector2:
+	return LAYOUT.stock - Vector2(side_space, 0)
 
 func _draw_stock() -> void:
 	var trump := Scenario.TRUMP
@@ -1311,29 +1283,25 @@ func _draw_stock() -> void:
 		trump = (state as Podkidnoy).trump
 	if trump.is_empty():
 		return
+	var at := _stock_at()
+	if count > 0:
+		Terrace.engraving(self, at + Vector2(0, -68), str(count), true)
 	if count == 0:
-		_label(tr("TRUMP") + " " + trump.right(1), LAYOUT.stock, 14, PALETTE.ink, true)
-		return
-	if count == 1 and (state is OnlineMatch or state is Podkidnoy):
-		Deck.draw_card(self, trump, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
+		Deck.draw_suit(self, trump.right(1), at, 26, Design.RED_CARD if trump.right(1) in ["♥", "♦"] else PALETTE.ink)
+		_label(tr("TRUMP"), at + Vector2(0, 34), 15, PALETTE.engraving, true)
+	elif count == 1 and (state is OnlineMatch or state is Podkidnoy):
+		Deck.draw_card(self, trump, at, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 	else:
-		Deck.draw_stock(self, trump, count, LAYOUT.stock, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
-	var count_rect := Rect2(LAYOUT.stock + Vector2(-22, -62), Vector2(44, 23))
-	draw_style_box(Design.action_panel(), count_rect)
-	_label(str(count), count_rect.get_center() + Vector2(0, 5), 13, Color.WHITE, true)
+		Deck.draw_stock(self, trump, at, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 
-func _draw_phase_badge(key: String) -> void:
-	var rect := Rect2(LAYOUT.phase - Vector2(19, 19), Vector2(38, 38))
-	draw_style_box(Design.pearl_panel(), rect)
-	var icon_at := rect.position + Vector2(7, 7)
-	draw_texture_rect(SWORD_ICON if key == "ATTACK" else SHIELD_ICON,
-		Rect2(icon_at, Vector2.ONE * 24.0), false, PALETTE.accent)
+func _phase_at() -> Vector2:
+	return LAYOUT.phase + Vector2(0, extra_height * 0.48)
 
 func _draw_center() -> void:
 	var phase := state.phase
 	if phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]:
-		var key := "ATTACK" if phase == Phase.ATTACK else "DEFEND"
-		_draw_phase_badge(key)
+		if not buttons.UNDO.visible and online_status.is_empty():
+			Terrace.phase(self, _phase_at(), phase != Phase.ATTACK, turn_deadline > 0)
 	var result := online_status
 	if result.is_empty() and phase == Phase.COMPLETE:
 		result = "TIMEOUT" if timed_out else "DONE"
@@ -1346,7 +1314,7 @@ func _draw_center() -> void:
 		if state is OnlineMatch and (state as OnlineMatch).seat < 0 and online_status.is_empty():
 			var match_state := state as OnlineMatch
 			title = tr("MATCH_DRAW") if match_state.result == "draw" else tr("ONLINE_WATCH_LOSER") % (match_state.loser + 1)
-		var at: Vector2 = LAYOUT.phase
+		var at := _phase_at()
 		var width := font.get_string_size(title, 0, -1, 14).x + 28
 		_box(Rect2(at.x - width / 2, at.y - 17, width, 25), PALETTE.bg, 12)
 		_label(title, at, 14, PALETTE.ink, true)
@@ -1360,13 +1328,6 @@ func _draw_hand() -> void:
 	var card_count := state.hand.size()
 	if not hint_override.is_empty():
 		_label(tr(hint_override), LAYOUT.hint + Vector2(0, extra_height * 0.72), 14, PALETTE.ink, true)
-	if not state is OnlineMatch or (state as OnlineMatch).seats.is_empty():
-		var count_text := tr("COUNT") % card_count
-		var badge := Design.HAND_COUNT_BADGE
-		badge.position.y += extra_height * 0.55
-		draw_style_box(Design.pearl_panel(), badge)
-		draw_texture_rect(CARD_COUNT_ICON, Rect2(badge.position + Vector2(7, 7), Vector2.ONE * 18), false, PALETTE.accent)
-		_label(count_text, badge.position + Vector2(31, 20), 13, PALETTE.ink)
 	for i in card_count:
 		var card := state.hand[i]
 		if card == selected or card == flying_card or online_flights.has(card):
@@ -1375,7 +1336,7 @@ func _draw_hand() -> void:
 		var origin := pose.origin
 		if phase == Phase.DEALING:
 			var progress := clampf(deal_progress * 1.8 - i * 0.65 / card_count, 0.0, 1.0)
-			origin = LAYOUT.stock.lerp(origin, ease(progress, 0.5))
+			origin = _stock_at().lerp(origin, ease(progress, 0.5))
 		var pickup_index := i - (card_count - pickup_origin.size())
 		var card_scale := _hand_scale()
 		if pickup_index >= 0:

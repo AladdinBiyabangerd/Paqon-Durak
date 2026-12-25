@@ -17,6 +17,7 @@ const ART_VIEWBOX := 96.0
 
 @onready var anchors: Array[Marker2D] = [$"../LeftRim", $"../RightRim"]
 var animate_steam := true
+var cup := Vector2.ZERO
 var slots: Array[int] = [-1, -1]
 var previews: Array[Vector2i] = []
 
@@ -26,8 +27,14 @@ func _ready() -> void:
 		var radial := Vector2.from_angle(Design.PROP_RIM_ANGLES[i])
 		anchors[i].position = table_center + radial * Design.VELVET_TABLE_RADII * Design.PROP_RIM_INSET
 
+func fit_terrace(extent: Vector2, margin: float) -> void:
+	var scale_factor := maxf(extent.x / 1024.0, extent.y / 1536.0)
+	var source := Vector2(1024, 1536) * scale_factor
+	cup = (extent - source) * Vector2(0.36, 0.35) + Vector2(270, 432) * scale_factor - Vector2(margin, 0)
+	queue_redraw()
+
 func _process(_delta: float) -> void:
-	if visible and animate_steam and 0 in slots:
+	if visible and animate_steam:
 		queue_redraw()
 
 func preview_next() -> void:
@@ -54,21 +61,17 @@ func reroll() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	for i in slots.size():
-		var prop := slots[i]
-		if prop < 0:
-			continue
-		var origin: Vector2 = anchors[i].position - ART_CENTER[prop] / ART_VIEWBOX * Design.PROP_SIZE
-		var warmth := Design.PROP_LEFT_LIGHT if i == 0 else Design.PROP_RIGHT_LIGHT
-		var extent := Design.PROP_SIZE
-		var shadow_at := origin + Vector2(extent.x * 0.5, extent.y * 0.84)
-		draw_set_transform(shadow_at, 0.0, Vector2(1.0, 0.24))
-		draw_circle(Vector2.ZERO, 18.0, Color(0.13, 0.15, 0.20, 0.16), true, -1.0, true)
-		draw_set_transform(Vector2.ZERO)
-		var tint := Color.WHITE.lerp(Color("#D6C29F"), warmth)
-		draw_texture_rect(ART[prop], Rect2(origin, extent), false, tint)
-		if prop == 0:
-			_draw_steam(origin)
+	_draw_steam(cup - Vector2(34, 12))
+	# Tea and baklava are already on the terrace. Only draw small optional accessories.
+	var prop := slots[0]
+	if prop < 2:
+		return
+	var at := Vector2(216, 278)
+	var extent := Design.PROP_SIZE * 0.75
+	draw_set_transform(at + Vector2(0, 11), 0, Vector2(1.0, 0.24))
+	draw_circle(Vector2.ZERO, 18, Design.SHADOW, true, -1, true)
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect(ART[prop], Rect2(at - extent * 0.5, extent), false)
 
 func _draw_steam(origin: Vector2) -> void:
 	var seconds := Time.get_ticks_msec() * 0.001 if animate_steam else 0.4

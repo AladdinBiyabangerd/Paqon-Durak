@@ -6,10 +6,10 @@ uid="uid://bsbbi4n3jmkjr"
 
 [deps]
 
-files=["res://assets/mətn.az.translation"]
+files=["res://assets/mətn.az.translation", "res://assets/mətn.en.translation", "res://assets/mətn.ru.translation", "res://assets/mətn.tr.translation"]
 
 source_file="res://assets/mətn.csv"
-dest_files=["res://assets/mətn.az.translation"]
+dest_files=["res://assets/mətn.az.translation", "res://assets/mətn.en.translation", "res://assets/mətn.ru.translation", "res://assets/mətn.tr.translation"]
 
 [params]
 
