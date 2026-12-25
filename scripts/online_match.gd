@@ -1,5 +1,6 @@
 extends "res://scripts/scenario.gd"
 
+var chat_enabled := false
 var seat := 0
 var seats: Array = []
 var sources: Array = []
@@ -26,6 +27,7 @@ func apply_snapshot(view: Dictionary) -> void:
 	server_time_ms = int(view.get("server_time_ms", Time.get_unix_time_from_system() * 1000.0))
 	received_ms = Time.get_ticks_msec()
 	seat = int(view.get("seat", 0))
+	chat_enabled = view.get("chat", false) and seat >= 0
 	seats = view.get("seats", [])
 	sources = view.get("center_sources", [])
 	transfers = view.get("transfer_legal", [])

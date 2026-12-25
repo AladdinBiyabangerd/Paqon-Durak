@@ -10,6 +10,7 @@ const DECK_SIZES := [24, 36, 52]
 var trump := ""
 var attacker := PLAYER
 var round_limit := 0
+var pending_slot := -1
 var collecting := false
 var winner := -1
 var transfer_mode := false
@@ -61,7 +62,13 @@ func active_seat() -> int:
 	return attacker if collecting else (1 - attacker if defending() else attacker)
 
 func defending() -> bool:
-	return not collecting and center.size() % 2 == 1
+	return not collecting and uncovered() >= 0
+
+func uncovered() -> int:
+	for index in range(0, center.size(), 2):
+		if index + 1 == center.size() or center[index + 1].is_empty():
+			return index
+	return -1
 
 func can_pass_round(seat: int) -> bool:
 	return winner == -1 and seat == attacker and not center.is_empty() and not defending()
@@ -72,9 +79,12 @@ func can_take_round(seat: int) -> bool:
 func can_transfer(card: String, seat: int) -> bool:
 	if not transfer_mode or seat != 1 - attacker or not defending() or center.is_empty():
 		return false
-	if rank_value(card) != rank_value(center[0]) or center.size() != 1:
+	if rank_value(card) != rank_value(center[0]) or not cards_at(seat).has(card):
 		return false
-	return round_limit > 1
+	for index in range(1, center.size(), 2):
+		if not center[index].is_empty():
+			return false
+	return (center.size() + 3) / 2 <= mini(HAND_SIZE, cards_at(attacker).size())
 
 func turn_phase() -> int:
 	if winner != -1:
@@ -92,7 +102,7 @@ func legal(card: String, seat: int) -> bool:
 	if defending():
 		if can_transfer(card, seat):
 			return true
-		var attack: String = center.back()
+		var attack: String = center[uncovered()]
 		if suit_of(card) == suit_of(attack):
 			return rank_value(card) > rank_value(attack)
 		return suit_of(card) == suit_of(trump)
@@ -108,10 +118,11 @@ func legal(card: String, seat: int) -> bool:
 func play(card: String) -> bool:
 	if not can_play(card):
 		return false
-	if defending() and can_transfer(card, PLAYER):
+	if can_transfer(card, PLAYER) and suit_of(card) != suit_of(trump):
 		opponent_transfer(card, PLAYER)
 		phase = Phase.RIVAL
 		return true
+	pending_slot = uncovered() + 1 if defending() else center.size()
 	pending_phase = phase
 	pending_hand_index = hand.find(card)
 	_place(card, PLAYER)
@@ -139,10 +150,20 @@ func undo_play() -> String:
 		return ""
 	if collecting:
 		center.pop_back()
+	if pending_slot < center.size() - 1:
+		var card := center[pending_slot]
+		center[pending_slot] = ""
+		hand.insert(pending_hand_index, card)
+		pending_hand_index = -1
+		phase = pending_phase
+		return card
 	return super.undo_play()
 
 func _place(card: String, seat: int) -> void:
 	cards_at(seat).erase(card)
+	if defending() and uncovered() + 1 < center.size():
+		center[uncovered() + 1] = card
+		return
 	center.append(card)
 	if collecting:
 		center.append("")
@@ -162,15 +183,10 @@ func choose_bot_card() -> String:
 	return best
 
 func choose_bot_transfer() -> String:
-	if not transfer_mode or center.size() != 1 or not defending():
-		return ""
-	var matching := opponent.filter(func(card: String): return rank_value(card) == rank_value(center[0]))
-	if matching.is_empty() or round_limit <= 1:
-		return ""
-	# Transfer only when the bot can make the new defender's limit work; prefer
-	# keeping a low-value matching card over spending a trump on a transfer.
-	matching.sort_custom(func(a: String, b: String): return rank_value(a) < rank_value(b))
-	return matching[0]
+	for card in opponent:
+		if can_transfer(card, BOT):
+			return card
+	return ""
 
 func play_bot(card: String) -> bool:
 	if not legal(card, BOT):
@@ -197,11 +213,10 @@ func pass_round(seat: int) -> bool:
 			else:
 				discard.append(card)
 	center.clear()
-	if not collecting:
-		for draw_seat in [attacker, 1 - attacker]:
-			var cards := cards_at(draw_seat)
-			while cards.size() < HAND_SIZE and not stock.is_empty():
-				cards.append(stock.pop_front())
+	for draw_seat in [attacker, 1 - attacker]:
+		var cards := cards_at(draw_seat)
+		while cards.size() < HAND_SIZE and not stock.is_empty():
+			cards.append(stock.pop_front())
 	if stock.is_empty():
 		var player_out := hand.is_empty()
 		var bot_out := opponent.is_empty()

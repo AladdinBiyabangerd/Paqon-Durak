@@ -189,3 +189,15 @@ SHELL_PLAYER_COUNT,%d nəfər
 SHELL_WAIT_FOR_PLAYER,Başlamaq üçün ən azı iki oyunçu lazımdır.
 SHELL_ROOM_PREVIEW,Nümunə masa
 SHELL_BALANCE_PENDING,Fiş balansı hələ təsdiqlənməyib
+CHAT_HELLO,Salam!
+CHAT_LUCK,Uğurlar!
+CHAT_NICE,Əla gediş!
+CHAT_THANKS,Təşəkkürlər!
+CHAT_CONGRATS,Təbriklər!
+CHAT_AGAIN,Yenidən oynayaq!
+CHAT_GOOD,Yaxşı oyun idi!
+CHAT_BYE,Sağ ol!
+CHAT_MUTE,Söhbəti söndür
+CHAT_UNMUTE,Söhbəti aç
+CHAT_CLOSE,Bağla
+SHELL_LOW_BALANCE,Fiş çatmır. Mərci azaldın.

@@ -36,7 +36,6 @@ const SELECT_TIME := 0.12
 const DEMO_MANAT := 10
 const DEMO_TOKENS := 5
 const UNDO_TOKENS := 1
-const DEMO_TABLE_POT := 100
 const REPLY_DELAY := 3.0
 
 var preview := ""
@@ -45,6 +44,7 @@ var state: Scenario = Scenario.new()
 var online := OnlineConnection.new()
 var online_status := ""
 var lobby := LobbyShell.new()
+var dialog := preload("res://scenes/ui/components/GameDialog.gd").new()
 var result_modal := ModalShell.new()
 var lobby_api := OnlineConnection.new()
 var online_flights: Dictionary = {}
@@ -68,6 +68,7 @@ var header_icons := HBoxContainer.new()
 var font: Font = ThemeDB.fallback_font
 var selected := ""
 var hand_width := Design.WIDTH
+var chat := preload("res://scenes/ui/components/QuickChatPanel.gd").new()
 var extra_height := 0.0
 var selected_mix := 0.0
 var pointer_start := Vector2.ZERO
@@ -123,14 +124,18 @@ func _ready() -> void:
 	_add_button("EXIT", _confirm_exit)
 	_add_button("SOUND", _toggle_sound)
 	_add_button("RULES", _show_rules)
-	_add_button("CHAT", func(): pass)
+	_add_button("CHAT", chat.open)
+	chat.chosen.connect(_send_chat)
+	online.chat_received.connect(_receive_chat)
 	_add_button("BACK_SETUP", _reset)
 	_add_button("UNDO", _undo_card)
 	_add_button("ONLINE_TRANSFER", _transfer_selected)
 	_build_header_icons()
 	add_child(lobby)
 	lobby.z_index = 10
+	add_child(chat)
 	add_child(result_modal)
+	add_child(dialog)
 	result_modal.z_index = 20
 	result_modal.replay_requested.connect(_deal_or_restart)
 	result_modal.lobby_requested.connect(_reset)
@@ -155,7 +160,7 @@ func _ready() -> void:
 		if "--preview-result-" + result_kind in args:
 			_preview_result(result_kind)
 			return
-	for lobby_preview in ["practice", "open"]:
+	for lobby_preview in ["practice", "open", "create", "private"]:
 		if "--preview-lobby-" + lobby_preview in args:
 			_preview_lobby(lobby_preview)
 			return
@@ -180,6 +185,8 @@ func _process(delta: float) -> void:
 				online_flights.erase(card)
 		var transfer: Button = buttons.ONLINE_TRANSFER
 		transfer.disabled = online.pending or selected not in (state as OnlineMatch).transfers
+	elif state is Podkidnoy and buttons.ONLINE_TRANSFER.visible:
+		buttons.ONLINE_TRANSFER.disabled = not (state as Podkidnoy).can_transfer(selected, Podkidnoy.PLAYER)
 	queue_redraw()
 
 func _add_button(key: String, action: Callable) -> void:
@@ -267,12 +274,19 @@ func _turn_limit_ms() -> int:
 	return TURN_TIMES_MS[speed_option]
 
 func _sync_buttons() -> void:
+	chat.size = Vector2(Design.WIDTH, Design.HEIGHT + extra_height)
+	var can_chat := state is OnlineMatch and (state as OnlineMatch).chat_enabled and state.phase != Phase.COMPLETE
+	if not can_chat:
+		chat.clear_chat()
+	var has_transfer := state.phase == Phase.DEFEND and _has_transfer()
 	var setup := state.phase == Phase.READY
 	var watching := state is OnlineMatch and (state as OnlineMatch).seat < 0
 	velvet_background.visible = not setup
 	props.visible = not setup
 	var completed := state.phase == Phase.COMPLETE and pickup_progress >= 1.0
 	if completed:
+		if dialog.visible:
+			dialog.dismiss()
 		if state is Podkidnoy:
 			var result_key := "MATCH_LOST_TIME"
 			if not timed_out:
@@ -291,12 +305,11 @@ func _sync_buttons() -> void:
 			(setup and scenario_mode and not lobby.visible and Design.SETUP_CONTROLS.has(key))
 			or (result_controls_visible and not result_modal.visible and (key == "BACK_SETUP" or key == "DEAL"))
 			or (not setup and not lobby.visible and key in ["EXIT", "SOUND", "RULES"])
-			or (not setup and not completed and not state is OnlineMatch and key == "CHAT")
+			or (can_chat and not lobby.visible and key == "CHAT")
 			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
 			or (key == "PASS" and (_can_pass() or preview == "full"))
 			or (key == "UNDO" and _can_undo())
-			or (key == "ONLINE_TRANSFER" and state is OnlineMatch and state.phase == Phase.DEFEND
-				and not (state as OnlineMatch).transfers.is_empty())
+			or (key == "ONLINE_TRANSFER" and has_transfer)
 		)
 		if not button.visible:
 			continue
@@ -307,7 +320,7 @@ func _sync_buttons() -> void:
 			rect = Design.END_CONTROLS[0 if key == "BACK_SETUP" else 1]
 		elif key == "ONLINE_TRANSFER":
 			rect = Design.ONLINE_TRANSFER_RECT
-		elif key == "TAKE" and state is OnlineMatch and not (state as OnlineMatch).transfers.is_empty():
+		elif key == "TAKE" and has_transfer:
 			rect = Design.ONLINE_TAKE_RECT
 		else:
 			rect = Design.LIVE_CONTROLS[key]
@@ -376,6 +389,8 @@ func _sync_buttons() -> void:
 		button.queue_redraw()
 
 func _reset(show_shell := true) -> void:
+	dialog.dismiss()
+	chat.next_send = 0
 	result_modal.dismiss()
 	free_practice = false
 	online.stop()
@@ -552,7 +567,19 @@ func _online_flight(card: String, from: Vector2, to: Vector2, from_scale: float,
 	online_flights[card] = {"from": from, "to": to, "from_scale": from_scale, "to_scale": to_scale,
 		"start": start, "end": start + int(CARD_TRAVEL * 1000)}
 
+func _has_transfer() -> bool:
+	if state is OnlineMatch:
+		return not (state as OnlineMatch).transfers.is_empty()
+	if state is Podkidnoy:
+		for card in state.hand:
+			if (state as Podkidnoy).can_transfer(card, Podkidnoy.PLAYER):
+				return true
+	return false
+
 func _transfer_selected() -> void:
+	if state is Podkidnoy and (state as Podkidnoy).can_transfer(selected, Podkidnoy.PLAYER):
+		_play_selected(true)
+		return
 	if state is OnlineMatch and selected in (state as OnlineMatch).transfers:
 		online_move_origin = _hand_pose(state.hand.find(selected), selected).origin
 		_send_online_action("transfer", selected)
@@ -567,6 +594,7 @@ func _set_online_status(status: String) -> void:
 			_reset()
 			lobby.show_error(status)
 		return
+	(state as OnlineMatch).chat_enabled = false
 	online_status = status
 	turn_deadline = 0
 	selected = ""
@@ -574,6 +602,23 @@ func _set_online_status(status: String) -> void:
 	dragging = false
 	state.phase = Phase.RIVAL if online.active else Phase.COMPLETE
 	_sync_buttons()
+
+func _send_chat(reaction: String) -> void:
+	if not state is OnlineMatch or not (state as OnlineMatch).chat_enabled or state.phase == Phase.COMPLETE:
+		return
+	if online.send_chat((state as OnlineMatch).match_id, reaction):
+		chat.next_send = Time.get_ticks_msec() + 3000
+	else:
+		hint_override = "ONLINE_UNAVAILABLE"
+
+func _receive_chat(event: Dictionary) -> void:
+	if not state is OnlineMatch or state.phase == Phase.COMPLETE:
+		return
+	var current := state as OnlineMatch
+	var seat := int(event.get("seat", -1))
+	if not current.chat_enabled or event.get("match_id") != current.match_id or seat < 0 or seat >= current.seats.size():
+		return
+	chat.display(seat, str(event.get("reaction", "")), _online_seat_origin(seat), seat == current.seat)
 
 func _send_online_action(action: String, card := "") -> void:
 	if online.send_command(state, action, card):
@@ -685,12 +730,16 @@ func _hand_scale() -> float:
 	return lerpf(1.0, Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size())))
 
 func _input(event: InputEvent) -> void:
+	if dialog.visible:
+		return
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R and state.phase != Phase.READY:
 			props.preview_next()
 			get_viewport().set_input_as_handled()
 			return
-	if lobby.visible or state is OnlineMatch and online.pending:
+	if chat.visible or lobby.visible or state is OnlineMatch and online.pending:
+		return
+	if event is InputEventMouseButton and event.pressed and buttons.CHAT.visible and buttons.CHAT.get_rect().has_point(to_local(event.position)):
 		return
 	if state.phase not in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE, Phase.COMPLETE] or pickup_progress < 1.0:
 		return
@@ -734,6 +783,9 @@ func _drop_zone() -> Rect2:
 	if state.phase == Phase.DEFEND:
 		var size := Deck.SIZE * _played_card_scale()
 		var attack_index := state.center.size() - 1
+		var gap := state.center.find("")
+		if gap > 0:
+			attack_index = gap - 1
 		var attack_area := Rect2(_table_position(attack_index) - size / 2, size)
 		var cover_area := Rect2(_table_position(attack_index + 1) - size / 2, size)
 		return attack_area.merge(cover_area).grow(8)
@@ -761,7 +813,7 @@ func _animate_card(card: String, from: Vector2, to: Vector2,
 	current_animation.parallel().tween_property(self, "flight_scale", to_scale, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	current_animation.tween_callback(func(): flying_card = "")
 
-func _play_selected() -> void:
+func _play_selected(transfer := false) -> void:
 	var phase := state.phase
 	if phase not in [Phase.ATTACK, Phase.DEFEND] or not flying_card.is_empty():
 		return
@@ -776,7 +828,9 @@ func _play_selected() -> void:
 		else:
 			hint_override = "MATCH_BAD_ATTACK" if phase == Phase.ATTACK else "MATCH_BAD_BEAT"
 		return
-	if not state.play(card):
+	if transfer:
+		(state as Podkidnoy).opponent_transfer(card, Podkidnoy.PLAYER)
+	elif not state.play(card):
 		hint_override = "MATCH_BAD_ATTACK" if phase == Phase.ATTACK else "MATCH_BAD_BEAT"
 		if not state is Podkidnoy:
 			hint_override = "BAD_ATTACK" if phase == Phase.ATTACK else "BAD_BEAT"
@@ -809,6 +863,8 @@ func _undo_card() -> void:
 	var card_index := state.center.size() - 1
 	if state.center[card_index].is_empty():
 		card_index -= 1
+	if state is Podkidnoy:
+		card_index = (state as Podkidnoy).pending_slot
 	var origin := flight if not flying_card.is_empty() else _table_position(card_index)
 	var origin_scale := flight_scale if not flying_card.is_empty() else _played_card_scale()
 	var card := state.undo_play()
@@ -820,6 +876,8 @@ func _undo_card() -> void:
 
 func _sync_match_turn() -> void:
 	var match_state := state as Podkidnoy
+	if match_state.can_pass_round(match_state.attacker) and match_state.cards_at(match_state.attacker).is_empty():
+		match_state.pass_round(match_state.attacker)
 	held = ""
 	dragging = false
 	hint_override = ""
@@ -974,18 +1032,18 @@ func _draw_velvet() -> void:
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
 	var center := badge.get_center()
-	var table_title := "%d · %s" % [DEMO_TABLE_POT,
-		tr("TRANSFER_SHORT" if match_mode_option == "perevodnoy" else "PODKIDNOY")]
+	var mode := match_mode_option
+	var entry := _entry_fee()
 	if state is OnlineMatch:
-		var match_state := state as OnlineMatch
-		if match_state.is_watching():
-			table_title = tr("ONLINE_SPECTATOR")
-		elif not lobby.room_code.is_empty():
-			table_title = lobby.room_code
-		if match_state.entry > 0:
-			table_title = "%d · %s" % [match_state.entry, tr("LOBBY_CHIPS")]
-		elif match_state.mode == "perevodnoy":
-			table_title = "%d · %s" % [DEMO_TABLE_POT, tr("TRANSFER_SHORT")]
+		mode = (state as OnlineMatch).mode
+		entry = (state as OnlineMatch).entry
+	var table_title := "%d · %s" % [entry, tr("TRANSFER_SHORT" if mode == "perevodnoy" else "PODKIDNOY")]
+	if state is OnlineMatch and (state as OnlineMatch).is_watching():
+		table_title = tr("ONLINE_SPECTATOR")
+	elif not lobby.room_code.is_empty():
+		table_title = lobby.room_code
+	elif entry >= 1000:
+		table_title = "%s · %s" % [lobby._amount(entry), tr("LOBBY_CHIPS")]
 	var coin: Texture2D = load("res://assets/craft/chip.svg")
 	draw_texture_rect(coin, Rect2(center + Vector2(-70, -10), Vector2(19, 19)), false, PALETTE.fiş)
 	_label(table_title, center + Vector2(8, 5), 13, PALETTE.ink, true, DISPLAY_FONT)
@@ -1035,24 +1093,18 @@ func _draw_online_seat(view: Dictionary) -> void:
 		var remaining := maxf(0.0, float(deadline - match_state.server_time_ms) / 1000.0
 			- float(Time.get_ticks_msec() - match_state.received_ms) / 1000.0)
 		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), ceili(remaining)]
-	elif active and turn_deadline > 0:
-		role_label += " · %d" % ceili(maxi(0, turn_deadline - Time.get_ticks_msec()) / 1000.0)
-	var card_pill := Rect2(at + Vector2(-25, -31), Vector2(54, 24))
-	draw_style_box(Design.pearl_panel(), card_pill)
-	draw_texture_rect(RULE_CARDS, Rect2(card_pill.position + Vector2(5, 5), Vector2(14, 14)), false, PALETTE.accent)
-	_label(str(view.card_count), card_pill.position + Vector2(37, 17), 13, PALETTE.ink, true)
-	var seat_name := "YOU" if seat == match_state.seat else "RIVAL"
-	Craft.icon(self, seat_name, at + Vector2(-31, 8), 30)
-	_label(name, at + Vector2(0, 13), 12, PALETTE.ink, true)
-	var timer_text := "14s"
-	if active and turn_deadline > 0:
-		timer_text = "%ds" % ceili(maxi(0, turn_deadline - Time.get_ticks_msec()) / 1000.0)
-	var timer_rect := Rect2(at + Vector2(0, 22), Vector2(50, 21))
-	draw_style_box(Design.pearl_panel(), timer_rect)
-	draw_texture_rect(TIMER_ICON, Rect2(timer_rect.position + Vector2(5, 4), Vector2(13, 13)), false, PALETTE.accent)
-	_label(timer_text, timer_rect.position + Vector2(35, 15), 11, PALETTE.ink, true)
-	if seat != match_state.seat and view.card_count > 0:
-		Deck.draw_card(self, "", at + Vector2(0, 40), 0.0, 0.36)
+	var seat_icon := "YOU" if seat == match_state.seat else "OPPONENT"
+	Craft.icon(self, seat_icon, at + Vector2(-42, -8), Design.ACTION_ICON_SIZE)
+	_label(name, at + Vector2(-10, -3), Design.TIMER_FONT_SIZE, ink, true)
+	draw_texture_rect(RULE_CARDS, Rect2(at + Vector2(15, -17), Vector2.ONE * Design.PHASE_ICON_SIZE), false, ink)
+	_label(str(view.card_count), at + Vector2(42, -3), Design.TIMER_FONT_SIZE, ink, true)
+	if active and turn_deadline > 0 and deadline == 0:
+		var seconds := ceili(maxi(0, turn_deadline - Time.get_ticks_msec()) / 1000.0)
+		draw_texture_rect(TIMER_ICON, Rect2(at + Vector2(-45, 3), Vector2.ONE * Design.TIMER_ICON_SIZE), false)
+		role_label = "%s · %d" % [tr("DEFEND" if role == "defender" else "ATTACK"), seconds]
+		_label(role_label, at + Vector2(8, 15), 12, ink, true)
+	else:
+		_label(role_label, at + Vector2(0, 15), 11, ink, true)
 
 func _your_turn() -> bool:
 	return state.phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]
@@ -1105,67 +1157,55 @@ func _toggle_sound() -> void:
 	_sync_buttons()
 
 func _confirm_exit() -> void:
-	if state is OnlineMatch and ((state as OnlineMatch).seat < 0 or (state as OnlineMatch).match_id.is_empty()
+	if state is OnlineMatch and ((state as OnlineMatch).is_watching() or (state as OnlineMatch).match_id.is_empty()
 			or state.phase == Phase.COMPLETE):
 		_reset()
 		return
-	var dialog := ConfirmationDialog.new()
-	dialog.title = tr("SURRENDER")
-	dialog.dialog_text = tr("SURRENDER_BODY")
-	dialog.ok_button_text = tr("EXIT")
-	dialog.cancel_button_text = tr("CANCEL")
-	dialog.confirmed.connect(func():
-		if state is OnlineMatch and not (state as OnlineMatch).match_id.is_empty() and online.active and state.phase != Phase.COMPLETE:
-			if online.send_command(state, "leave"):
-				return
-		_reset())
-	_open_dialog(dialog)
+	dialog.present(tr("SURRENDER"), tr("SURRENDER_BODY"), dialog.EXIT)
+	dialog.add_action(tr("CANCEL"), dialog.BACK)
+	dialog.add_action(tr("EXIT"), dialog.EXIT, _leave_table, true)
+
+func _leave_table() -> void:
+	if state is OnlineMatch and online.active and state.phase != Phase.COMPLETE \
+			and not (state as OnlineMatch).is_watching() and not (state as OnlineMatch).match_id.is_empty():
+		if online.send_command(state, "leave"):
+			return
+	_reset()
 
 func _show_account() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = tr("ACCOUNT")
 	if GuestIdentity.provider == "google":
-		dialog.dialog_text = tr("ACCOUNT_GOOGLE") % GuestIdentity.nickname
-		dialog.ok_button_text = tr("CLOSE")
-	else:
-		var account_name := GuestIdentity.nickname
-		dialog.dialog_text = tr("ACCOUNT_GUEST") if account_name.is_empty() else tr("ACCOUNT_NICKNAME") % account_name
-		if not GuestIdentity.android_available():
-			dialog.dialog_text = tr("ACCOUNT_ANDROID_ONLY")
-		dialog.ok_button_text = tr("GUEST_CONTINUE")
-		dialog.confirmed.connect(GuestIdentity.ensure_identity)
-		var google := dialog.add_button(tr("GOOGLE_CONTINUE"), true, "google")
-		google.disabled = not GuestIdentity.android_available()
-		dialog.custom_action.connect(func(_action: StringName):
-			dialog.queue_free()
-			google_prompt_pending = true
-			GuestIdentity.continue_with_google())
-	_style_account_dialog(dialog)
-	_open_dialog(dialog)
+		dialog.present(tr("ACCOUNT"), tr("ACCOUNT_GOOGLE") % GuestIdentity.nickname, dialog.ACCOUNT)
+		dialog.add_action(tr("CLOSE"), dialog.BACK, Callable(), true)
+		return
+	var account_name := GuestIdentity.nickname
+	var message := tr("ACCOUNT_GUEST") if account_name.is_empty() else tr("ACCOUNT_NICKNAME") % account_name
+	if not GuestIdentity.android_available():
+		message = tr("ACCOUNT_ANDROID_ONLY")
+	dialog.present(tr("ACCOUNT"), message, dialog.ACCOUNT, true)
+	dialog.add_action(tr("GUEST_CONTINUE"), dialog.ACCOUNT, GuestIdentity.ensure_identity, true)
+	dialog.add_action(tr("GOOGLE_CONTINUE"), dialog.ACCOUNT, _google_sign_in, false, not GuestIdentity.android_available())
+	dialog.add_action(tr("CLOSE"), dialog.BACK)
+
+func _google_sign_in() -> void:
+	google_prompt_pending = true
+	GuestIdentity.continue_with_google()
 
 func _show_google_status(status: String) -> void:
 	google_prompt_pending = false
 	if status == "google_cancelled":
 		return
 	if status == "google_conflict":
-		var confirm := ConfirmationDialog.new()
-		confirm.title = tr("ACCOUNT")
-		confirm.dialog_text = tr("GOOGLE_CONFLICT")
-		confirm.ok_button_text = tr("GOOGLE_SWITCH")
-		confirm.cancel_button_text = tr("CANCEL")
-		confirm.confirmed.connect(func():
-			google_prompt_pending = true
-			GuestIdentity.resolve_google_conflict(true))
-		confirm.canceled.connect(GuestIdentity.resolve_google_conflict.bind(false))
-		_style_account_dialog(confirm)
-		_open_dialog(confirm)
+		dialog.present(tr("ACCOUNT"), tr("GOOGLE_CONFLICT"), dialog.ACCOUNT, true)
+		dialog.cancel_action = GuestIdentity.resolve_google_conflict.bind(false)
+		dialog.add_action(tr("CANCEL"), dialog.BACK, dialog.cancel_action)
+		dialog.add_action(tr("GOOGLE_SWITCH"), dialog.ACCOUNT, _switch_account, true)
 		return
-	var dialog := AcceptDialog.new()
-	dialog.title = tr("ACCOUNT")
-	dialog.dialog_text = tr(status.to_upper())
-	dialog.ok_button_text = tr("CLOSE")
-	_style_account_dialog(dialog)
-	_open_dialog(dialog)
+	dialog.present(tr("ACCOUNT"), tr(status.to_upper()), dialog.ACCOUNT)
+	dialog.add_action(tr("CLOSE"), dialog.BACK, Callable(), true)
+
+func _switch_account() -> void:
+	google_prompt_pending = true
+	GuestIdentity.resolve_google_conflict(true)
 
 func _on_account_ready(_uid: String, account_name: String) -> void:
 	lobby.identity_changed(account_name)
@@ -1174,27 +1214,10 @@ func _on_account_ready(_uid: String, account_name: String) -> void:
 		if state.phase == Phase.READY:
 			_show_account()
 
-func _style_account_dialog(dialog: AcceptDialog) -> void:
-	if lobby.visible:
-		lobby.style_dialog(dialog)
-	var label := dialog.get_label()
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = Design.ACCOUNT_DIALOG_WIDTH
-
 func _show_rules() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = tr("RULES")
-	dialog.dialog_text = tr("RULES_BODY" if scenario_mode or not preview.is_empty() else "MATCH_RULES_BODY")
-	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dialog.get_label().custom_minimum_size = Vector2(280, 0)
-	dialog.ok_button_text = tr("CLOSE")
-	_open_dialog(dialog)
-
-func _open_dialog(dialog: AcceptDialog) -> void:
-	add_child(dialog)
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered()
+	var message := tr("RULES_BODY" if scenario_mode or not preview.is_empty() else "MATCH_RULES_BODY")
+	dialog.present(tr("RULES"), message, dialog.RULES)
+	dialog.add_action(tr("CLOSE"), dialog.BACK, Callable(), true)
 
 func _draw_hud_icon(button: Button, key: String) -> void:
 	var icon := "MUTE" if key == "SOUND" and AudioServer.is_bus_mute(0) else key
@@ -1257,7 +1280,7 @@ func _draw_center() -> void:
 			result = "MATCH_LOST_TIME" if timed_out else ["MATCH_WIN", "MATCH_LOSS", "MATCH_DRAW"][(state as Podkidnoy).winner]
 		elif state is OnlineMatch:
 			result = {"win": "MATCH_WIN", "loss": "MATCH_LOSS", "draw": "MATCH_DRAW"}.get((state as OnlineMatch).result, "ONLINE_UNAVAILABLE")
-	if not result.is_empty():
+	if not result.is_empty() and not result_modal.visible:
 		var title := tr(result)
 		if state is OnlineMatch and (state as OnlineMatch).seat < 0 and online_status.is_empty():
 			var match_state := state as OnlineMatch
@@ -1339,8 +1362,19 @@ func _run_checks() -> void:
 	var capture := "--capture" in args
 	var compact := "--short-hand" in args
 	var output := OS.get_environment("PAQON_CAPTURE_DIR")
-	if not _verify_podkidnoy_models():
+	if not _verify_podkidnoy_models() or not _verify_match_controls():
 		return
+	if not capture:
+		_confirm_exit()
+		if not _expect(dialog.visible and dialog.actions.get_child_count() == 2, "Exit confirmation"):
+			return
+		dialog.actions.get_child(0).pressed.emit()
+		if not _expect(not dialog.visible and not lobby.visible, "Cancel must stay at the table"):
+			return
+		_show_rules()
+		dialog.actions.get_child(0).pressed.emit()
+		if not _expect(not dialog.visible, "Close rules"):
+			return
 	_check_deal_sizes()
 	dense = not compact
 	if "--alternate-rules" in args:
@@ -1436,6 +1470,39 @@ func _run_checks() -> void:
 	print("PAQON: attack, beat, take, invalid moves and restart passed; turn expiry passed")
 	get_tree().quit()
 
+func _verify_match_controls() -> bool:
+	var stake := LobbyShell.BetStepper.new()
+	add_child(stake)
+	stake.set_state(0, 1000)
+	stake.plus.pressed.emit()
+	stake.plus.pressed.emit()
+	var limit_ok := stake.value == 1000 and stake.plus.disabled
+	stake.set_state(1000000, 10000000)
+	stake.plus.pressed.emit()
+	limit_ok = limit_ok and stake.value == 10000000 and stake.plus.disabled
+	stake.minus.pressed.emit()
+	stake.queue_free()
+	if not _expect(limit_ok and stake.value == 1000000, "Stake tiers and balance limit"):
+		return false
+	if not _expect(result_modal.replay.glyph.texture != null and result_modal.lobby.glyph.texture != null,
+			"Result actions keep icons after initialization"):
+		return false
+	chat.next_send = Time.get_ticks_msec() + 3000
+	chat.open()
+	if not _expect(chat.choices.size() == 16 and chat.choices[0].disabled, "Chat cooldown"):
+		return false
+	chat.next_send = 0
+	chat.mute.pressed.emit()
+	chat.display(0, "hello", Vector2.ZERO, true)
+	if not _expect(chat.muted and chat.bubbles.is_empty(), "Muted chat"):
+		return false
+	chat.open()
+	chat.mute.pressed.emit()
+	chat.open()
+	var ready := not chat.choices[0].disabled and not chat.muted
+	chat.clear_chat()
+	return _expect(ready, "Chat enabled after unmuting")
+
 func _verify_podkidnoy_models() -> bool:
 	for deck_size in Podkidnoy.DECK_SIZES:
 		for mode in ["podkidnoy", "perevodnoy"]:
@@ -1453,11 +1520,18 @@ func _verify_podkidnoy_models() -> bool:
 	transfer.round_limit = 6
 	transfer.transfer_mode = true
 	transfer.phase = Phase.DEFEND
+	if not _expect(not transfer.can_transfer("9♦", Podkidnoy.PLAYER), "Cannot transfer to one card"):
+		return false
+	transfer.opponent.assign(["10♥", "10♦"])
 	if not _expect(transfer.play("9♦") and transfer.center == ["9♥", "", "9♦"]
 			and transfer.attacker == Podkidnoy.PLAYER, "Offline transfer action"):
 		return false
+	if not _expect(transfer.play_bot_card("10♥") and transfer.defending()
+			and not transfer.can_pass_round(Podkidnoy.PLAYER) and transfer.play_bot_card("10♦")
+			and transfer.center == ["9♥", "10♥", "9♦", "10♦"], "Cover each transferred attack"):
+		return false
 	var bot_transfer := Podkidnoy.new()
-	bot_transfer.hand.assign(["8♣"])
+	bot_transfer.hand.assign(["8♣", "10♣"])
 	bot_transfer.opponent.assign(["9♦"])
 	bot_transfer.center.assign(["9♥"])
 	bot_transfer.attacker = Podkidnoy.PLAYER
@@ -1467,6 +1541,12 @@ func _verify_podkidnoy_models() -> bool:
 			and bot_transfer.play_bot_card("9♦")
 			and bot_transfer.center == ["9♥", "", "9♦"]
 			and bot_transfer.attacker == Podkidnoy.BOT, "Bot transfer decision"):
+		return false
+	bot_transfer.trump = "6♣"
+	bot_transfer.hand.assign(["10♥", "10♦"])
+	bot_transfer.phase = Phase.DEFEND
+	if not _expect(bot_transfer.play("10♥") and bot_transfer.undo_play() == "10♥"
+			and bot_transfer.center == ["9♥", "", "9♦"], "Undo first transferred cover"):
 		return false
 	var pickup := Podkidnoy.new()
 	pickup.opponent.assign(["6♦"])
@@ -1479,7 +1559,7 @@ func _verify_podkidnoy_models() -> bool:
 			and pickup.play_bot_card("6♦")
 			and pickup.pass_round(Podkidnoy.BOT)
 			and pickup.hand.has("6♣") and pickup.hand.has("6♦")
-			and pickup.stock == ["2♣"], "Bot throw-in after pickup"):
+			and pickup.stock.is_empty() and pickup.opponent == ["2♣"], "Bot throw-in after pickup"):
 		return false
 	var draw := Podkidnoy.new()
 	draw.stock.clear()
@@ -1537,9 +1617,9 @@ func _capture_result_preview(kind: String) -> void:
 	get_tree().quit()
 
 func _preview_lobby(kind: String) -> void:
-	lobby._room_type = "practice"
+	lobby._room_type = {"practice": "practice", "private": "create"}.get(kind, "public_create")
 	lobby.show()
-	lobby.select_tab(LobbyShell.Tab.CREATE if kind == "practice" else LobbyShell.Tab.OPEN, false)
+	lobby.select_tab(LobbyShell.Tab.OPEN if kind == "open" else LobbyShell.Tab.CREATE, false)
 	_sync_buttons()
 	if "--preview-image" in OS.get_cmdline_user_args():
 		_capture_lobby_preview.call_deferred(kind)

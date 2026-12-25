@@ -1,0 +1,146 @@
+extends Control
+
+signal chosen(reaction: String)
+
+const Design = preload("res://scripts/table_theme.gd")
+const Pill = preload("res://scenes/ui/components/IconChoicePill.gd")
+const ChatIcon = preload("res://assets/craft/chat.svg")
+const ExitIcon = preload("res://assets/craft/exit.svg")
+const PHRASES := ["hello", "luck", "nice", "thanks", "congrats", "again", "good", "bye"]
+const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
+	"clap":"👏", "think":"🤔", "sweat":"😅", "fire":"🔥"}
+
+var muted := false
+var next_send := 0
+var mute := Pill.new()
+var choices: Array[Button] = []
+var bubbles := {}
+var emoji_font := SystemFont.new()
+
+func _ready() -> void:
+	hide()
+	z_index = 8
+	draw.connect(func(): draw_rect(Rect2(Vector2.ZERO, size), Color(Design.PALETTE.ink, 0.38)))
+	emoji_font.font_names = PackedStringArray(["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"])
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	center.mouse_filter = MOUSE_FILTER_IGNORE
+	var panel := PanelContainer.new()
+	var style := Design.pearl_panel()
+	style.set_content_margin_all(Design.LOBBY_GAP)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	panel.add_child(column)
+	var phrases := _grid(column, 2)
+	for key in PHRASES:
+		_choice(phrases, key)
+	var icons := _grid(column, 4)
+	for key in EMOJI:
+		_choice(icons, key)
+	var actions := _grid(column, 2)
+	_add(actions, mute, tr("CHAT_MUTE"), ChatIcon, _toggle)
+	_add(actions, Pill.new(), tr("CHAT_CLOSE"), ExitIcon, hide)
+
+func open() -> void:
+	show()
+	_refresh_choices()
+	if muted or choices[0].disabled:
+		mute.grab_focus()
+	else:
+		choices[0].grab_focus()
+
+func _input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		hide()
+
+func _grid(parent: Control, count: int) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = count
+	grid.custom_minimum_size.x = Design.WIDTH - Design.SHELL_SPACING * 2
+	for axis in ["h_separation", "v_separation"]:
+		grid.add_theme_constant_override(axis, Design.LOBBY_GAP)
+	parent.add_child(grid)
+	return grid
+
+func _add(grid: GridContainer, item: Pill, title: String, icon: Texture2D, action: Callable) -> void:
+	item.set_choice(title, icon, false)
+	item.size_flags_horizontal = SIZE_EXPAND_FILL
+	item.pressed.connect(action)
+	grid.add_child(item)
+
+func _choice(grid: GridContainer, key: String) -> void:
+	var item := Pill.new()
+	_add(grid, item, _caption(key), ChatIcon, _select.bind(key))
+	if EMOJI.has(key):
+		item.caption.add_theme_font_override("font", emoji_font)
+		item.caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
+	choices.append(item)
+
+func _caption(key: String) -> String:
+	return EMOJI[key] if EMOJI.has(key) else tr("CHAT_" + key.to_upper())
+
+func _select(key: String) -> void:
+	if not visible or muted or Time.get_ticks_msec() < next_send:
+		return
+	chosen.emit(key)
+	hide()
+
+func _process(_delta: float) -> void:
+	if visible and not muted and choices[0].disabled and Time.get_ticks_msec() >= next_send:
+		_refresh_choices()
+
+func _refresh_choices() -> void:
+	var blocked := muted or Time.get_ticks_msec() < next_send
+	for item in choices:
+		item.disabled = blocked
+		item.surface.queue_redraw()
+
+func _toggle() -> void:
+	muted = not muted
+	mute.set_choice(tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon, false)
+	clear_chat()
+
+func clear_chat() -> void:
+	hide()
+	for bubble in bubbles.values():
+		bubble.queue_free()
+	bubbles.clear()
+
+func display(seat: int, key: String, at: Vector2, local: bool) -> void:
+	if muted or (key not in PHRASES and not EMOJI.has(key)):
+		return
+	if bubbles.has(seat):
+		bubbles[seat].queue_free()
+	var bubble := PanelContainer.new()
+	bubbles[seat] = bubble
+	bubble.mouse_filter = MOUSE_FILTER_IGNORE
+	bubble.z_index = 5
+	bubble.add_theme_stylebox_override("panel", Design.pearl_panel("pressed"))
+	var label := Label.new()
+	label.text = _caption(key)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_color_override("font_color", Design.INK_CARD)
+	label.add_theme_font_size_override("font_size", Design.TIMER_FONT_SIZE)
+	if EMOJI.has(key):
+		label.add_theme_font_override("font", emoji_font)
+		label.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	bubble.add_child(label)
+	get_parent().add_child(bubble)
+	bubble.size = Vector2(Design.ONLINE_SEAT_SIZE.x, Design.SHELL_SPACING + Design.LOBBY_GAP)
+	bubble.position = at - bubble.size / 2
+	if local:
+		bubble.position.x += Design.ONLINE_SEAT_GAP
+	else:
+		bubble.position.y = at.y + Design.ONLINE_SEAT_SIZE.y / 2 + Design.HUD_ICON_GAP
+	bubble.position.x = clampf(bubble.position.x, 0, Design.WIDTH - bubble.size.x)
+	var tween := bubble.create_tween()
+	tween.tween_interval(2.5)
+	tween.tween_callback(func():
+		bubbles.erase(seat)
+		bubble.queue_free())

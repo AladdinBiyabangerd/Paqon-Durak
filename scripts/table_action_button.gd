@@ -2,6 +2,7 @@ extends Button
 
 const Design = preload("res://scripts/table_theme.gd")
 const Craft = preload("res://scripts/table_craft.gd")
+const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 const DISPLAY_FONT = preload("res://assets/Fraunces.ttf")
 
 var face := Control.new()
@@ -38,6 +39,7 @@ func _ready() -> void:
 	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	IconContrast.apply(glyph, Color.WHITE)
 	row.add_child(glyph)
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caption.add_theme_font_override("font", DISPLAY_FONT)

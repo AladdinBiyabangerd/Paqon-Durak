@@ -1,6 +1,7 @@
 extends Button
 
 const Design = preload("res://scripts/table_theme.gd")
+const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 
 @export var label_az := ""
 @export var action_icon: Texture2D
@@ -24,6 +25,7 @@ func _ready() -> void:
 	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	IconContrast.apply(glyph, Color.WHITE)
 	caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
 	caption.add_theme_color_override("font_color", Color.WHITE)
 	caption.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -39,6 +41,7 @@ func _ready() -> void:
 		glyph.offset_bottom = Design.ACTION_ICON_SIZE / 2.0
 		surface.add_child(glyph)
 		caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		caption.offset_left = Design.ACTION_ICON_SIZE
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		surface.add_child(caption)
@@ -53,10 +56,10 @@ func _ready() -> void:
 		center.add_child(row)
 		row.add_child(glyph)
 		row.add_child(caption)
-	button_down.connect(_press.bind(0.95))
+	button_down.connect(_press.bind(Design.ACTION_PRESS_SCALE))
 	button_up.connect(_press.bind(1.0))
 	resized.connect(func(): surface.pivot_offset = size / 2.0)
-	set_content(label_az, icon)
+	set_content(label_az, action_icon)
 
 func set_content(label: String, texture: Texture2D) -> void:
 	label_az = label

@@ -2,6 +2,7 @@ extends Node
 
 signal snapshot_received(view: Dictionary)
 signal status_changed(status: String)
+signal chat_received(view: Dictionary)
 signal move_rejected
 signal lobby_received(view: Dictionary)
 signal request_failed(code: String)
@@ -19,6 +20,7 @@ var socket := WebSocketPeer.new()
 var active := false
 var pending := false
 var _fresh := false
+var _resume_id := ""
 var _socket_started := false
 var _waiting_for_identity := false
 var _options := {}
@@ -48,6 +50,7 @@ func start(kind: String, options: Dictionary) -> void:
 	_request_token()
 
 func stop() -> void:
+	_resume_id = ""
 	_economy_http.cancel_request()
 	active = false
 	pending = false
@@ -69,6 +72,13 @@ func send_command(view: RefCounted, action: String, card := "") -> bool:
 	}))
 	pending = sent == OK
 	return pending
+
+func send_chat(match_id: String, reaction: String) -> bool:
+	if not active or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return false
+	return socket.send_text(JSON.stringify({
+		"action": "chat", "match_id": match_id, "reaction": reaction
+	})) == OK
 
 func start_room(bots: bool) -> void:
 	if active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not pending:
@@ -104,7 +114,10 @@ func _process(_delta: float) -> void:
 
 func _handle_message(value: Dictionary) -> void:
 	match value.get("type", ""):
+		"chat":
+			chat_received.emit(value)
 		"snapshot":
+			_resume_id = str(value.get("match_id", ""))
 			_fresh = false
 			pending = false
 			_attempts = 0
@@ -182,12 +195,14 @@ func _open(endpoint: String, token: String) -> void:
 	var query := "?deck=%d&speed=%s" % [_options.deck, _options.speed]
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
-			_kind, _options.players, _options.mode, _options.throw, _options.entry, _options.code.uri_encode()]
+			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]
 	if _options.get("quick", false):
 		query += "&quick=1"
 	query += "&nickname=" + GuestIdentity.nickname.uri_encode()
 	if _fresh:
 		query += "&new=1"
+	elif not _resume_id.is_empty():
+		query += "&resume=" + _resume_id.uri_encode()
 	if socket.connect_to_url(endpoint + query) != OK:
 		_retry()
 	else:
