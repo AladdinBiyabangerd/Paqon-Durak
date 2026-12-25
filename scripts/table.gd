@@ -93,6 +93,7 @@ var velvet_material := ShaderMaterial.new()
 var low_fps_duration := 0.0
 var animate_velvet := true
 var next_clock_draw := 0
+var clock_layer := Node2D.new()
 
 func _ready() -> void:
 	TranslationServer.set_locale("az")
@@ -102,6 +103,8 @@ func _ready() -> void:
 	Deck.prepare_surfaces()
 	_build_velvet_background()
 	_build_timeline()
+	add_child(clock_layer)
+	clock_layer.draw.connect(_draw_clocks)
 	add_child(online)
 	online.snapshot_received.connect(_apply_online_snapshot)
 	online.status_changed.connect(_set_online_status)
@@ -135,6 +138,7 @@ func _ready() -> void:
 	_build_header_icons()
 	add_child(lobby)
 	lobby.visibility_changed.connect(queue_redraw)
+	lobby.visibility_changed.connect(clock_layer.queue_redraw)
 	lobby.z_index = 10
 	add_child(chat)
 	add_child(result_modal)
@@ -195,7 +199,9 @@ func _process(delta: float) -> void:
 			transfer.disabled = online.pending or selected not in (state as OnlineMatch).transfers
 	elif state is Podkidnoy and buttons.ONLINE_TRANSFER.visible:
 		buttons.ONLINE_TRANSFER.disabled = not (state as Podkidnoy).can_transfer(selected, Podkidnoy.PLAYER)
-	if moving or previous_mix != selected_mix or (next_clock_draw > 0 and now >= next_clock_draw):
+	if next_clock_draw > 0 and now >= next_clock_draw:
+		clock_layer.queue_redraw()
+	if moving or previous_mix != selected_mix:
 		queue_redraw()
 
 func _add_button(key: String, action: Callable) -> void:
@@ -310,6 +316,7 @@ func _turn_limit_ms() -> int:
 
 func _sync_buttons() -> void:
 	queue_redraw()
+	clock_layer.queue_redraw()
 	chat.size = Vector2(Design.WIDTH, Design.HEIGHT + extra_height)
 	var can_chat := state is OnlineMatch and (state as OnlineMatch).chat_enabled and state.phase != Phase.COMPLETE
 	if not can_chat:
@@ -982,7 +989,6 @@ func _label(value: String, at: Vector2, size: int, color: Color, centered := fal
 	draw_string(type, at - Vector2(bearing, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 func _draw() -> void:
-	next_clock_draw = 0
 	if lobby.visible:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(Design.WIDTH, Design.HEIGHT + extra_height)), PALETTE.bg)
 		return
@@ -1113,13 +1119,6 @@ func _draw_online_seat(view: Dictionary) -> void:
 	var name := tr("YOU") if seat == match_state.seat else tr("LOBBY_SEAT") % (seat + 1)
 	if view.get("bot", false):
 		name = tr("ONLINE_BOT") % (seat + 1)
-	var role := str(view.role)
-	var role_label := tr({"attacker": "ATTACK", "defender": "DEFEND", "thrower": "ONLINE_THROWER",
-		"finished": "ONLINE_FINISHED", "empty": "LOBBY_EMPTY"}.get(role, "ONLINE_WAITING_SEAT"))
-	var deadline := int(view.get("disconnect_deadline_ms", 0))
-	if deadline > 0:
-		var local_deadline := match_state.received_ms + deadline - match_state.server_time_ms
-		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), _clock_seconds(local_deadline)]
 	if seat == match_state.seat:
 		AvatarFrame.decorate(self, at + Vector2(-42, -8), 15)
 	var seat_icon := "YOU" if seat == match_state.seat else "OPPONENT"
@@ -1127,13 +1126,41 @@ func _draw_online_seat(view: Dictionary) -> void:
 	_label(name, at + Vector2(-10, -3), Design.TIMER_FONT_SIZE, ink, true)
 	draw_texture_rect(RULE_CARDS, Rect2(at + Vector2(15, -17), Vector2.ONE * Design.PHASE_ICON_SIZE), false, ink)
 	_label(str(view.card_count), at + Vector2(42, -3), Design.TIMER_FONT_SIZE, ink, true)
+
+func _draw_clocks() -> void:
+	next_clock_draw = 0
+	if lobby.visible or state.phase == Phase.READY:
+		return
+	if state is OnlineMatch and not (state as OnlineMatch).seats.is_empty():
+		for view in (state as OnlineMatch).seats:
+			_draw_online_clock(view)
+	elif turn_deadline > 0 and (_your_turn() or state.phase == Phase.RIVAL):
+		_draw_profile_clock(_your_turn())
+
+func _clock_label(value: String, at: Vector2, size: int, ink: Color) -> void:
+	var half_width := font.get_string_size(value, 0, -1, size).x * 0.5
+	clock_layer.draw_string(font, at - Vector2(half_width, 0), value, 0, -1, size, ink)
+
+func _draw_online_clock(view: Dictionary) -> void:
+	var match_state := state as OnlineMatch
+	var seat := int(view.seat)
+	var at := _online_seat_origin(seat)
+	var active := match_state.active_seat == seat and state.phase != Phase.COMPLETE
+	var ink: Color = Color.WHITE if active else PALETTE.ink
+	var role := str(view.role)
+	var role_label := tr({"attacker": "ATTACK", "defender": "DEFEND", "thrower": "ONLINE_THROWER",
+		"finished": "ONLINE_FINISHED", "empty": "LOBBY_EMPTY"}.get(role, "ONLINE_WAITING_SEAT"))
+	var deadline := int(view.get("disconnect_deadline_ms", 0))
+	if deadline > 0:
+		var local_deadline := match_state.received_ms + deadline - match_state.server_time_ms
+		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), _clock_seconds(local_deadline)]
 	if active and turn_deadline > 0 and deadline == 0:
 		var seconds := _clock_seconds(turn_deadline)
-		draw_texture_rect(TIMER_ICON, Rect2(at + Vector2(-45, 3), Vector2.ONE * Design.TIMER_ICON_SIZE), false)
+		clock_layer.draw_texture_rect(TIMER_ICON, Rect2(at + Vector2(-45, 3), Vector2.ONE * Design.TIMER_ICON_SIZE), false)
 		role_label = "%s · %d" % [tr("DEFEND" if role == "defender" else "ATTACK"), seconds]
-		_label(role_label, at + Vector2(8, 15), 12, ink, true)
+		_clock_label(role_label, at + Vector2(8, 15), 12, ink)
 	else:
-		_label(role_label, at + Vector2(0, 15), 11, ink, true)
+		_clock_label(role_label, at + Vector2(0, 15), 11, ink)
 
 func _your_turn() -> bool:
 	return state.phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]
@@ -1149,7 +1176,6 @@ func _draw_rival_cards() -> void:
 func _draw_profile(at: Vector2, yours: bool) -> void:
 	var active := _your_turn() if yours else state.phase == Phase.RIVAL
 	var name_key := "YOU" if yours else "OPPONENT"
-	var remaining := clampi(turn_deadline - Time.get_ticks_msec(), 0, _turn_limit_ms())
 	var halo := Color(PALETTE.accent, 0.20) if active else Design.SHADOW
 	draw_circle(at, 19, halo, true, -1, true)
 	Craft.icon(self, name_key, at, 40)
@@ -1162,22 +1188,26 @@ func _draw_profile(at: Vector2, yours: bool) -> void:
 		draw_style_box(Design.pearl_panel(), count_rect)
 		draw_texture_rect(RULE_CARDS, Rect2(count_rect.position + Vector2(4, 4), Vector2(14, 14)), false, PALETTE.accent)
 		_label(str(rival_count), count_rect.position + Vector2(35, 15), 12, PALETTE.ink, true)
-	if active and turn_deadline > 0:
-		if remaining > 0:
-			next_clock_draw = mini(turn_deadline, Time.get_ticks_msec() + 50)
-		var fraction := float(remaining) / _turn_limit_ms()
-		draw_arc(at, 24, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
-		var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
-		var time_text := tr("SECONDS") % ceili(remaining / 1000.0)
-		var text_width := DISPLAY_FONT.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			Design.TIMER_FONT_SIZE).x
-		var width := ceilf(text_width) + 2 * Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
-		Craft.draw_timer_pill(self, Rect2(position, Vector2(width, Design.TIMER_HEIGHT)))
-		var icon_at := position + Vector2(Design.TIMER_PADDING, (Design.TIMER_HEIGHT - Design.TIMER_ICON_SIZE) / 2.0)
-		draw_texture_rect(TIMER_ICON, Rect2(icon_at, Vector2.ONE * Design.TIMER_ICON_SIZE), false, PALETTE.accent)
-		var label_x := Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
-		_label(time_text, position + Vector2(label_x, Design.TIMER_BASELINE),
-			Design.TIMER_FONT_SIZE, PALETTE.ink, false, DISPLAY_FONT)
+
+func _draw_profile_clock(yours: bool) -> void:
+	var at: Vector2 = LAYOUT.your_profile if yours else LAYOUT.rival_profile
+	var name_key := "YOU" if yours else "OPPONENT"
+	var remaining := clampi(turn_deadline - Time.get_ticks_msec(), 0, _turn_limit_ms())
+	if remaining > 0:
+		next_clock_draw = mini(turn_deadline, Time.get_ticks_msec() + 50)
+	var fraction := float(remaining) / _turn_limit_ms()
+	clock_layer.draw_arc(at, 24, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
+	var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
+	var time_text := tr("SECONDS") % ceili(remaining / 1000.0)
+	var text_width := DISPLAY_FONT.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		Design.TIMER_FONT_SIZE).x
+	var width := ceilf(text_width) + 2 * Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
+	Craft.draw_timer_pill(clock_layer, Rect2(position, Vector2(width, Design.TIMER_HEIGHT)))
+	var icon_at := position + Vector2(Design.TIMER_PADDING, (Design.TIMER_HEIGHT - Design.TIMER_ICON_SIZE) / 2.0)
+	clock_layer.draw_texture_rect(TIMER_ICON, Rect2(icon_at, Vector2.ONE * Design.TIMER_ICON_SIZE), false, PALETTE.accent)
+	var label_x := Design.TIMER_PADDING + Design.TIMER_ICON_SIZE + Design.HUD_ICON_GAP
+	clock_layer.draw_string(DISPLAY_FONT, position + Vector2(label_x, Design.TIMER_BASELINE),
+		time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.TIMER_FONT_SIZE, PALETTE.ink)
 
 func _sound_label() -> String:
 	return "SOUND_OFF" if AudioServer.is_bus_mute(0) else "SOUND_ON"
