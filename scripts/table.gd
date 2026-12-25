@@ -92,6 +92,7 @@ var velvet_background := ColorRect.new()
 var velvet_material := ShaderMaterial.new()
 var low_fps_duration := 0.0
 var animate_velvet := true
+var next_clock_draw := 0
 
 func _ready() -> void:
 	TranslationServer.set_locale("az")
@@ -133,6 +134,7 @@ func _ready() -> void:
 	_add_button("ONLINE_TRANSFER", _transfer_selected)
 	_build_header_icons()
 	add_child(lobby)
+	lobby.visibility_changed.connect(queue_redraw)
 	lobby.z_index = 10
 	add_child(chat)
 	add_child(result_modal)
@@ -178,17 +180,23 @@ func _process(delta: float) -> void:
 	_check_background_performance(delta)
 	if buttons.UNDO.visible and not _can_undo():
 		_sync_buttons()
+	var now := Time.get_ticks_msec()
+	var previous_mix := selected_mix
 	selected_mix = move_toward(selected_mix, 0.0 if selected.is_empty() else 1.0, delta / SELECT_TIME)
+	var moving := dragging or not flying_card.is_empty() or timeline.is_playing()
 	if state is OnlineMatch:
-		var now := Time.get_ticks_msec()
-		for card in online_flights.keys():
-			if now >= online_flights[card].end:
-				online_flights.erase(card)
+		if not online_flights.is_empty():
+			moving = true
+			for card in online_flights.keys():
+				if now >= online_flights[card].end:
+					online_flights.erase(card)
 		var transfer: Button = buttons.ONLINE_TRANSFER
-		transfer.disabled = online.pending or selected not in (state as OnlineMatch).transfers
+		if transfer.visible:
+			transfer.disabled = online.pending or selected not in (state as OnlineMatch).transfers
 	elif state is Podkidnoy and buttons.ONLINE_TRANSFER.visible:
 		buttons.ONLINE_TRANSFER.disabled = not (state as Podkidnoy).can_transfer(selected, Podkidnoy.PLAYER)
-	queue_redraw()
+	if moving or previous_mix != selected_mix or (next_clock_draw > 0 and now >= next_clock_draw):
+		queue_redraw()
 
 func _add_button(key: String, action: Callable) -> void:
 	var button: Button
@@ -197,6 +205,7 @@ func _add_button(key: String, action: Callable) -> void:
 	else:
 		button = Button.new()
 		button.text = tr(key)
+		_style_button(button, key)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.pressed.connect(action)
 	add_child(button)
@@ -205,6 +214,31 @@ func _add_button(key: String, action: Callable) -> void:
 		button.draw.connect(_draw_rule_button.bind(button, key))
 	elif key in ["EXIT", "SOUND", "CHAT", "RULES"]:
 		button.draw.connect(_draw_hud_icon.bind(button, key))
+
+func _style_button(button: Button, key: String) -> void:
+	var foreground: Color = Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.ink
+	button.add_theme_constant_override("h_separation", 3)
+	for style_name in ["normal", "hover", "pressed", "disabled"]:
+		var style := Craft.panel(key in ["DEAL", "PASS", "TAKE", "UNDO"], style_name)
+		if key == "EXIT":
+			style = style.duplicate()
+			style.content_margin_left = 17
+		button.add_theme_stylebox_override(style_name, style)
+	var title_size := 16
+	if key == "UNDO":
+		title_size = 14
+	button.add_theme_font_size_override("font_size", title_size)
+	if key == "EXIT":
+		button.add_theme_font_override("font", DISPLAY_FONT)
+	var focus := Deck.box(Color.TRANSPARENT, LAYOUT.radius)
+	focus.set_border_width_all(2)
+	focus.border_color = foreground
+	button.add_theme_stylebox_override("focus", focus)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color_name, foreground)
+	button.add_theme_color_override("font_disabled_color", Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.muted)
+	for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		button.add_theme_color_override(color_name, foreground)
 
 func _build_header_icons() -> void:
 	header_icons.name = "HeaderIconButtons"
@@ -275,6 +309,7 @@ func _turn_limit_ms() -> int:
 	return TURN_TIMES_MS[speed_option]
 
 func _sync_buttons() -> void:
+	queue_redraw()
 	chat.size = Vector2(Design.WIDTH, Design.HEIGHT + extra_height)
 	var can_chat := state is OnlineMatch and (state as OnlineMatch).chat_enabled and state.phase != Phase.COMPLETE
 	if not can_chat:
@@ -361,30 +396,6 @@ func _sync_buttons() -> void:
 		else:
 			button.text = tr(key)
 			button.accessibility_name = button.text
-		var filled: bool = _rule_selected(key) or key in ["DEAL", "PASS", "TAKE", "UNDO"]
-		var foreground: Color = Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.ink
-		button.add_theme_constant_override("h_separation", 3)
-		for style_name in ["normal", "hover", "pressed", "disabled"]:
-			var style := Craft.panel(key in ["DEAL", "PASS", "TAKE", "UNDO"], style_name)
-			if key == "EXIT":
-				style = style.duplicate()
-				style.content_margin_left = 17
-			button.add_theme_stylebox_override(style_name, style)
-		var title_size := 16
-		if key == "UNDO":
-			title_size = 14
-		button.add_theme_font_size_override("font_size", title_size)
-		if key == "EXIT":
-			button.add_theme_font_override("font", DISPLAY_FONT)
-		var focus := Deck.box(Color.TRANSPARENT, LAYOUT.radius)
-		focus.set_border_width_all(2)
-		focus.border_color = foreground
-		button.add_theme_stylebox_override("focus", focus)
-		for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			button.add_theme_color_override(color_name, foreground)
-		button.add_theme_color_override("font_disabled_color", Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.muted)
-		for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
-			button.add_theme_color_override(color_name, foreground)
 		if key not in ["EXIT", "SOUND"]:
 			button.size = rect.size
 		button.queue_redraw()
@@ -517,7 +528,8 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	dragging = false
 	hint_override = ""
 	online_status = ""
-	turn_deadline = Time.get_ticks_msec() + int(view.remaining_ms) if view.deadline_ms > 0 else 0
+	var remaining := maxi(0, int(view.remaining_ms) - roundi(online.timing.rtt_ms * 0.5))
+	turn_deadline = match_state.received_ms + remaining if view.deadline_ms > 0 else 0
 	if _your_turn() and not was_your_turn and OS.has_feature("mobile") and lobby.vibration:
 		Input.vibrate_handheld(TURN_VIBRATION_MS)
 	if state.phase != Phase.COMPLETE:
@@ -745,6 +757,7 @@ func _input(event: InputEvent) -> void:
 	if state.phase not in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE, Phase.COMPLETE] or pickup_progress < 1.0:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		queue_redraw()
 		if event.pressed:
 			held = _card_at(to_local(event.position))
 			if not held.is_empty():
@@ -812,7 +825,9 @@ func _animate_card(card: String, from: Vector2, to: Vector2,
 	current_animation = create_tween()
 	current_animation.tween_property(self, "flight", to, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	current_animation.parallel().tween_property(self, "flight_scale", to_scale, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	current_animation.tween_callback(func(): flying_card = "")
+	current_animation.tween_callback(func():
+		flying_card = ""
+		queue_redraw())
 
 func _play_selected(transfer := false) -> void:
 	var phase := state.phase
@@ -967,6 +982,7 @@ func _label(value: String, at: Vector2, size: int, color: Color, centered := fal
 	draw_string(type, at - Vector2(bearing, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 func _draw() -> void:
+	next_clock_draw = 0
 	if lobby.visible:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(Design.WIDTH, Design.HEIGHT + extra_height)), PALETTE.bg)
 		return
@@ -1046,7 +1062,7 @@ func _draw_velvet() -> void:
 		table_title = lobby.room_code
 	elif entry >= 1000:
 		table_title = "%s · %s" % [lobby._amount(entry), tr("LOBBY_CHIPS")]
-	var coin: Texture2D = load("res://assets/craft/chip.svg")
+	var coin: Texture2D = Craft.ICONS.CHIP
 	draw_texture_rect(coin, Rect2(center + Vector2(-70, -10), Vector2(19, 19)), false, PALETTE.fiş)
 	_label(table_title, center + Vector2(8, 5), 13, PALETTE.ink, true, DISPLAY_FONT)
 	var arena := Design.VELVET_ARENA
@@ -1076,6 +1092,16 @@ func _online_seat_origin(seat: int) -> Vector2:
 	return Vector2(Design.WIDTH * 0.5 + (column - (count - 1) * 0.5) * Design.ONLINE_SEAT_GAP,
 		Design.ONLINE_SEAT_ROWS[row])
 
+# Online clocks show whole seconds. Schedule only the earliest visible change.
+func _clock_seconds(deadline: int) -> int:
+	var remaining := maxi(0, deadline - Time.get_ticks_msec())
+	var seconds := ceili(remaining / 1000.0)
+	if seconds > 0:
+		var boundary := deadline - (seconds - 1) * 1000
+		if next_clock_draw == 0 or boundary < next_clock_draw:
+			next_clock_draw = boundary
+	return seconds
+
 func _draw_online_seat(view: Dictionary) -> void:
 	var match_state := state as OnlineMatch
 	var seat := int(view.seat)
@@ -1092,9 +1118,8 @@ func _draw_online_seat(view: Dictionary) -> void:
 		"finished": "ONLINE_FINISHED", "empty": "LOBBY_EMPTY"}.get(role, "ONLINE_WAITING_SEAT"))
 	var deadline := int(view.get("disconnect_deadline_ms", 0))
 	if deadline > 0:
-		var remaining := maxf(0.0, float(deadline - match_state.server_time_ms) / 1000.0
-			- float(Time.get_ticks_msec() - match_state.received_ms) / 1000.0)
-		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), ceili(remaining)]
+		var local_deadline := match_state.received_ms + deadline - match_state.server_time_ms
+		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), _clock_seconds(local_deadline)]
 	if seat == match_state.seat:
 		AvatarFrame.decorate(self, at + Vector2(-42, -8), 15)
 	var seat_icon := "YOU" if seat == match_state.seat else "OPPONENT"
@@ -1103,7 +1128,7 @@ func _draw_online_seat(view: Dictionary) -> void:
 	draw_texture_rect(RULE_CARDS, Rect2(at + Vector2(15, -17), Vector2.ONE * Design.PHASE_ICON_SIZE), false, ink)
 	_label(str(view.card_count), at + Vector2(42, -3), Design.TIMER_FONT_SIZE, ink, true)
 	if active and turn_deadline > 0 and deadline == 0:
-		var seconds := ceili(maxi(0, turn_deadline - Time.get_ticks_msec()) / 1000.0)
+		var seconds := _clock_seconds(turn_deadline)
 		draw_texture_rect(TIMER_ICON, Rect2(at + Vector2(-45, 3), Vector2.ONE * Design.TIMER_ICON_SIZE), false)
 		role_label = "%s · %d" % [tr("DEFEND" if role == "defender" else "ATTACK"), seconds]
 		_label(role_label, at + Vector2(8, 15), 12, ink, true)
@@ -1138,6 +1163,8 @@ func _draw_profile(at: Vector2, yours: bool) -> void:
 		draw_texture_rect(RULE_CARDS, Rect2(count_rect.position + Vector2(4, 4), Vector2(14, 14)), false, PALETTE.accent)
 		_label(str(rival_count), count_rect.position + Vector2(35, 15), 12, PALETTE.ink, true)
 	if active and turn_deadline > 0:
+		if remaining > 0:
+			next_clock_draw = mini(turn_deadline, Time.get_ticks_msec() + 50)
 		var fraction := float(remaining) / _turn_limit_ms()
 		draw_arc(at, 24, -PI / 2, -PI / 2 + TAU * fraction, 48, PALETTE.accent, 2.5, true)
 		var position := at + Vector2(26 + font.get_string_size(tr(name_key), 0, -1, 15).x + 10, -11)
