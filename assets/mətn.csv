@@ -154,8 +154,7 @@ SHELL_GUEST,Qonaq
 SHELL_QUICK,Sürətli oyun
 SHELL_QUICK_INFO,Balansınıza uyğun ən tez açıq masaya qoşulun.
 SHELL_FRIENDS,Dostlar
-SHELL_FRIENDS_PLACEHOLDER,Dost siyahısı növbəti buraxılışda açılacaq.
-SHELL_DESIGN,Əşyalar / Dizayn
+SHELL_DESIGN,Mağaza və VIP
 SHELL_ACTIVE_THEME,Aktiv masa görünüşü
 SHELL_ACTIVE_DECK,Aktiv kart dizaynı
 SHELL_DECK_NAME,Şəbəkəli kartlar
@@ -211,3 +210,45 @@ AD_SKIPPED,Reklamı sona qədər izlədikdə fiş qazanırsınız.
 AD_FAILED,Reklam hazır deyil. Bir az sonra yenidən cəhd edin.
 AD_DELAYED,Təsdiq gecikir. Bir az sonra balansı yoxlayın.
 AD_PRIVACY,Reklam məxfiliyi
+SHOP_VIP,VIP
+SHOP_CHIPS,Fiş
+SHOP_STYLE,Dizayn
+SHOP_PACKS,Fiş paketləri
+SHOP_REFRESH,Alışları bərpa et
+SHOP_PENDING,Ödəniş təsdiq gözləyir.
+SHOP_VERIFIED,Alış təsdiqləndi.
+SHOP_UNAVAILABLE,Google Play alışını yoxlamaq mümkün olmadı. Yenidən cəhd edin.
+SHOP_PRICE_HINT,Qiymətlər Google Play-ə qoşulduqda görünəcək.
+SHOP_COUNT,%s fiş
+VIP_TITLE,Paqon VIP
+VIP_PERKS,Gündəlik 500 fiş · 2 qat reklam mükafatı · xüsusi dizaynlar və emojilər
+VIP_RENEWS,Abunəlik ləğv edilənədək seçilmiş dövrün sonunda avtomatik yenilənir. Google Play-də istənilən vaxt ləğv edə bilərsiniz.
+VIP_ACTIVE,VIP %02d.%02d.%04d tarixinədək aktivdir.
+VIP_MANAGE,Abunəliyi idarə et
+VIP_WEEKLY,Həftəlik
+VIP_MONTHLY,Aylıq
+VIP_QUARTERLY,3 aylıq
+VIP_YEARLY,İllik
+STYLE_BACK,Kart arxalığı
+STYLE_TABLE,Masa naxışı
+STYLE_FRAME,Avatar çərçivəsi
+STYLE_STAR,Səkkizguşə
+STYLE_ROYAL,Saray
+STYLE_USE,Seç
+STYLE_RESET,Standarta qayıt
+STYLE_CONFIRM,Alışı təsdiqlə
+MEMBER_WAIT,Gözləyin…
+FRIEND_HINT,12 simvolluq dost kodu
+FRIEND_SEARCH,Kodla axtar
+FRIEND_CODE,Kodum · %s
+FRIEND_INVITE,Dostunu dəvət et
+FRIEND_INVITED,Dəvət göndərildi. 5 dəqiqə etibarlıdır.
+FRIEND_MISSING,Kodu və bağlantını yoxlayın.
+FRIEND_ADD,Sorğu göndər · %s
+FRIEND_REFRESH,Siyahını yenilə
+FRIEND_EMPTY,Dost siyahısı boşdur.
+FRIEND_FRIEND,Dost
+FRIEND_SENT,Sorğu göndərilib
+FRIEND_RECEIVED,Dostluq sorğusu
+FRIEND_ACCEPT,Qəbul et
+FRIEND_REMOVE,Siyahıdan sil

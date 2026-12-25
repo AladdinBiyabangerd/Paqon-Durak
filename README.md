@@ -104,3 +104,17 @@ Yeni ekran üçün AppBackend-də 034-cü miqrasiya və yeni profil/bonus marşr
 - **Oyun yarat** açıq, özəl və məşq masalarının seçimlərini saxlayır. 24 kart yalnız 2–3 nəfərlə, 52 kart isə yerli məşqdə seçilir.
 
 Açıq masaların siyahısı AppBackend-in `GET /v1/apps/pagon/game/tables` marşrutunu və `public_create` / `public_join` WebSocket əməliyyatlarını tələb edir.
+
+## Mərhələ 6 · Mağaza, VIP və dostlar
+
+**Profil → Mağaza və VIP** bölməsində Google hesabı ilə alış, alınmış məhsulların yenidən yoxlanması və Google Play abunəliyinin idarəsi var. VIP aktiv olduğu müddətdə gündəlik bonus 500 fişdir, könüllü reklamın mükafatı ikiqatdır. Kart, masa, avatar və çat üçün əlavə seçimlər açılır. Matçlar arasında reklam göstərilmir.
+
+**Profil → Dostlar** bölməsində öz 12 simvolluq kodunu kopyala və ya başqa oyunçunu kodla tap. Sorğu qəbul ediləndən sonra özəl masanı yaradan oyunçu dostunu dəvət edə bilər. Dost siyahısını yeniləyib dəvətə qoşulmaq üçün 5 dəqiqə var. Masa artıq başlayıbsa və ya dolubsa qoşulmaq olmur.
+
+### Buraxılış konfiqurasiyası
+
+- AppBackend üçün `037_pagon_social.sql` miqrasiyası, `config/apps.example.json` faylındakı `pagon` məhsulları və yalnız serverdə saxlanan `PAGON_GOOGLE_PLAY_CREDENTIALS` lazımdır. Mövcud tətbiq konfiqurasiyasına bu sahələri əlavə edin. Nümunə faylında tətbiq deaktivdir.
+- Play Console-da `az.paqon.durak` üçün `paqon_vip` abunəliyini və dörd avtomatik yenilənən baza planını aktivləşdirin. `weekly` həftəlik, `monthly` aylıq, `quarterly` üç aylıq, `yearly` illikdir. Qiymətlər Google Play-dən gəlir.
+- Birdəfəlik fiş məhsulları `chips_5000`, `chips_25000` və `chips_100000` kodları ilə yaradılır. Hər alış bir paket üçündür. Çoxsaylı alış miqdarını aktivləşdirməyin.
+- Android ödəniş nəticəsini serverə ötürür. Yalnız server təsdiqindən sonra balans və ya VIP hüququ yenilənir. Server aktiv abunəlikləri mövcud fon prosesi ilə hər 6 saatda yoxlayır. Müştəri açılışda və tətbiqə qayıdanda Play alışlarını yenidən sorğulayır.
+- Qapalı sınaqda alışın təkrar çatdırılmasını, avtomatik yenilənməni, ləğvdən sonra ödənilmiş müddəti, müddətin bitməsini, gözləyən ödənişi və iki cihazla dost dəvətini yoxlayın.

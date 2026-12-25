@@ -1,5 +1,6 @@
 extends RefCounted
 
+const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const RANK_FONT = preload("res://assets/Fraunces.ttf")
 const BACK_ART = preload("res://assets/craft/sebekeli-back.svg")
@@ -140,6 +141,7 @@ static func _draw_frame(board: Node2D, face: Color, highlight: Color) -> void:
 	board.draw_texture_rect(back_surface if face == Design.CARD_BACK else paper_surface, SURFACE_BOUNDS, false)
 	if face == Design.CARD_BACK:
 		board.draw_texture_rect(BACK_ART, Rect2(-SIZE / 2.0, SIZE), false)
+		MemberStyle.ornament(board, Vector2.ZERO, 18, MemberStyle.choice("back"))
 
 static func draw_suit(board: Node2D, suit: String, center: Vector2,
 		size: float, ink: Color, rotation: float = 0.0) -> void:

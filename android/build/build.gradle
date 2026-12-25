@@ -33,6 +33,7 @@ configurations {
 }
 
 dependencies {
+    implementation 'com.android.billingclient:billing:9.1.0'
     implementation 'com.google.android.gms:play-services-ads:24.9.0'
     implementation 'com.unity3d.ads:unity-ads:4.16.6'
     implementation 'com.google.ads.mediation:unity:4.16.6.0'

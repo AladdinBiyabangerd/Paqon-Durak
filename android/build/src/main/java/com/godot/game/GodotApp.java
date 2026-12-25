@@ -54,7 +54,7 @@ import androidx.core.splashscreen.SplashScreen;
 public class GodotApp extends GodotActivity {
 	@Override
 	public Set<GodotPlugin> getHostPlugins(Godot godot) {
-		return new HashSet<>(Arrays.asList(new GuestIdentityPlugin(godot), new RewardedAdPlugin(godot)));
+		return new HashSet<>(Arrays.asList(new GuestIdentityPlugin(godot), new RewardedAdPlugin(godot), new az.paqon.durak.billing.PlayShop(godot)));
 	}
 
 	static {

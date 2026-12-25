@@ -42,6 +42,9 @@ var _filters := {"mode": "", "players": 0, "entry": -1}
 var _room_type := "public_create"
 var _room := {}
 var _profile := {}
+const Style = preload("res://scripts/member_style.gd")
+var members := preload("res://scripts/member_service.gd").new()
+var pages := preload("res://scenes/ui/components/MemberPages.gd").new()
 var rewards := preload("res://scripts/rewarded_ads.gd").new()
 var _profile_uid := ""
 var _checking_reward := false
@@ -71,6 +74,9 @@ var _starting_room := false
 var _waiting := ""
 
 func _ready() -> void:
+	add_child(members)
+	members.changed.connect(_member_changed)
+	members.refresh_profile.connect(_member_refresh)
 	add_child(rewards)
 	rewards.changed.connect(_reward_changed)
 	rewards.refresh_requested.connect(_refresh_reward)
@@ -115,14 +121,27 @@ func refresh_balance() -> void:
 	if is_visible_in_tree() and tab != Tab.OPEN and page != "economy":
 		data_requested.emit("profile")
 
+func _member_refresh() -> void:
+	if tab == Tab.OPEN and is_visible_in_tree():
+		_fetch_tables()
+	else:
+		_request_data("profile")
+
+func _member_changed() -> void:
+	if page in ["friends", "design"] or (tab == Tab.PRIVATE and not _room.is_empty()):
+		_render(false)
+
 func identity_changed(nickname: String) -> void:
 	if nickname != _nickname or _profile_uid != GuestIdentity.uid:
 		_profile_uid = GuestIdentity.uid
 		_checking_reward = false
+		members.reset()
 		rewards.reset()
 		_profile.clear()
 		_chip_balance = -1
 		_tables.clear()
+	elif GuestIdentity.provider == "google":
+		members.restore()
 	_nickname = nickname
 	_update_header()
 	if tab == Tab.OPEN:
@@ -154,6 +173,8 @@ func show_room(view: Dictionary) -> void:
 		_copied = false
 		room_code = str(view.room_code)
 		select_tab(Tab.PRIVATE, false)
+		if view.host:
+			members.request("list")
 	elif tab == Tab.PRIVATE:
 		_render(false)
 	show()
@@ -176,19 +197,20 @@ func accept_data(view: Dictionary) -> void:
 		_tables = view.tables
 	else:
 		_profile = view
+		Style.update(view)
 		rewards.update_profile(view.get("rewarded_ad"))
 		if _checking_reward and page == "economy" and is_visible_in_tree():
 			_checking_reward = false
 			rewards.watch()
 	_update_header()
-	if tab in [Tab.OPEN, Tab.CREATE] or page == "economy":
+	if tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "design", "friends"]:
 		_render(false)
 
 func reject_data(key: String) -> void:
 	_checking_reward = false
 	_loading = false
 	_data_error = key
-	if tab == Tab.OPEN or page == "economy":
+	if tab == Tab.OPEN or page in ["economy", "design", "friends"]:
 		_render(false)
 
 func _add_bar(content: Control, edge: Side) -> void:
@@ -256,6 +278,10 @@ func _build_header() -> void:
 
 func _update_header() -> void:
 	_name.text = _nickname if not _nickname.is_empty() else tr("SHELL_GUEST")
+	if Style.vip():
+		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Palette.deep)
+	else:
+		_name.icon = null
 	_balance.text = _amount(maxi(_chip_balance, 0))
 	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.nav)
 	_balance.accessibility_name = tr("LOBBY_CHIPS") if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
@@ -309,19 +335,14 @@ func _render(reset_scroll := true) -> void:
 
 func _build_profile() -> void:
 	if not page.is_empty():
-		if page == "economy":
+		if page in ["economy", "friends", "design"]:
 			_selector(_body, tr("SHELL_PROFILE"), Glyph.AVATAR, false, _show_page.bind(""))
 		else:
 			_button(_body, "‹  " + tr("SHELL_PROFILE"), _show_page.bind(""))
 		match page:
 			"economy": _build_economy()
-			"friends":
-				_title(_body, "SHELL_FRIENDS")
-				_label(_body, tr("SHELL_FRIENDS_PLACEHOLDER"))
-			"design":
-				_title(_body, "SHELL_DESIGN")
-				_catalog_item(HeroArt, tr("VELVET"), tr("SHELL_ACTIVE_THEME"))
-				_catalog_item(preload("res://assets/craft/sebekeli-back.svg"), tr("SHELL_DECK_NAME"), tr("SHELL_ACTIVE_DECK"))
+			"friends": pages.friends(self)
+			"design": pages.store(self)
 			"rules":
 				_title(_body, "SHELL_RULES")
 				_label(_body, tr("MATCH_RULES_BODY"))
@@ -501,6 +522,8 @@ func _build_room() -> void:
 	else:
 		_label(_body, tr("LOBBY_WAIT_HOST"))
 	_button(_body, tr("EXIT"), func(): room_left.emit())
+	if _room.host and occupied < _room.occupied.size():
+		pages.friends(self, true)
 
 func _start_private(bots: bool) -> void:
 	_room_error = ""
@@ -687,8 +710,14 @@ func _show_page(next: String) -> void:
 	_data_error = ""
 	_render_nav()
 	_render()
-	if page == "economy":
+	if page in ["economy", "design", "friends"]:
+		pages.confirming = ""
+		members.status = ""
 		_request_data("profile")
+	if page == "friends":
+		members.request("list")
+	elif page == "design":
+		members.restore()
 
 func _request_data(kind: String) -> void:
 	_loading = true

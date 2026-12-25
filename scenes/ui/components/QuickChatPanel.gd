@@ -2,13 +2,14 @@ extends Control
 
 signal chosen(reaction: String)
 
+const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Pill = preload("res://scenes/ui/components/IconChoicePill.gd")
 const ChatIcon = preload("res://assets/craft/chat.svg")
 const ExitIcon = preload("res://assets/craft/exit.svg")
 const PHRASES := ["hello", "luck", "nice", "thanks", "congrats", "again", "good", "bye"]
 const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
-	"clap":"👏", "think":"🤔", "sweat":"😅", "fire":"🔥"}
+	"clap":"👏", "think":"🤔", "sweat":"😅", "fire":"🔥", "crown":"👑", "diamond":"💎", "rocket":"🚀", "star":"🌟"}
 
 var muted := false
 var next_send := 0
@@ -45,6 +46,8 @@ func _ready() -> void:
 	_add(actions, Pill.new(), tr("CHAT_CLOSE"), ExitIcon, hide)
 
 func open() -> void:
+	for i in range(16, choices.size()):
+		choices[i].visible = MemberStyle.vip()
 	show()
 	_refresh_choices()
 	if muted or choices[0].disabled:

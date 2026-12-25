@@ -10,7 +10,7 @@ signal economy_received(view: Dictionary)
 signal economy_failed(key: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
-const HTTP_ACTIONS := ["profile", "bonus", "tables"]
+const HTTP_ACTIONS := ["profile", "bonus", "tables", "community", "identity", "verify"]
 const RETRY_DELAYS := [250, 750, 1_500, 3_000]
 const CONNECT_TIMEOUT := 7_000
 
@@ -50,6 +50,7 @@ func start(kind: String, options: Dictionary) -> void:
 	_request_token()
 
 func stop() -> void:
+	_options = {}
 	_resume_id = ""
 	_economy_http.cancel_request()
 	active = false
@@ -186,8 +187,12 @@ func _open(endpoint: String, token: String) -> void:
 	if _kind in HTTP_ACTIONS:
 		_connect_until = 0
 		var base := endpoint.replace("wss://", "https://").replace("ws://", "http://").get_base_dir()
-		var method := HTTPClient.METHOD_POST if _kind == "bonus" else HTTPClient.METHOD_GET
-		if _economy_http.request(base + "/" + _kind, ["Authorization: Bearer " + token], method) != OK:
+		var method := HTTPClient.METHOD_POST if _kind in ["bonus", "community", "verify"] else HTTPClient.METHOD_GET
+		var url := base + "/" + _kind
+		if _kind in ["identity", "verify"]:
+			url = base.get_base_dir() + ("/billing/identity" if _kind == "identity" else "/billing/google/verify")
+		var payload := JSON.stringify(_options) if _kind in ["verify", "community"] else ""
+		if _economy_http.request(url, ["Authorization: Bearer " + token, "Content-Type: application/json"], method, payload) != OK:
 			_fail_economy("ECONOMY_UNAVAILABLE")
 		return
 	socket = WebSocketPeer.new()

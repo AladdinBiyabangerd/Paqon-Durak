@@ -1,5 +1,6 @@
 extends Node2D
 
+const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
@@ -1029,6 +1030,7 @@ func _draw_tokens() -> void:
 	ChipBadge.draw_badge(self, frame, tokens)
 
 func _draw_velvet() -> void:
+	MemberStyle.table(self)
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
 	var center := badge.get_center()
@@ -1093,6 +1095,8 @@ func _draw_online_seat(view: Dictionary) -> void:
 		var remaining := maxf(0.0, float(deadline - match_state.server_time_ms) / 1000.0
 			- float(Time.get_ticks_msec() - match_state.received_ms) / 1000.0)
 		role_label = "%s · %d" % [tr("ONLINE_DISCONNECT"), ceili(remaining)]
+	if seat == match_state.seat:
+		AvatarFrame.decorate(self, at + Vector2(-42, -8), 15)
 	var seat_icon := "YOU" if seat == match_state.seat else "OPPONENT"
 	Craft.icon(self, seat_icon, at + Vector2(-42, -8), Design.ACTION_ICON_SIZE)
 	_label(name, at + Vector2(-10, -3), Design.TIMER_FONT_SIZE, ink, true)
@@ -1489,7 +1493,14 @@ func _verify_match_controls() -> bool:
 		return false
 	chat.next_send = Time.get_ticks_msec() + 3000
 	chat.open()
-	if not _expect(chat.choices.size() == 16 and chat.choices[0].disabled, "Chat cooldown"):
+	if not _expect(chat.choices.size() == 20 and not chat.choices[16].visible and chat.choices[0].disabled, "Chat cooldown"):
+		return false
+	MemberStyle.update({"vip": true, "server_time": 10, "vip_until": 70})
+	chat.open()
+	var vip_ok := chat.choices[19].visible and chat.choices[19].disabled
+	MemberStyle.update({"vip": true, "server_time": 70, "vip_until": 70})
+	chat.open()
+	if not _expect(vip_ok and not chat.choices[19].visible, "VIP emoji expiry and cooldown"):
 		return false
 	chat.next_send = 0
 	chat.mute.pressed.emit()

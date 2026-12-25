@@ -1,0 +1,136 @@
+extends Node
+
+signal changed
+signal refresh_profile
+const Connection = preload("res://scripts/online_connection.gd")
+const Style = preload("res://scripts/member_style.gd")
+var api := Connection.new()
+var billing := Connection.new()
+var plugin: Object
+var prices := {}
+var friends := []
+var found := ""
+var search := ""
+var status := ""
+var action := ""
+var selected := ""
+var orders := {}
+var verifying := ""
+var account_uid := ""
+var is_checking_out := false
+
+func _ready() -> void:
+	add_child(api)
+	add_child(billing)
+	api.economy_received.connect(_response)
+	api.economy_failed.connect(_error)
+	billing.economy_received.connect(_billing_response)
+	billing.economy_failed.connect(_billing_failed)
+	if Engine.has_singleton("PaqonShop"):
+		plugin = Engine.get_singleton("PaqonShop")
+		plugin.shop_price.connect(_price, CONNECT_DEFERRED)
+		plugin.shop_purchase.connect(_order, CONNECT_DEFERRED)
+		plugin.shop_state.connect(_state, CONNECT_DEFERRED)
+	reset()
+
+func reset() -> void:
+	api.stop()
+	billing.stop()
+	orders.clear()
+	friends.clear()
+	prices.clear()
+	search = ""
+	found = ""
+	status = ""
+	selected = ""
+	verifying = ""
+	is_checking_out = false
+	account_uid = GuestIdentity.uid
+	Style.update({})
+	restore()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		restore()
+
+func restore() -> void:
+	if plugin and GuestIdentity.provider == "google":
+		plugin.refresh()
+
+func request(kind: String, code := "", item := "", room := "") -> void:
+	if api.active:
+		return
+	action = kind
+	status = "MEMBER_WAIT"
+	api.start("community", {"action": kind, "code": code, "item": item, "room": room})
+	changed.emit()
+
+func _response(data: Dictionary) -> void:
+	status = ""
+	if data.has("updated"):
+		refresh_profile.emit()
+	else:
+		friends = data.get("friends", [])
+		found = data.get("found", "")
+		if action == "invite":
+			status = "FRIEND_INVITED"
+	changed.emit()
+
+func _error(key: String) -> void:
+	status = "FRIEND_MISSING" if action == "search" else key
+	found = ""
+	changed.emit()
+
+func _price(key: String, price: String) -> void:
+	prices[key] = price
+	changed.emit()
+
+func _state(event: String) -> void:
+	is_checking_out = false
+	status = {"cancel": "", "pending": "SHOP_PENDING"}.get(event, "SHOP_UNAVAILABLE")
+	changed.emit()
+
+func buy(key: String) -> void:
+	if not plugin or not prices.has(key) or billing.active or is_checking_out or GuestIdentity.provider != "google":
+		return
+	selected = key
+	status = "MEMBER_WAIT"
+	billing.start("identity", {})
+	changed.emit()
+
+func _order(product: String, token: String) -> void:
+	if GuestIdentity.provider != "google" or token.is_empty():
+		return
+	is_checking_out = false
+	orders[token] = product
+	_next()
+
+func _next() -> void:
+	if billing.active or orders.is_empty() or account_uid != GuestIdentity.uid:
+		return
+	verifying = orders.keys()[0]
+	billing.start("verify", {"product": orders[verifying], "purchase_token": verifying})
+
+func _billing_response(data: Dictionary) -> void:
+	if account_uid != GuestIdentity.uid:
+		return
+	if not verifying.is_empty():
+		orders.erase(verifying)
+		verifying = ""
+		status = "SHOP_VERIFIED" if data.get("new_delivery", false) and data.get("delivery_confirmed", false) else ""
+		refresh_profile.emit()
+	elif data.has("google_obfuscated_account_id") and not selected.is_empty():
+		status = ""
+		is_checking_out = true
+		plugin.purchase(selected, data.google_obfuscated_account_id)
+		selected = ""
+	changed.emit()
+	_next()
+
+func _billing_failed(_key: String) -> void:
+	orders.erase(verifying)
+	verifying = ""
+	selected = ""
+	status = "SHOP_UNAVAILABLE"
+	changed.emit()
+	_next()
