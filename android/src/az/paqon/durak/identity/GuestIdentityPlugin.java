@@ -81,6 +81,59 @@ public final class GuestIdentityPlugin extends GodotPlugin {
 
     private static final int MAX_NAME_ATTEMPTS = 8;
     private boolean inProgress;
+    private boolean deleting;
+
+    @UsedByGodot
+    public String appVersion() {
+        Activity activity = getActivity();
+        try {
+            return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            android.util.Log.w("Paqon", "Unable to resolve app version");
+            return "—";
+        }
+    }
+
+    @UsedByGodot
+    public void prepareDeletion() {
+        runOnUiThread(() -> {
+            FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+            if (inProgress || user == null) {
+                emitSignal("deletion_token", "");
+                return;
+            }
+            deleting = true;
+            if (user.isAnonymous()) {
+                inProgress = true;
+                AccountActions.deletionToken(user, null, this::finishDeletionToken);
+            } else {
+                chooseGoogleAccount();
+            }
+        });
+    }
+
+    private void finishDeletionToken(String token) {
+        deleting = false;
+        inProgress = false;
+        emitSignal("deletion_token", token);
+    }
+
+    @UsedByGodot
+    public void leaveAccount() {
+        runOnUiThread(() -> {
+            if (inProgress) {
+                emitSignal("session_ended", false);
+                return;
+            }
+            pendingGoogleAccount = null;
+            inProgress = true;
+            AccountActions.signOut(getActivity(), () -> {
+                inProgress = false;
+                emitSignal("session_ended", true);
+                ensureIdentity();
+            });
+        });
+    }
     private AuthCredential pendingGoogleAccount;
 
     public GuestIdentityPlugin(Godot godot) {
@@ -100,6 +153,8 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         signals.add(new SignalInfo("google_sign_in_status", String.class));
         signals.add(new SignalInfo("id_token_result", String.class));
         signals.add(new SignalInfo("profile_photo", String.class));
+        signals.add(new SignalInfo("deletion_token", String.class));
+        signals.add(new SignalInfo("session_ended", Boolean.class));
         return signals;
     }
 
@@ -195,6 +250,10 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     private void authenticateGoogle(AuthCredential credential) {
         FirebaseAuth auth = FirebaseAuth.getInstance();
         FirebaseUser user = auth.getCurrentUser();
+        if (deleting) {
+            AccountActions.deletionToken(user, credential, this::finishDeletionToken);
+            return;
+        }
         boolean linkGuest = user != null && user.isAnonymous();
         var task = linkGuest ? user.linkWithCredential(credential) : auth.signInWithCredential(credential);
         task.addOnCompleteListener(result -> {
@@ -212,6 +271,10 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     }
 
     private void googleFailed(String errorCode) {
+        if (deleting) {
+            finishDeletionToken(errorCode.equals("google_cancelled") ? "cancel" : "");
+            return;
+        }
         inProgress = false;
         emitSignal("google_sign_in_status", errorCode);
     }

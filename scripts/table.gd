@@ -494,7 +494,7 @@ func _deal_or_restart() -> void:
 		state = match_state
 	props.reroll()
 	deal_progress = 0.0
-	timeline.play("deal")
+	timeline.play("deal", -1, 8.0 if lobby.reduced_motion else 1.0)
 	_sync_buttons()
 
 func _open_online_lobby() -> void:
@@ -606,6 +606,8 @@ func _animate_online_snapshot(match_state: OnlineMatch, old_center: Array, old_h
 
 func _online_flight(card: String, from: Vector2, to: Vector2, from_scale: float,
 		to_scale: float, delay := 0) -> void:
+	if lobby.reduced_motion:
+		return
 	var start := Time.get_ticks_msec() + delay
 	online_flights[card] = {"from": from, "to": to, "from_scale": from_scale, "to_scale": to_scale,
 		"start": start, "end": start + int(CARD_TRAVEL * 1000)}
@@ -744,7 +746,7 @@ func _take() -> void:
 	pickup_progress = 0.0
 	state.take()
 	turn_deadline = 0
-	timeline.play("pickup")
+	timeline.play("pickup", -1, 8.0 if lobby.reduced_motion else 1.0)
 	_sync_buttons()
 
 func set_playfield(playfield_size: Vector2) -> void:
@@ -863,8 +865,8 @@ func _animate_card(card: String, from: Vector2, to: Vector2,
 	flight = from
 	flight_scale = from_scale
 	current_animation = create_tween()
-	current_animation.tween_property(self, "flight", to, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	current_animation.parallel().tween_property(self, "flight_scale", to_scale, CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	current_animation.tween_property(self, "flight", to, 0.0 if lobby.reduced_motion else CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	current_animation.parallel().tween_property(self, "flight_scale", to_scale, 0.0 if lobby.reduced_motion else CARD_TRAVEL).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	current_animation.tween_callback(func():
 		flying_card = ""
 		queue_redraw())
@@ -1245,7 +1247,7 @@ func _on_account_ready(_uid: String, account_name: String) -> void:
 	lobby.identity_changed(account_name)
 	if google_prompt_pending and GuestIdentity.provider == "google":
 		google_prompt_pending = false
-		if state.phase == Phase.READY:
+		if state.phase == Phase.READY and not lobby.settings_page.opened:
 			lobby._show_page("account")
 
 func _show_rules() -> void:

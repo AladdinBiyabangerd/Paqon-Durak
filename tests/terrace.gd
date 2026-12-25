@@ -8,6 +8,11 @@ var ui
 var failures: Array[String] = []
 var output := OS.get_environment("PAQON_CAPTURE_DIR")
 
+class SettingsIdentity:
+	extends RefCounted
+	func appVersion() -> String:
+		return "1.0"
+
 func _ready() -> void:
 	if not OS.is_debug_build():
 		get_tree().quit(1)
@@ -44,23 +49,47 @@ func _check_lobby() -> void:
 		if arg.begins_with("--test-language="):
 			var code := arg.get_slice("=", 1)
 			ui._build_settings()
-			ui._preferences_body.find_child("Language_" + code, true, false).pressed.emit()
+			ui._body.find_child("Language_" + code, true, false).pressed.emit()
 			if TranslationServer.get_locale() != code:
 				failures.append("Language did not switch")
 			TranslationServer.set_locale("en" if code == "az" else "az")
 			Lobby.load_language(ui.preferences_path)
 			if TranslationServer.get_locale() != code:
 				failures.append("Language not restored")
-			ui._close_settings()
+			ui.settings_page.close()
 	await _capture("01-home")
 	await _check_portrait()
 	if ui._nav.get_child_count() != 5 or not ui._body.has_node("CasualDeck"):
 		failures.append("Home navigation incomplete")
 	ui._header.get_node("Settings").pressed.emit()
 	await _capture("settings")
-	if not ui._preferences.visible or not ui._body.has_node("CasualDeck"):
-		failures.append("Settings did not overlay home")
-	ui._close_settings()
+	if not ui.settings_page.opened or ui._body.has_node("CasualDeck"):
+		failures.append("Settings must replace home")
+	for key in ["SET_PRIVACY","SET_TERMS","SET_DELETE","SET_CONTACT","SET_VIP"]:
+		if not ui._body.find_child(key,true,false):
+			failures.append("Missing setting " + key)
+	if ui._pinned_code.get_child(0).size.y > 72:
+		failures.append("Settings header wrapped")
+	var motion = ui._body.find_child("SET_MOTION",true,false)
+	var old_motion: bool = ui.reduced_motion
+	motion.button_pressed = not old_motion
+	ui._load_preferences()
+	if ui.reduced_motion == old_motion:
+		failures.append("Motion preference was not saved")
+	motion.button_pressed = old_motion
+	ui._scroll.scroll_vertical = 2000
+	await _capture("settings-bottom")
+	ui._body.find_child("SET_DELETE",true,false).pressed.emit()
+	await _capture("settings-delete")
+	ui.settings_page.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	if ui.settings_page.dialog.visible or not ui.settings_page.opened:
+		failures.append("Back did not cancel deletion")
+	if not GuestIdentity.android_available():
+		await _check_google_settings()
+	ui.settings_page.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await get_tree().process_frame
+	if ui.settings_page.opened or not ui._body.has_node("CasualDeck"):
+		failures.append("Back did not restore home")
 	if ui._header.get_node("Settings").has_focus():
 		failures.append("Pointer dismissal left a focus ring")
 	ui._body.get_node("Practice").pressed.emit()
@@ -116,6 +145,35 @@ func _check_lobby() -> void:
 	ui._show_invites = false
 	ui._room.clear()
 	ui.room_code = ""
+
+func _check_google_settings() -> void:
+	var stub := SettingsIdentity.new()
+	GuestIdentity._android = stub
+	GuestIdentity.uid = "settings-fixture"
+	GuestIdentity.provider = "google"
+	ui._profile.account_deletion = true
+	ui.members.plugin = stub
+	ui._name.text = "Əli Şah"
+	ui._render()
+	await _capture("settings-google")
+	if not ui._body.find_child("SET_RESTORE",true,false):
+		failures.append("Google Play restore action missing")
+	ui._body.find_child("SET_LOGOUT",true,false).pressed.emit()
+	await _capture("settings-signout")
+	ui.settings_page.dialog.actions.get_child(0).pressed.emit()
+	ui._body.find_child("SET_DELETE",true,false).pressed.emit()
+	await _capture("settings-confirm")
+	if ui.settings_page.dialog.actions.get_child_count() != 3:
+		failures.append("Account deletion confirmation incomplete")
+	ui.settings_page.dialog.actions.get_child(0).pressed.emit()
+	if GuestIdentity.changing or GuestIdentity.uid != "settings-fixture":
+		failures.append("Cancel changed the signed-in account")
+	ui.members.plugin = null
+	GuestIdentity._android = null
+	GuestIdentity.uid = ""
+	GuestIdentity.provider = ""
+	ui._profile.erase("account_deletion")
+	ui._update_header()
 
 func _check_portrait() -> void:
 	ui.portrait.path = ui.preferences_path + ".profile"

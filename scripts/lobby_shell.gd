@@ -67,8 +67,8 @@ var _nickname := ""
 var _layout := VBoxContainer.new()
 var _header := HBoxContainer.new()
 var _keyboard_settings := false
-var _preferences := ColorRect.new()
-var _preferences_body := VBoxContainer.new()
+var settings_page := preload("res://scenes/ui/components/SettingsPage.gd").new()
+var reduced_motion := false
 var _pinned_code := VBoxContainer.new()
 var _nav := HBoxContainer.new()
 var _content := MarginContainer.new()
@@ -122,12 +122,13 @@ func _ready() -> void:
 	_nav.add_theme_constant_override("separation", 2)
 	_nickname = GuestIdentity.nickname
 	resized.connect(_fit_width)
-	_setup_preferences()
+	add_child(settings_page)
+	settings_page.setup(self)
 	_fit_width()
 	select_tab(Tab.PROFILE, false)
 
 func open() -> void:
-	_preferences.hide()
+	settings_page.opened = false
 	_layout.process_mode = Node.PROCESS_MODE_INHERIT
 	_show_invites = false
 	show()
@@ -168,6 +169,8 @@ func identity_changed(nickname: String) -> void:
 	profile_page.dirty = false
 	portrait.reset()
 	profile_page.begin()
+	if settings_page.opened:
+		_render(false)
 	if tab == Tab.OPEN:
 		_fetch_tables()
 	elif page == "economy":
@@ -176,6 +179,7 @@ func identity_changed(nickname: String) -> void:
 		refresh_balance()
 
 func select_tab(next: int, fetch := true) -> void:
+	settings_page.opened = false
 	_checking_reward = false
 	tab = next
 	_show_invites = false
@@ -206,6 +210,7 @@ func show_room(view: Dictionary) -> void:
 	show()
 
 func show_waiting(key: String) -> void:
+	settings_page.opened = false
 	_waiting = key
 	_render_nav()
 	_render(false)
@@ -233,7 +238,7 @@ func accept_data(view: Dictionary) -> void:
 			_checking_reward = false
 			rewards.watch()
 	_update_header()
-	if tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends"]:
+	if settings_page.opened or tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends"]:
 		_render(false)
 
 func reject_data(key: String) -> void:
@@ -394,6 +399,11 @@ func _render(reset_scroll := true) -> void:
 	_body.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_clear(_footer)
 	_footer.get_parent().hide()
+	_header.get_parent().visible = not settings_page.opened
+	if settings_page.opened:
+		settings_page.build()
+		_scroll.set_deferred("scroll_vertical", 0 if reset_scroll else previous)
+		return
 	if not _waiting.is_empty():
 		_title(_body, "ONLINE")
 		_label(_body, tr(_waiting))
@@ -409,6 +419,10 @@ func _render(reset_scroll := true) -> void:
 	_scroll.set_deferred("scroll_vertical", 0 if reset_scroll else previous)
 
 func _build_profile() -> void:
+	if page == "friends":
+		_section_header(tr("SHELL_FRIENDS"), _glyph(Glyph.PEOPLE))
+		pages.friends(self)
+		return
 	if not page.is_empty():
 		var bar := _line(_body)
 		var back := _button(bar, "", _show_page.bind(""))
@@ -419,14 +433,13 @@ func _build_profile() -> void:
 		back.accessibility_name = tr("SHELL_PROFILE")
 		back.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 		var title: String = {"account": "PROFILE_TITLE", "economy": "ECONOMY_TITLE", "ranking": "GAME_RATING", "design": "SHELL_DESIGN",
-			"rules": "SHELL_RULES", "friends": "SHELL_FRIENDS"}[page]
+			"rules": "SHELL_RULES"}[page]
 		var heading := _label(bar, tr(title), Design.SHELL_SECTION_SIZE, Palette.brand, _bold)
 		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		match page:
 			"account": profile_page.build()
 			"economy": _build_economy()
-			"friends": pages.friends(self)
 			"design": pages.store(self)
 			"rules": Sections.rules(self)
 			"ranking": _build_economy()
@@ -723,9 +736,7 @@ func _check_reward() -> void:
 		_request_data("profile")
 
 func _reward_changed() -> void:
-	if _preferences.visible:
-		_build_settings()
-	if page == "economy":
+	if settings_page.opened or page == "economy":
 		_render(false)
 
 func _refresh_reward() -> void:
@@ -752,65 +763,13 @@ func _build_reward(panel: Container) -> void:
 	if not rewards.status.is_empty():
 		_label(panel, tr(rewards.status), Design.SHELL_META_SIZE, Palette.deep)
 
-func _setup_preferences() -> void:
-	_preferences.name = "SettingsModal"
-	_preferences.color = Color(Palette.ink, 0.44)
-	_preferences.hide()
-	add_child(_preferences)
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preferences.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", LobbyTheme.card())
-	panel.custom_minimum_size.x = 340
-	center.add_child(panel)
-	panel.add_child(_preferences_body)
-	_preferences_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
-	_preferences.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseButton and event.pressed:
-			_close_settings())
-
-func _close_settings() -> void:
-	_preferences.hide()
-	_layout.process_mode = Node.PROCESS_MODE_INHERIT
-	if _keyboard_settings:
-		_header.get_node("Settings").grab_focus()
-
 func _unhandled_input(event: InputEvent) -> void:
-	if _preferences.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
-		_close_settings()
+	if settings_page.opened and is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		settings_page.close()
 		get_viewport().set_input_as_handled()
 
 func _build_settings() -> void:
-	_clear(_preferences_body)
-	_emblem_title(_preferences_body, tr("SHELL_SETTINGS"), Glyph.GEAR, Palette.tint)
-	_preferences.show()
-	_layout.process_mode = Node.PROCESS_MODE_DISABLED
-	if rewards.privacy_required():
-		_selector(_preferences_body, tr("AD_PRIVACY"), Glyph.LOCK, false, rewards.plugin.privacyOptions)
-
-	_toggle("SHELL_SOUND", not AudioServer.is_bus_mute(0), func(enabled: bool):
-		AudioServer.set_bus_mute(0, not enabled)
-		save_preferences())
-	_toggle("SHELL_VIBRATION", vibration, func(enabled: bool):
-		vibration = enabled
-		save_preferences())
-	_emblem_title(_preferences_body, tr("SHELL_LANGUAGE"), Glyph.GLOBE, Palette.tint)
-	var languages := GridContainer.new()
-	languages.columns = 2
-	for axis in ["h_separation", "v_separation"]:
-		languages.add_theme_constant_override(axis, Design.LOBBY_GAP)
-	_preferences_body.add_child(languages)
-	for code in LANGUAGES:
-		var selected: bool = TranslationServer.get_locale() == code
-		var choice := _selector(languages, LANGUAGES[code], Glyph.GLOBE, selected, _switch_language.bind(code))
-		choice.name = "Language_" + code
-		choice.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
-	var close := _button(_preferences_body, tr("CLOSE"), _close_settings, true)
-	_set_icon(close, _glyph(Glyph.BACK), 24, Palette.panel)
-	if _keyboard_settings:
-		close.grab_focus()
+	settings_page.open()
 
 static func load_language(path := PreferencesPath) -> void:
 	var config := ConfigFile.new()
@@ -831,10 +790,8 @@ func _switch_language(code: String) -> void:
 	_header.get_child(0).accessibility_name = tr("ACCOUNT")
 	_header.get_node("Settings").accessibility_name = tr("SHELL_SETTINGS")
 	_render_nav()
+	settings_page.message = "" if saved else "LANG_ERROR"
 	_render(false)
-	_build_settings()
-	if not saved:
-		_label(_preferences_body, tr("LANG_ERROR"), Design.SHELL_META_SIZE, Design.RED_CARD)
 
 func _configure_practice() -> void:
 	if not _room.is_empty():
@@ -896,6 +853,7 @@ func _online_options() -> Dictionary:
 	return options
 
 func _show_page(next: String) -> void:
+	settings_page.opened = false
 	if next == "account":
 		profile_page.begin()
 	if next == "design":
@@ -968,18 +926,6 @@ func _amount(value: int) -> String:
 	for i in range(digits.length() - 3, 0, -3):
 		digits = digits.insert(i, " ")
 	return digits
-
-func _toggle(key: String, enabled: bool, action: Callable) -> void:
-	var toggle := CheckButton.new()
-	toggle.text = tr(key)
-	toggle.icon = _fit_icon(_glyph(Glyph.AUDIO if key == "SHELL_SOUND" else Glyph.VIBRATE), 24)
-	toggle.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
-	toggle.button_pressed = enabled
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		toggle.add_theme_stylebox_override(state, LobbyTheme.card())
-	toggle.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
-	toggle.toggled.connect(action)
-	_preferences_body.add_child(toggle)
 
 func _line(parent: Container) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -1318,6 +1264,7 @@ func _load_preferences() -> void:
 	_settings.speed = "fast" if config.get_value("table", "speed", "normal") == "fast" else "normal"
 	_settings.mode = "perevodnoy" if config.get_value("table", "mode", "podkidnoy") == "perevodnoy" else "podkidnoy"
 	_settings.throw = "neighbors" if config.get_value("table", "throw", "all") == "neighbors" else "all"
+	reduced_motion = bool(config.get_value("app","reduced_motion",false))
 	vibration = bool(config.get_value("app", "vibration", true))
 	AudioServer.set_bus_mute(0, bool(config.get_value("app", "mute", false)))
 
@@ -1325,6 +1272,7 @@ func save_preferences() -> bool:
 	var config := ConfigFile.new()
 	for key in _settings:
 		config.set_value("table", key, _settings[key])
+	config.set_value("app","reduced_motion",reduced_motion)
 	config.set_value("app", "vibration", vibration)
 	config.set_value("app", "mute", AudioServer.is_bus_mute(0))
 	config.set_value("app", "language", TranslationServer.get_locale())

@@ -306,3 +306,30 @@ PROFILE_DEFAULT,Standart,Default,По умолчанию,Varsayılan
 PROFILE_PICK,Qalereyadan seç,Choose from gallery,Выбрать из галереи,Galeriden seç
 PROFILE_ERROR,Profil yenilənmədi. Yenidən yoxla.,Couldn’t update profile. Try again.,Не удалось обновить профиль. Повторите попытку.,Profil güncellenemedi. Tekrar dene.
 PROFILE_INVALID,Ad 2–18 simvol olmalıdır. Hərf və ya rəqəmlə başla.,Use 2–18 characters starting with a letter or number.,Введите 2–18 символов начиная с буквы или цифры.,2–18 karakter kullan. Harf veya rakamla başla.
+SET_PLAY,Oyun,Game,Игра,Oyun
+SET_MOTION,Az hərəkət,Reduce motion,Меньше движения,Hareketi azalt
+SET_LEGAL,Məxfilik və qaydalar,Privacy and terms,Приватность и условия,Gizlilik ve koşullar
+SET_PRIVACY,Məxfilik siyasəti,Privacy policy,Политика конфиденциальности,Gizlilik politikası
+SET_TERMS,İstifadə şərtləri,Terms of service,Условия использования,Kullanım koşulları
+SET_PURCHASES,Satınalmalar,Purchases,Покупки,Satın alımlar
+SET_RESTORE,Alışları bərpa et,Restore purchases,Восстановить покупки,Satın alımları geri yükle
+SET_RESTORING,Google Play alışları yoxlanılır…,Checking Google Play purchases…,Проверяем покупки Google Play…,Google Play satın alımları kontrol ediliyor…
+SET_VIP,VIP abunəliyini idarə et,Manage VIP subscription,Управлять подпиской VIP,VIP aboneliğini yönet
+SET_SUPPORT,Dəstək,Support,Поддержка,Destek
+SET_CONTACT,Bizimlə əlaqə,Contact us,Связаться с нами,Bize ulaş
+SET_REPORT,Problem bildir,Report a problem,Сообщить о проблеме,Sorun bildir
+SET_LOGOUT,Google hesabından çıx,Sign out of Google,Выйти из аккаунта Google,Google hesabından çık
+SET_LEAVE,Çıxış et,Sign out,Выйти,Çıkış yap
+SET_LOGOUT_NOTE,Qonaq kimi davam edəcəksən. Profilinə qayıtmaq üçün eyni Google hesabı ilə daxil ol.,You’ll play as a guest. Sign in with the same Google account to return to your profile.,Ты продолжишь как гость. Чтобы вернуть профиль войди в тот же аккаунт Google.,Misafir olarak devam edeceksin. Profiline dönmek için aynı Google hesabıyla giriş yap.
+SET_DELETE,Hesabı sil,Delete account,Удалить аккаунт,Hesabı sil
+SET_DELETE_NOTE,Paqon profilin və şəklin silinəcək. Fişlər və alış hüquqları itəcək. Bu əməliyyatı geri qaytarmaq olmur.,Your Paqon profile and photo will be deleted. You will lose your chips and purchases. This cannot be undone.,Профиль Paqon и фото будут удалены. Ты потеряешь фишки и права на покупки. Это необратимо.,Paqon profilin ve fotoğrafın silinecek. Fişlerini ve satın alma haklarını kaybedeceksin. Bu işlem geri alınamaz.
+SET_SUB_NOTE,Google hesabın qalacaq. VIP abunəliyi avtomatik ləğv olunmur. Ödənişləri dayandırmaq üçün Google Play-də abunəliyi ləğv et.,Your Google account stays active. Deletion does not cancel VIP. Cancel it in Google Play to stop payments.,Аккаунт Google сохранится. Удаление не отменяет VIP. Отмени подписку в Google Play для прекращения платежей.,Google hesabın silinmez. VIP otomatik iptal edilmez. Ödemeleri durdurmak için Google Play üzerinden iptal et.
+SET_DELETE_WEB,Silinmə qaydası,How deletion works,Как удаляются данные,Silme işlemi hakkında
+SET_PENDING,Silinmə sorğun qəbul edildi. Hesabın silinməsi davam edir.,Request received. Account deletion is in progress.,Заявка принята. Удаление продолжается.,Talebin alındı. Hesabın siliniyor.
+SET_DELETED,Oyun hesabın silindi.,Game account deleted.,Игровой аккаунт удалён.,Oyun hesabın silindi.
+SET_FAILED,Əməliyyat təsdiqlənmədi. Yenidən cəhd et və ya dəstəyə yaz.,Could not confirm the request. Retry or contact support.,Не удалось подтвердить запрос. Повтори попытку или напиши в поддержку.,İşlem doğrulanamadı. Tekrar dene veya desteğe yaz.
+SET_ROOM,Əvvəlcə masadan çıx və oyunun hesablanmasını gözlə.,Leave the table and wait for the result to settle.,Покинь стол и дождись расчёта игры.,Önce masadan çık ve oyun sonucunun işlenmesini bekle.
+SET_LINK_ERROR,Keçid açılmadı. Dəstək üçün aladdinbiyabangerd@gmail.com,Could not open link. Contact aladdinbiyabangerd@gmail.com,Ссылка недоступна. Напиши на aladdinbiyabangerd@gmail.com,Bağlantı açılamadı. Destek için aladdinbiyabangerd@gmail.com
+SET_VERSION,Versiya %s,Version %s,Версия %s,Sürüm %s
+SET_BACK,Geri,Back,Назад,Geri
+SET_EMAIL,E-poçtla sorğu göndər,Request by email,Запросить по почте,E-postayla talep et

@@ -10,10 +10,24 @@ var uid := ""
 var nickname := ""
 var provider := ""
 var _android: Object
+signal account_status(key: String)
+signal signed_out
+var changing := false
+var _ending_uid := ""
+var _outcome := ""
+var _delete_request: HTTPRequest
+
 
 func _ready() -> void:
 	if Engine.has_singleton("PaqonGuestIdentity"):
 		_android = Engine.get_singleton("PaqonGuestIdentity")
+		_delete_request = HTTPRequest.new()
+		add_child(_delete_request)
+		_delete_request.timeout = 20
+		_delete_request.max_redirects = 0
+		_delete_request.request_completed.connect(_delete_response)
+		_android.deletion_token.connect(_delete_token)
+		_android.session_ended.connect(_session_ended)
 		_android.guest_identity_result.connect(_on_identity_result)
 		_android.profile_photo.connect(func(photo: String): photo_selected.emit(photo))
 		_android.id_token_result.connect(func(token: String): id_token_result.emit(token))
@@ -60,3 +74,57 @@ func pick_photo() -> void:
 
 func google_photo() -> String:
 	return _android.googlePhotoUrl() if _android and provider == "google" else ""
+
+func change_account(delete: bool) -> void:
+	if changing or not _android or uid.is_empty():
+		account_status.emit("SET_FAILED")
+		return
+	changing = true
+	_ending_uid = uid
+	_outcome = ""
+	account_status.emit("MEMBER_WAIT")
+	if delete:
+		_android.prepareDeletion()
+	else:
+		_android.leaveAccount()
+
+func _delete_token(token: String) -> void:
+	if not changing or uid != _ending_uid or token.is_empty() or token == "cancel":
+		_finish_change("" if token == "cancel" else "SET_FAILED")
+		return
+	var endpoint := "https://appsbackend.up.railway.app/v1/apps/pagon/account"
+	if _delete_request.request(endpoint, ["Authorization: Bearer " + token], HTTPClient.METHOD_DELETE) != OK:
+		_finish_change("SET_FAILED")
+
+func _delete_response(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var data: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if result != HTTPRequest.RESULT_SUCCESS or not data is Dictionary or uid != _ending_uid:
+		_finish_change("SET_FAILED")
+		return
+	if code == 202 and data.get("status") == "pending":
+		_outcome = "SET_PENDING"
+	elif code == 200 and data.get("status") == "deleted":
+		_outcome = "SET_DELETED"
+	else:
+		_finish_change("SET_ROOM" if code == 409 else "SET_FAILED")
+		return
+	_android.leaveAccount()
+
+func _session_ended(success: bool) -> void:
+	if success:
+		uid = ""
+		nickname = ""
+		provider = ""
+		signed_out.emit()
+	_finish_change(_outcome if success else "SET_FAILED")
+
+func _finish_change(key: String) -> void:
+	changing = false
+	_ending_uid = ""
+	account_status.emit(key)
+
+func app_version() -> String:
+	if _android:
+		return _android.appVersion()
+	var version := str(ProjectSettings.get_setting("application/config/version",""))
+	return "1.0" if version.is_empty() else version
