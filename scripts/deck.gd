@@ -15,6 +15,7 @@ const SURFACE_BOUNDS := Rect2(Vector2(-42, -56), Vector2(84, 116))
 const SURFACE_RADIUS := 8.0
 static var paper_surface: ImageTexture
 static var back_surface: ImageTexture
+static var suit_textures := {}
 
 static func box(color: Color, radius: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -145,6 +146,19 @@ static func _draw_frame(board: Node2D, face: Color, highlight: Color) -> void:
 
 static func draw_suit(board: Node2D, suit: String, center: Vector2,
 		size: float, ink: Color, rotation: float = 0.0) -> void:
+	# Only four fixed sizes are used. Reuse the original geometry as tinted
+	# mipmapped masks instead of tessellating every pip on every drag frame.
+	var key := Vector3i(suit.unicode_at(0), int(size), int(rotation == PI))
+	if not suit_textures.has(key):
+		suit_textures[key] = _make_suit(suit, size, rotation)
+	var texture: Texture2D = suit_textures[key]
+	if texture != null:
+		var extent := Vector2.ONE * (size + 4.0)
+		board.draw_texture_rect(texture, Rect2(center - extent * 0.5, extent), false, ink)
+		return
+	_draw_vector_suit(board, suit, center, size, ink, rotation)
+
+static func _outline_points(suit: String) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	match suit:
 		"♦":
@@ -155,15 +169,51 @@ static func draw_suit(board: Node2D, suit: String, center: Vector2,
 				var x := pow(sin(t), 3) * 0.47
 				var y := -(13*cos(t) - 5*cos(2*t) - 2*cos(3*t) - cos(4*t)) / 34.0
 				points.append(Vector2(x, y if suit == "♥" else -y - 0.1))
-		"♣":
-			for point in [Vector2(0, -0.25), Vector2(-0.27, 0.06), Vector2(0.27, 0.06)]:
-				board.draw_circle(center + point.rotated(rotation) * size, size * 0.23, ink, true, -1, true)
+	return points
+
+const CLUB_CENTERS := [Vector2(0, -0.25), Vector2(-0.27, 0.06), Vector2(0.27, 0.06)]
+const STEM := [Vector2(-0.07, 0.02), Vector2(0.07, 0.02), Vector2(0.08, 0.31),
+	Vector2(0.20, 0.47), Vector2(-0.20, 0.47), Vector2(-0.08, 0.31)]
+
+static func _polygons(suit: String) -> Array[PackedVector2Array]:
+	var shapes: Array[PackedVector2Array] = []
 	if suit in ["♠", "♣"]:
-		var stem := PackedVector2Array([Vector2(-0.07, 0.02), Vector2(0.07, 0.02),
-			Vector2(0.08, 0.31), Vector2(0.20, 0.47), Vector2(-0.20, 0.47), Vector2(-0.08, 0.31)])
-		_draw_symbol_polygon(board, stem, center, size, ink, rotation)
+		shapes.append(PackedVector2Array(STEM))
+	var points := _outline_points(suit)
 	if not points.is_empty():
-		_draw_symbol_polygon(board, points, center, size, ink, rotation)
+		shapes.append(points)
+	return shapes
+
+static func _make_suit(suit: String, size: float, rotation: float) -> ImageTexture:
+	var span := int(size) + 4
+	var center := Vector2.ONE * span * 0.5
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">' % [span, span]
+	if suit == "♣":
+		for point: Vector2 in CLUB_CENTERS:
+			var dot := center + point.rotated(rotation) * size
+			svg += '<circle cx="%f" cy="%f" r="%f" fill="white"/>' % [dot.x, dot.y, size * 0.23]
+	for polygon in _polygons(suit):
+		var coords := PackedStringArray()
+		for point in polygon:
+			var pos := center + point.rotated(rotation) * size
+			coords.append("%f,%f" % [pos.x, pos.y])
+		svg += '<polygon points="%s" fill="white" stroke="white" stroke-width="0.75"/>' % " ".join(coords)
+	var image := Image.new()
+	var error := image.load_svg_from_string(svg + "</svg>", Design.ART_DENSITY)
+	if error != OK:
+		push_warning("Suit rasterization failed: " + error_string(error))
+		return null
+	image.fix_alpha_edges()
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+static func _draw_vector_suit(board: Node2D, suit: String, center: Vector2,
+		size: float, ink: Color, rotation: float) -> void:
+	if suit == "♣":
+		for point: Vector2 in CLUB_CENTERS:
+			board.draw_circle(center + point.rotated(rotation) * size, size * 0.23, ink, true, -1, true)
+	for polygon in _polygons(suit):
+		_draw_symbol_polygon(board, polygon, center, size, ink, rotation)
 
 static func _draw_symbol_polygon(board: Node2D, points: PackedVector2Array,
 		center: Vector2, size: float, ink: Color, rotation: float) -> void:
