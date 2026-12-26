@@ -222,6 +222,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_smooth_table(delta)
 	_check_turn_deadline()
+	if dialog.visible and state is OnlineMatch:
+		match_menu.update_clock(self)
 	_turn_effects()
 	_check_background_performance(delta)
 	if buttons.UNDO.visible and not buttons.UNDO.disabled and not _can_undo():
@@ -330,7 +332,7 @@ func _style_button(button: Button, key: String) -> void:
 func _build_header_icons() -> void:
 	header_icons.name = "HeaderIconButtons"
 	header_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_icons.add_theme_constant_override("separation", 10)
+	header_icons.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	header_icons.position = Vector2(12, 12)
 	header_icons.size = Vector2(Design.TOUCH * 2 + Design.LOBBY_GAP, Design.TOUCH)
 	add_child(header_icons)
@@ -537,7 +539,7 @@ func _sync_buttons() -> void:
 				detail = ("+" if gain > 0 else "−") + lobby._amount(absi(gain)) + " " + tr("LOBBY_CHIPS")
 			var refresh := gain > 0 and not result_modal.visible
 			result_modal.present({"win": "MATCH_WIN", "loss": "MATCH_LOSS", "draw": "MATCH_DRAW"}.get(game.result, "ONLINE_UNAVAILABLE"),
-				detail, lobby.portrait.face, gain, lobby.reduced_motion)
+				detail, lobby.portrait.face, gain, lobby.reduced_motion, game.result_kind)
 			result_modal.replay.disabled = false
 			if refresh:
 				lobby.data_requested.emit("profile")
@@ -774,6 +776,7 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	var previous_stock := match_state.remote_stock
 	var previous_discard := match_state.remote_discard
 	match_state.apply_snapshot(view)
+	chat.hand_id = match_state.match_id
 	for card in release_motion.keys():
 		if not match_state.queued(card) and card not in state.center:
 			release_motion.erase(card)
@@ -1611,7 +1614,8 @@ func _draw() -> void:
 		return
 	_draw_velvet()
 	if _waiting_at_table():
-		Terrace.rematch(self, state, LAYOUT.play + Vector2(0, extra_height * 0.48 + 55))
+		if not result_modal.visible:
+			Terrace.rematch(self, state, LAYOUT.play + Vector2(0, extra_height * 0.48 + 55))
 		return
 	if state.phase != Phase.COMPLETE and scenario_mode:
 		_draw_tokens()
@@ -1729,9 +1733,17 @@ func _draw_velvet() -> void:
 		table_title = lobby.room_code
 	elif entry >= 1000:
 		table_title = "%s · %s" % [lobby._amount(entry), tr("LOBBY_CHIPS")]
-	var coin: Texture2D = Craft.ICONS.CHIP
-	draw_texture_rect(coin, Rect2(center + Vector2(-70, -10), Vector2(19, 19)), false, PALETTE.fiş)
-	_label(table_title, center + Vector2(8, 5), 13, PALETTE.ink, true, DISPLAY_FONT)
+	var symbol: Texture2D = Craft.ICONS.CHIP
+	if free_practice:
+		symbol = lobby._glyph(lobby.Glyph.BOT)
+	elif not lobby.room_code.is_empty():
+		symbol = lobby._glyph(lobby.Glyph.KEY)
+	var label_width := font.get_string_size(table_title, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x
+	if label_width > badge.size.x - 42:
+		table_title = tr("PRACTICE_SHORT") if free_practice else lobby._compact_amount(entry) + " " + tr("LOBBY_CHIPS")
+		label_width = font.get_string_size(table_title, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x
+	draw_texture_rect(symbol, Rect2(center - Vector2(label_width / 2 + 28, 13), Vector2.ONE * 26), false)
+	_label(table_title, center + Vector2(16, 6), Design.SHELL_META_SIZE, PALETTE.ink, true)
 	if state is OnlineMatch and not (state as OnlineMatch).seats.is_empty():
 		for seat_view in (state as OnlineMatch).seats:
 			_draw_online_seat(seat_view)

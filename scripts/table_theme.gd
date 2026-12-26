@@ -49,16 +49,16 @@ const PHASE_ICON_SIZE := 16.0
 const PHASE_PILL_HEIGHT := 26.0
 const HUD_ICON_GAP := 4.0
 const TIMER_ICON_SIZE := 14.0
-const TIMER_FONT_SIZE := 16
+const TIMER_FONT_SIZE := 18
 const TIMER_HEIGHT := 24.0
 const TIMER_PADDING := 8.0
 const TIMER_BASELINE := 16.0
-const TOP_BET := Rect2(152, 12, 200, 60)
+const TOP_BET := Rect2(164, 12, 180, 65)
 const LIVE_CONTROLS := {
-	"EXIT": Rect2(12, 12, 60, 60), "SOUND": Rect2(82, 12, 60, 60),
-	"RULES": Rect2(362, 12, 60, 60), "CHAT": Rect2(360, 788, 60, 60),
+	"EXIT": Rect2(12, 12, 65, 65), "SOUND": Rect2(88, 12, 65, 65),
+	"RULES": Rect2(355, 12, 65, 65), "CHAT": Rect2(355, 785, 65, 65),
 	"PASS": Rect2(142, 787, 148, 64), "TAKE": Rect2(142, 787, 148, 64),
-	"UNDO": Rect2(150, 546, 132, 60)
+	"UNDO": Rect2(150, 546, 132, 65)
 }
 const BATTLE_COLUMN_GAP := 78.0
 const BATTLE_ROW_GAP := 110.0
@@ -103,10 +103,10 @@ const RESULT_MODAL_SIZE := Vector2(352, 328)
 const HAND_COUNT_BADGE := Rect2(340, 610, 76, 32)
 
 const LOBBY_PADDING := 16
-const LOBBY_GAP := 10
-const TOUCH := 60
+const LOBBY_GAP := 11
+const TOUCH := 65
 const LOBBY_CONTROL_HEIGHT := TOUCH
-const CTA_HEIGHT := 64
+const CTA_HEIGHT := 71
 
 const ONLINE_SEAT_SIZE := Vector2(126, 54)
 const ONLINE_SEAT_ROWS := [128.0, 222.0]
@@ -131,14 +131,15 @@ const SHELL_HERO_HEIGHT := 176
 const SHELL_ICON_SIZE := 28
 const SHELL_TITLE_SIZE := 24
 const SHELL_SECTION_SIZE := 20
-const SHELL_BODY_SIZE := 16
-const SHELL_META_SIZE := 15
+const SHELL_BODY_SIZE := 17
+const SHELL_META_SIZE := 17
 
 static func action_height(view: Node) -> int:
 	var pixels := view.get_window().get_stretch_transform().get_scale().x
 	if OS.has_feature("android"):
 		pixels *= 160.0 / maxf(1.0, DisplayServer.screen_get_dpi())
-	return clampi(floori(60.0 / maxf(pixels, 0.01)), TOUCH, CTA_HEIGHT)
+	var scale := maxf(pixels, 0.01)
+	return clampi(roundi(56.0 / scale), mini(60, ceili(52.0 / scale)), CTA_HEIGHT)
 
 static func pearl_panel(state: String = "normal") -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

@@ -13,7 +13,7 @@ const Palette := {
 const CARD_RADIUS := 18
 const CHIP_RADIUS := 28
 const CONTROL_RADIUS := 16
-const BADGE_SIZE := 60
+const BADGE_SIZE := 65
 const SMALL_ICON := 24
 const ART_WIDTH := 176
 const CONTROL_PADDING := 4
@@ -30,7 +30,7 @@ static func box(fill: Color, radius: int, padding := 0) -> StyleBoxFlat:
 	return style
 
 static func card() -> StyleBoxFlat:
-	var style := box(Palette.panel, CARD_RADIUS, 16)
+	var style := box(Palette.panel, CARD_RADIUS, 12)
 	style.set_border_width_all(1)
 	style.border_color = Palette.edge
 	style.shadow_color = Palette.shadow

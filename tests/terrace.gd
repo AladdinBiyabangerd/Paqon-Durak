@@ -63,7 +63,7 @@ func _check_lobby() -> void:
 	if ui._nav.get_child_count() != 5 or not ui._body.has_node("CasualDeck"):
 		failures.append("Home navigation incomplete")
 	var buy: Button = ui._header.find_child("BuyChips", true, false)
-	if buy.text != tr("HOME_BUY") or buy.accessibility_name != tr("SHOP_PACKS"):
+	if not buy.text.is_empty() or not buy.icon or buy.tooltip_text != tr("SHOP_PACKS") or buy.accessibility_name != tr("SHOP_PACKS"):
 		failures.append("Buy action did not follow the selected language")
 	buy.pressed.emit()
 	if ui.page != "design" or ui.pages.section != "chips":

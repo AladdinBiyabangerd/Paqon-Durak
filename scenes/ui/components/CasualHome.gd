@@ -8,16 +8,20 @@ const Deck = preload("res://scripts/deck.gd")
 const Gift = preload("res://assets/lobby/bonus.svg")
 const Play = preload("res://assets/rule-play.svg")
 
+const Mark = preload("res://assets/lobby/paqon-ace.svg")
+const Wordmark = preload("res://assets/lobby/paqon-type.svg")
+const Suits = [
+	preload("res://assets/lobby/club.svg"), preload("res://assets/lobby/diamond.svg"),
+	preload("res://assets/lobby/heart.svg"), preload("res://assets/lobby/spade.svg")
+]
+
 var cards := Node2D.new()
-var logo: FontVariation
 var compact := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	custom_minimum_size.y = 150 if compact else 280
-	logo = ThemeKit.embolden(ThemeDB.fallback_font)
-	logo.variation_embolden = 1.35
 	add_child(cards)
 	cards.draw.connect(_draw_deck)
 	resized.connect(_fit)
@@ -31,12 +35,6 @@ func _fit() -> void:
 	cards.position = Vector2(size.x * 0.5, (size.y - height * factor) / 2)
 	cards.scale = Vector2.ONE * factor
 
-func _word(value: String, baseline: int, font_size: int) -> void:
-	var width := logo.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var pos := Vector2(-width / 2, baseline)
-	cards.draw_string(logo, pos + Vector2(0, 3), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Palette.deep)
-	cards.draw_string(logo, pos, value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Palette.accent)
-
 func _draw_deck() -> void:
 	if compact:
 		for i in 3:
@@ -44,14 +42,16 @@ func _draw_deck() -> void:
 			Deck.draw_card(cards, ["Q♦", "K♣", "A♥"][i],
 				Vector2(78 * offset, 93 + 20 * absf(offset)), offset * 0.25, 1.55)
 		return
-	cards.draw_set_transform(Vector2(0, 71), -0.085)
-	_word("PAQON", -5, 39)
-	_word("DURAK", 51, 59)
-	cards.draw_set_transform(Vector2.ZERO)
+	var badge := Rect2(-133, 26, 96, 96)
+	cards.draw_style_box(ThemeKit.box(Palette.bevel, ThemeKit.CHIP_RADIUS),
+		badge.grow_individual(0, 0, 0, ThemeKit.CONTROL_PADDING))
+	cards.draw_style_box(ThemeKit.box(Palette.accent, ThemeKit.CHIP_RADIUS), badge)
+	cards.draw_texture_rect(Mark, badge.grow(18), false)
+	cards.draw_texture_rect(Wordmark, Rect2(-17, 29, 150, 90), false)
 	var pivot := Vector2(0, 297)
-	for item in [[-133, -90, "♣"], [132, -52, "♦"], [-148, 59, "♥"], [123, 91, "♠"]]:
-		cards.draw_string(ThemeDB.fallback_font, pivot + Vector2(item[0] - 16, item[1]),
-			item[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 43, Palette.hero_end)
+	var offsets := [Vector2(-133, -90), Vector2(132, -52), Vector2(-148, 59), Vector2(123, 91)]
+	for i in Suits.size():
+		cards.draw_texture_rect(Suits[i], Rect2(pivot + offsets[i] - Vector2(18, 18), Vector2(36, 36)), false, Palette.hero_end)
 	for item in [[-101, -114, 7], [119, 21, 12], [-126, -33, 11], [103, -118, 9], [-114, 99, 7]]:
 		var pos := pivot + Vector2(item[0], item[1])
 		var points := PackedVector2Array()

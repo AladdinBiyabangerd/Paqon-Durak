@@ -30,5 +30,7 @@ static func tinted(texture: Texture2D, ink: Color, duotone := true) -> Texture2D
 				alpha *= clampf(1.45 - pixel.get_luminance(), 0.72, 1.0)
 			if alpha > 0.0:
 				image.set_pixel(x, y, Color(ink.r, ink.g, ink.b, alpha * ink.a))
-	_cache[key] = ImageTexture.create_from_image(image)
-	return _cache[key]
+	var result := ImageTexture.create_from_image(image)
+	result.set_size_override(Vector2i(texture.get_size()))
+	_cache[key] = result
+	return result

@@ -124,6 +124,7 @@ func _controls() -> void:
 	field.right_icon = ui._fit_icon(ui._glyph(ui.Glyph.AVATAR),24)
 	field.text_changed.connect(_edit)
 	field.text_submitted.connect(func(_text): field.release_focus())
+	ui.bind_keyboard(field)
 	form.add_child(field)
 	if not notice.is_empty():
 		ui._label(form,tr(notice))

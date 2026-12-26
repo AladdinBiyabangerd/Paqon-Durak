@@ -17,6 +17,10 @@ func store(ui) -> void:
 		var icon = {"vip": ui.Glyph.CROWN, "chips": ui.Glyph.COIN, "style": ui.Glyph.CARDS}[key]
 		ui._selector(tabs, tr("SHOP_" + key.to_upper()), icon, section == key, _tab.bind(ui, key))
 	_message(ui)
+	if ui._profile.is_empty() and (ui._loading or not ui._data_error.is_empty()):
+		if not ui._loading:
+			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
+		return
 	if section == "style":
 		_cosmetics(ui)
 		return
@@ -37,7 +41,7 @@ func store(ui) -> void:
 	if section != "vip" or not Style.vip():
 		_products(ui, panel)
 	if section == "vip":
-		var actions = ui._line(ui._body)
+		var actions = ui._body
 		ui._selector(actions, tr("VIP_MANAGE"), ui.Glyph.GEAR, false, _manage.bind(ui))
 		ui._selector(actions, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
 	else:
@@ -80,8 +84,12 @@ func _products(ui, panel) -> void:
 		if title.length() > 15:
 			grid.columns = 1
 		button.disabled = not ready or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
-	if service.prices.is_empty() or catalog.is_empty():
+	if service.is_checking_out or service.billing.active:
+		ui._status_card(tr("SHOP_PENDING"), ui.Glyph.CLOCK)
+	elif service.prices.is_empty() or catalog.is_empty():
 		ui._label(panel, tr("SHOP_PRICE_HINT"), Design.SHELL_META_SIZE)
+	elif GuestIdentity.provider != "google":
+		ui._label(panel, tr("SHOP_LOGIN_HINT"), Design.SHELL_META_SIZE)
 
 func _message(ui) -> void:
 	var key: String = ui.members.status if ui._data_error.is_empty() else ui._data_error
@@ -209,6 +217,7 @@ func friends(ui, inviting := false) -> void:
 		field.text = service.search
 		field.text_changed.connect(func(value: String): service.search = value.strip_edges().to_upper())
 		field.text_submitted.connect(func(_value: String): _search(ui))
+		ui.bind_keyboard(field)
 		panel.add_child(field)
 		ui._selector(panel, tr("FRIEND_SEARCH"), ui.Glyph.SEARCH, false, _search.bind(ui))
 		if not service.found.is_empty():
@@ -235,7 +244,7 @@ func friends(ui, inviting := false) -> void:
 	if inviting and available == 0 and not service.api.active:
 		ui._label(panel, tr("FRIEND_NONE"), Design.SHELL_META_SIZE)
 	elif service.friends.is_empty() and not service.api.active and ui._data_error.is_empty():
-		ui._status_card(tr("FRIEND_EMPTY"), ui.Glyph.PEOPLE)
+		Sections.banner(ui, "FRIEND_EMPTY", "FRIEND_FIRST", Art.ROOM)
 
 func _search(ui) -> void:
 	if ui.members.search.length() == 12:

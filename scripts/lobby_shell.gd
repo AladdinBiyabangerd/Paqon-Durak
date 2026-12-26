@@ -254,7 +254,8 @@ func select_tab(next: int, fetch := true) -> void:
 func show_room(view: Dictionary) -> void:
 	_waiting = ""
 	_starting_room = false
-	var first_view := _room.is_empty()
+	var first_view := _room.is_empty() or room_code != str(view.room_code)
+	_room_error = ""
 	_room = view
 	if first_view:
 		_copied = false
@@ -269,6 +270,10 @@ func show_room(view: Dictionary) -> void:
 
 func show_waiting(key: String) -> void:
 	settings_page.opened = false
+	if key == "ONLINE_RECONNECTING":
+		_room.clear()
+		room_code = ""
+		_show_invites = false
 	_waiting = key
 	_render_nav()
 	_render(false)
@@ -366,8 +371,9 @@ func _build_header() -> void:
 	_balance.add_theme_font_override("font", _bold)
 	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_balance)
-	var plus := _button(row, tr("HOME_BUY"), _show_page.bind("design", "chips"), true)
+	var plus := _button(row, "", _show_page.bind("design", "chips"), true)
 	plus.name = "BuyChips"
+	plus.tooltip_text = tr("SHOP_PACKS")
 	plus.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 	plus.icon = IconContrast.tinted(_fit_icon(_glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON), Palette.panel, false)
 	for state in ["normal", "hover", "pressed"]:
@@ -397,9 +403,10 @@ func _update_header() -> void:
 	var display: String = portrait.current.get("display_name","")
 	var face: Texture2D = portrait.face
 	if face:
-		var small := face.get_image()
-		small.resize(46,46,Image.INTERPOLATE_LANCZOS)
-		_header.get_child(0).icon = ImageTexture.create_from_image(small)
+		var avatar := _header.get_child(0) as Button
+		if not avatar.has_meta("portrait") or avatar.get_meta("portrait") != face:
+			avatar.set_meta("portrait", face)
+			avatar.icon = _sized_texture(face, 46)
 	_name.tooltip_text = _nickname
 	_name.text = _nickname.trim_prefix("Paqon_") if not _nickname.is_empty() else tr("SHELL_GUEST")
 	if not display.is_empty():
@@ -508,7 +515,7 @@ func _render(reset_scroll := true) -> void:
 		_finish_scroll(0)
 		return
 	if not _room_error.is_empty():
-		_label(_body, tr(_room_error), Design.SHELL_META_SIZE, Palette.accent)
+		_status_card(tr(_room_error), Glyph.REFRESH)
 	match tab:
 		Tab.PROFILE: _build_profile()
 		Tab.OPEN: _build_open()
@@ -572,16 +579,16 @@ func _build_open() -> void:
 func _extra_filters(filter_card: Container) -> void:
 	_label(filter_card, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Palette.muted, _bold)
 	var mode := _line(filter_card)
-	_selector(mode, tr("SHELL_ANY"), Glyph.ANY, _filters.mode == "", _filter.bind("mode", ""))
-	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _filters.mode == "podkidnoy", _filter.bind("mode", "podkidnoy"))
-	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _filters.mode == "perevodnoy", _filter.bind("mode", "perevodnoy"))
+	_selector(mode, tr("SHELL_ANY"), Glyph.ANY, _filters.mode == "", _filter.bind("mode", ""), true)
+	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _filters.mode == "podkidnoy", _filter.bind("mode", "podkidnoy"), true)
+	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _filters.mode == "perevodnoy", _filter.bind("mode", "perevodnoy"), true)
 	_label(filter_card, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Palette.muted, _bold)
 	var throw_rules := _line(filter_card)
-	_selector(throw_rules, tr("SHELL_ANY"), Glyph.ANY, _filters.get("throw", "") == "", _filter.bind("throw", ""))
+	_selector(throw_rules, tr("SHELL_ANY"), Glyph.ANY, _filters.get("throw", "") == "", _filter.bind("throw", ""), true)
 	_selector(throw_rules, tr("LOBBY_NEIGHBORS"), Glyph.ADJACENT,
-		_filters.get("throw", "") == "neighbors", _filter.bind("throw", "neighbors"))
+		_filters.get("throw", "") == "neighbors", _filter.bind("throw", "neighbors"), true)
 	_selector(throw_rules, tr("LOBBY_ALL"), Glyph.CROWN,
-		_filters.get("throw", "") == "all", _filter.bind("throw", "all"))
+		_filters.get("throw", "") == "all", _filter.bind("throw", "all"), true)
 
 func _status_card(message: String, glyph: int) -> void:
 	var row := _line(_card(_body))
@@ -769,11 +776,13 @@ func _build_configurator() -> void:
 	var speed := _setting_row(form, "TABLE_TIME", Glyph.CLOCK)
 	_selector(speed, tr("SHELL_SECONDS") % 18, Glyph.CLOCK, _settings.speed == "normal", _change.bind("speed", "normal"))
 	_selector(speed, tr("SHELL_SECONDS") % 12, Glyph.BOLT, _settings.speed == "fast", _change.bind("speed", "fast"))
-	var mode := _setting_row(form, "TABLE_MODE", Glyph.THROW)
+	_label(form, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Palette.brand, _bold)
+	var mode := _line(form)
 	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _settings.mode == "podkidnoy", _change.bind("mode", "podkidnoy"))
 	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _settings.mode == "perevodnoy", _change.bind("mode", "perevodnoy"))
 	if not local:
-		var rules := _setting_row(form, "TABLE_THROW", Glyph.ADJACENT)
+		_label(form, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Palette.brand, _bold)
+		var rules := _line(form)
 		_selector(rules, tr("LOBBY_ALL"), Glyph.CROWN, _settings.throw == "all", _change.bind("throw", "all"))
 		_selector(rules, tr("LOBBY_NEIGHBORS"), Glyph.ADJACENT, _settings.throw == "neighbors", _change.bind("throw", "neighbors"))
 	var decks := _line(form) if local else _setting_row(form, "TABLE_DECK", Glyph.CARDS)
@@ -816,6 +825,8 @@ func _build_economy() -> void:
 	if not _data_error.is_empty():
 		_status_card(tr(_data_error), Glyph.REFRESH)
 		_selector(_body, tr("ECONOMY_RETRY"), Glyph.REFRESH, false, _request_data.bind("profile"))
+		if _data_error == "ONLINE_OFFLINE":
+			_selector(_body, tr("PRACTICE"), Glyph.BOT, false, _configure_practice)
 	if _profile.is_empty():
 		if _loading:
 			_status_card(tr("SHELL_TABLES_LOADING"), Glyph.CLOCK)
@@ -903,7 +914,7 @@ func _switch_language(code: String) -> void:
 	_header.get_child(0).accessibility_name = tr("ACCOUNT")
 	_header.get_node("Settings").accessibility_name = tr("SHELL_SETTINGS")
 	var buy: Button = _header.find_child("BuyChips", true, false)
-	buy.text = tr("HOME_BUY")
+	buy.tooltip_text = tr("SHOP_PACKS")
 	buy.accessibility_name = tr("SHOP_PACKS")
 	_render_nav()
 	settings_page.message = "" if saved else "LANG_ERROR"
@@ -937,9 +948,14 @@ func _configure_private() -> void:
 
 func _submit_code(kind: String) -> void:
 	var code := _join_code.strip_edges().to_upper()
-	if code.length() != 6:
+	var valid := code.length() == 6
+	for character in code:
+		if character not in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789":
+			valid = false
+	if not valid:
 		_code_error.text = tr("LOBBY_INVALID_CODE")
 		_code_error.show()
+		Motion.shake(_code_error)
 		return
 	_send(kind, code)
 
@@ -1156,7 +1172,9 @@ func _glyph(glyph: int) -> AtlasTexture:
 	var texture := AtlasTexture.new()
 	_game_glyphs[glyph] = texture
 	texture.atlas = GameIcons
-	texture.region = Rect2(Vector2(glyph % 8, floori(glyph / 8.0)) * 48 + Vector2(8, 8), Vector2.ONE * 32)
+	var density := GameIcons.get_width() / 384.0
+	var origin := Vector2(glyph % 8, floori(glyph / 8.0)) * 48 + Vector2(8, 8)
+	texture.region = Rect2(origin * density, Vector2.ONE * 32 * density)
 	texture.filter_clip = true
 	return texture
 
@@ -1211,46 +1229,39 @@ func _selector(parent: Container, title: String, glyph: int, active: bool, actio
 		button.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 	return button
 
+func bind_keyboard(field: LineEdit) -> void:
+	field.virtual_keyboard_enabled = true
+	field.editing_toggled.connect(func(editing: bool):
+		if editing and OS.has_feature("mobile"):
+			_ensure_keyboard.call_deferred(field))
+
+func _ensure_keyboard(field: LineEdit) -> void:
+	# A physical keyboard can suppress the IME when a field first gets focus.
+	if not is_instance_valid(field) or not field.has_focus() or not field.is_editing():
+		return
+	if DisplayServer.virtual_keyboard_get_height() <= 0:
+		DisplayServer.virtual_keyboard_show(field.text, field.get_global_rect(),
+			DisplayServer.KEYBOARD_TYPE_DEFAULT, field.max_length, field.caret_column, field.caret_column)
+
 func _code_field(parent: Container) -> void:
-	var strip := Control.new()
-	strip.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
-	parent.add_child(strip)
-	var mono := SystemFont.new()
-	mono.font_names = PackedStringArray(["Menlo", "Roboto Mono", "Droid Sans Mono", "monospace"])
-	mono.font_weight = 700
-	var tracking := FontVariation.new()
-	tracking.base_font = mono
 	var code := LineEdit.new()
-	code.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	code.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
 	code.accessibility_name = tr("LOBBY_CODE")
 	code.max_length = 6
 	code.text = _join_code
-	code.placeholder_text = "······"
-	code.add_theme_font_override("font", tracking)
+	code.placeholder_text = "— — — — — —"
+	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code.add_theme_font_override("font", _bold)
 	code.add_theme_font_size_override("font_size", LobbyTheme.CODE_SIZE)
-	code.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	code.add_theme_color_override("font_color", Palette.brand)
-	strip.add_child(code)
-	var update_spacing := func():
-		var step := floori(strip.size.x / code.max_length)
-		var width := mono.get_char_size(65, LobbyTheme.CODE_SIZE).x
-		tracking.spacing_glyph = maxi(0, step - roundi(width))
-		var style := StyleBoxEmpty.new()
-		style.set_content_margin(SIDE_LEFT, (step - width) / 2.0)
-		code.add_theme_stylebox_override("normal", style)
-		strip.queue_redraw()
-	strip.resized.connect(update_spacing)
-	strip.draw.connect(func():
-		var step := floori(strip.size.x / code.max_length)
-		var slot := LobbyTheme.raised(Palette.chrome, LobbyTheme.CONTROL_RADIUS)
-		for index in code.max_length:
-			strip.draw_style_box(slot, Rect2(index * step + 2, 2, step - 4, strip.size.y - 4)))
+	bind_keyboard(code)
+	parent.add_child(code)
 	code.text_changed.connect(func(value: String):
 		var caret := code.caret_column
-		_join_code = value.to_upper().left(code.max_length)
+		_join_code = value.strip_edges().to_upper().left(code.max_length)
 		if code.text != _join_code:
 			code.text = _join_code
-			code.caret_column = caret
+			code.caret_column = mini(caret, code.text.length())
 		if is_instance_valid(_code_error):
 			_code_error.hide())
 	code.text_submitted.connect(func(_value: String): _submit_code("join"))
@@ -1281,10 +1292,16 @@ func _tint_icon(button: Button, tint: Color) -> void:
 func _fit_icon(icon: Texture2D, extent: int) -> Texture2D:
 	var key := [icon.atlas, icon.region, extent] if icon is AtlasTexture else [icon, extent]
 	if not _game_glyphs.has(key):
-		var image := icon.get_image()
-		image.resize(extent, extent, Image.INTERPOLATE_LANCZOS)
-		_game_glyphs[key] = ImageTexture.create_from_image(image)
+		_game_glyphs[key] = _sized_texture(icon, extent)
 	return _game_glyphs[key]
+
+# Keep the original pixels for high-density displays. Only resize the layout box.
+func _sized_texture(icon: Texture2D, extent: int) -> ImageTexture:
+	var image := icon.get_image()
+	var fitted := ImageTexture.create_from_image(image)
+	var ratio := float(extent) / maxi(image.get_width(), image.get_height())
+	fitted.set_size_override(Vector2i((Vector2(image.get_size()) * ratio).round()))
+	return fitted
 
 func _set_icon(button: Button, icon: Texture2D, extent := Design.SHELL_ICON_SIZE,
 		ink := Color.TRANSPARENT) -> void:
@@ -1361,14 +1378,14 @@ func _make_theme() -> Theme:
 		focus.set_border_width_all(2)
 		focus.border_color = Palette.accent
 		skin.set_stylebox("focus", type, focus)
-	var scrollbar := LobbyTheme.box(Palette.quiet, Design.LOBBY_GAP)
+	var scrollbar := LobbyTheme.box(Palette.muted, Design.LOBBY_GAP)
 	scrollbar.set_content_margin(SIDE_LEFT, Design.HUD_ICON_GAP)
 	scrollbar.set_content_margin(SIDE_RIGHT, Design.HUD_ICON_GAP)
 	skin.set_stylebox("scroll", "VScrollBar", LobbyTheme.box(Palette.divider, Design.LOBBY_GAP))
 	skin.set_stylebox("grabber", "VScrollBar", scrollbar)
 	skin.set_stylebox("grabber_highlight", "VScrollBar", scrollbar)
 	skin.set_stylebox("grabber_pressed", "VScrollBar", scrollbar)
-	var slider := LobbyTheme.box(Palette.quiet, Design.LOBBY_GAP)
+	var slider := LobbyTheme.box(Palette.muted, Design.LOBBY_GAP)
 	slider.set_content_margin(SIDE_TOP, LobbyTheme.CONTROL_PADDING)
 	slider.set_content_margin(SIDE_BOTTOM, LobbyTheme.CONTROL_PADDING)
 	skin.set_stylebox("scroll", "HScrollBar", LobbyTheme.box(Palette.divider, Design.LOBBY_GAP))

@@ -15,6 +15,7 @@ var closing := false
 var center := CenterContainer.new()
 var actions: BoxContainer
 var cancel_action := Callable()
+var message_label: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -51,6 +52,7 @@ func present(title: String, message: String, emblem: Texture2D, stacked := false
 	header.add_child(icon)
 	header.add_child(_label(title, Design.SHELL_SECTION_SIZE))
 	var body := _label(message, Design.SHELL_BODY_SIZE)
+	message_label = body
 	if emblem == RULES:
 		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -127,6 +129,7 @@ func dismiss() -> void:
 	if visible:
 		get_tree().quit_on_go_back = restore_back
 	closing = false
+	message_label = null
 	hide()
 	cancel_action = Callable()
 	for child in center.get_children():

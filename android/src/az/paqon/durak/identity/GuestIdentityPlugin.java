@@ -284,9 +284,22 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         runOnUiThread(this::ensureIdentity);
     }
 
+    @UsedByGodot
+    public boolean isOffline() {
+        Activity activity = getActivity();
+        if (activity == null) return false;
+        android.net.ConnectivityManager network =
+                activity.getSystemService(android.net.ConnectivityManager.class);
+        return network != null && network.getActiveNetwork() == null;
+    }
+
     private void ensureIdentity() {
         if (inProgress) return;
         inProgress = true;
+        if (isOffline()) {
+            finish(null, "", "offline");
+            return;
+        }
 
         FirebaseAuth auth;
         try {
@@ -303,7 +316,8 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         auth.signInAnonymously().addOnCompleteListener(result -> {
             FirebaseUser user = result.isSuccessful() ? result.getResult().getUser() : null;
             if (user == null) {
-                finish(null, "", "guest_sign_in_failed");
+                finish(null, "", result.getException() instanceof com.google.firebase.FirebaseNetworkException
+                        ? "offline" : "guest_sign_in_failed");
                 return;
             }
             reserveNickname(user, MAX_NAME_ATTEMPTS);

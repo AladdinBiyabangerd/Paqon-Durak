@@ -205,7 +205,9 @@ func _request_token() -> void:
 		_open(local_url, local_token)
 		return
 	_waiting_for_identity = true
-	if not GuestIdentity.uid.is_empty():
+	if GuestIdentity.offline() and _fresh:
+		_on_identity_unavailable("offline")
+	elif not GuestIdentity.uid.is_empty():
 		GuestIdentity.request_id_token()
 	elif Engine.has_singleton("PaqonGuestIdentity"):
 		GuestIdentity.ensure_identity()
@@ -216,20 +218,28 @@ func _on_identity_ready(_uid: String, _nickname: String) -> void:
 	if active and _waiting_for_identity:
 		GuestIdentity.request_id_token()
 
-func _on_identity_unavailable(_error: String) -> void:
+func _on_identity_unavailable(error: String) -> void:
 	if active and _waiting_for_identity:
+		var message := "ONLINE_AUTH_FAILED" if GuestIdentity.android_available() else "ONLINE_SIGN_IN"
+		if error == "offline" or GuestIdentity.offline():
+			message = "ONLINE_OFFLINE"
+		elif error == "nickname_unavailable":
+			message = "ONLINE_PROFILE_FAILED"
+		if not _fresh and _kind not in HTTP_ACTIONS:
+			_retry()
+			return
 		if _kind in HTTP_ACTIONS:
-			_fail_economy("ONLINE_SIGN_IN")
+			_fail_economy(message)
 		else:
 			stop()
-			status_changed.emit("ONLINE_SIGN_IN")
+			status_changed.emit(message)
 
 func _on_id_token(token: String) -> void:
 	if not active or not _waiting_for_identity:
 		return
 	_waiting_for_identity = false
 	if token.is_empty() and _kind in HTTP_ACTIONS:
-		_fail_economy("ONLINE_SIGN_IN")
+		_fail_economy("ONLINE_OFFLINE" if GuestIdentity.offline() else "ONLINE_AUTH_FAILED")
 	elif token.is_empty():
 		_retry()
 	else:
@@ -288,8 +298,11 @@ func _retry() -> void:
 
 
 func _on_economy_result(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or status != 200:
+		_fail_economy("ONLINE_OFFLINE" if GuestIdentity.offline() else "ECONOMY_UNAVAILABLE")
+		return
 	var value: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if result != HTTPRequest.RESULT_SUCCESS or status != 200 or not value is Dictionary:
+	if not value is Dictionary:
 		_fail_economy("ECONOMY_UNAVAILABLE")
 		return
 	stop()

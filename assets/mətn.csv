@@ -5,30 +5,30 @@ SEATS_4,4 nəfər,4 players,4 игрока,4 kişi
 SHORT,Qısa əl,Short hand,Мало карт,Az kart
 DENSE,Sıx əl,Full hand,Много карт,Çok kart
 OPPONENT,Rəqib,Rival,Соперник,Rakip
-YOU,Siz,You,Вы,Siz
-TURN_YOU,Sizin növbəniz,Your turn,Ваш ход,Sıra sizde
-TURN_OPP,Rəqibin növbəsi,Rival’s turn,Ход соперника,Rakibin sırası
+YOU,Sən,You,Ты,Sen
+TURN_YOU,Sıra səndədi,You're up,Твой ход,Sıra sende
+TURN_OPP,İndi o oynayır,Their turn,Ход соперника,Sıra onda
 DEAL,Payla,Deal,Раздать,Dağıt
 RESTART,Yenidən başla,Restart,Начать заново,Yeniden başla
-TAKE,Götür,Take,Взять,Al
+TAKE,Götür,Take,Беру,Al
 TRUMP,Kozır,Trump,Козырь,Koz
 WAITING,Paylamaya hazır,Ready to deal,Можно раздавать,Dağıtıma hazır
 DEALING,Kartlar paylanır,Dealing cards,Раздача карт,Kartlar dağıtılıyor
-ATTACK,Hücum,Attack,Атака,Hücum
-DEFEND,Müdafiə,Defense,Защита,Savunma
+ATTACK,Gediş,Lead,Заход,İlk kart
+DEFEND,Kartı vur,Beat it,Отбой,Karşıla
 COLLECT,Götürmə,Picking up,Взятие карт,Kartları alma
 DONE,Sınaq bitdi,Trial complete,Проба завершена,Deneme bitti
 HINT_START,Eyni paylama ilə başlayın.,Start with the same deal.,Начните с той же раздачи.,Aynı dağıtımla başlayın.
 HINT_DEAL,Kartlar dəstdən əllərə keçir.,Cards move from the deck into each hand.,Игроки получают карты из колоды.,Kartlar desteden dağıtılır.
-HINT_ATTACK,6♣ seçin və toxunun və ya masaya sürükləyin.,Tap the 6♣ or drag it to the table.,Нажмите 6♣ или перетащите её на стол.,6♣ kartına dokunun veya masaya sürükleyin.
-HINT_BEAT,7♥ ilə 6♥ kartını vurun.,Beat the 6♥ with the 7♥.,Побейте 6♥ семёркой ♥.,6♥ kartını 7♥ ile yenin.
-HINT_TAKE,Valeti götürmək üçün «Götür» düyməsinə toxunun.,Tap Take to pick up the jack.,"Нажмите «Взять», чтобы забрать валета.",Valeyi almak için Al’a dokunun.
+HINT_ATTACK,"6♣-ı seç, bir də toxun ya da masaya sürüşdür.",Tap the 6♣ twice or slide it onto the table.,Дважды нажми на 6♣ или сдвинь её на стол.,6♣ kartına iki kez dokun ya da masaya sürükle.
+HINT_BEAT,6♥-ı 7♥ ilə vur.,Beat the 6♥ with the 7♥.,Крой 6♥ картой 7♥.,6♥ kartını 7♥ ile al.
+HINT_TAKE,Valeti götürmək üçün «Götür»ə bas.,Tap Take to pick up the jack.,"Жми «Беру», чтобы забрать валета.",Valeyi almak için Al’a dokun.
 HINT_WAIT,Rəqibin kartı masaya gəlir.,Your rival is playing a card.,Соперник выкладывает карту.,Rakip kart oynuyor.
 BAD_ATTACK,Bu gedişdə 6♣ kartını oynayın.,Play the 6♣ this turn.,Сейчас сыграйте 6♣.,Bu turda 6♣ oynayın.
 BAD_BEAT,6♥ kartını 7♥ kartı ilə vurun.,Use the 7♥ to beat the 6♥.,Побейте 6♥ картой 7♥.,6♥ kartını 7♥ ile yenin.
-BAD_DROP,Kartı masanın ortasına buraxın.,Drop the card in the center.,Положите карту в центр стола.,Kartı masanın ortasına bırakın.
-DROP,Kartı bura buraxın,Drop card here,Положите карту сюда,Kartı buraya bırakın
-DROP_BEAT,Vurmaq üçün bura buraxın,Drop here to beat,"Положите сюда, чтобы побить",Yenmek için buraya bırakın
+BAD_DROP,Kartı ortaya at.,Drop it in the middle.,Клади в центр.,Kartı ortaya at.
+DROP,Bura at,Play here,Сюда,Buraya at
+DROP_BEAT,Üstünə at,Cover here,Крой сюда,Üstüne at
 COUNT,%d kart,%d cards,Карт %d,%d kart
 WEST,Sol,Left,Слева,Sol
 EAST,Sağ,Right,Справа,Sağ
@@ -63,39 +63,42 @@ SOUND_ON,Səs açıqdır,Sound on,Звук включён,Ses açık
 SOUND_OFF,Səs bağlıdır,Sound off,Звук выключен,Ses kapalı
 RULES,Qısa qaydalar,Quick rules,Правила,Kısa kurallar
 CHAT,Sürətli söhbət,Quick chat,Быстрый чат,Hızlı sohbet
-PASS,Pas,Pass,Пас,Pas
+PASS,Pas,Pass,Бито,Pas
 BITO,Bito,Discard,Бито,Atılanlar
 STOCK,Dəst,Deck,Колода,Deste
 TABLE_POT,Masa: %d Fiş,Pot · %d chips,Банк · %d фиш.,Pot · %d fiş
 PODKIDNOY,Podkidnoy,Throw-in,Подкидной,Eklemeli
-SURRENDER,Masadan çıxırsınız?,Leave the table?,Выйти из игры?,Masadan çıkılsın mı?
-SURRENDER_BODY,Çıxsanız cari oyun başa çatacaq.,Leaving will end your current game.,Выход завершит текущую игру.,Çıkarsanız bu oyun sona erer.
+SURRENDER,Masadan çıxırsan?,Leave the table?,Выходишь из игры?,Masadan kalkıyor musun?
+SURRENDER_BODY,"Çıxsan, bu oyun sənin üçün bitəcək.",Leaving ends this game for you.,"Если выйдешь, для тебя игра закончится.",Çıkarsan bu oyun senin için biter.
 CANCEL,Ləğv et,Cancel,Отмена,İptal
 RULES_BODY,Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Pas» düyməsinə toxunun.,Beat a card with a higher card of the same suit or a trump. Only a higher trump beats a trump. Tap Take if you cannot defend. Tap Pass to end your attack.,"Бейте старшей картой той же масти или козырем. Козырь бьётся только старшим козырем. Если не можете отбиться, нажмите «Взять». Для завершения атаки нажмите «Пас».","Aynı türden daha büyük bir kart veya koz oynayın. Kozu yalnız daha büyük bir koz yener. Savunamıyorsanız Al’a, hücumu bitirmek için Pas’a dokunun."
 CLOSE,Bağla,Close,Закрыть,Kapat
-MATCH_BAD_ATTACK,Masadakı kartlardan biri ilə eyni dəyəri seçin.,Match a rank already on the table.,"Выберите достоинство, которое уже есть на столе.",Masadaki kartlardan biriyle aynı değeri seçin.
-MATCH_BAD_BEAT,Daha böyük eyni mastı və ya uyğun kozırı seçin.,Play a higher card of the same suit or a valid trump.,Сыграйте старшую карту той же масти или подходящий козырь.,Aynı türden daha büyük bir kart veya uygun bir koz seçin.
-MATCH_WIN,Qələbə,Victory,Победа,Zafer
-MATCH_LOSS,Məğlubiyyət · Paqon,Defeat · Paqon,Поражение · Погон,Yenilgi · Paqon
-MATCH_DRAW,Heç-heçə,Draw,Ничья,Berabere
+MATCH_BAD_ATTACK,O kartdan masada yoxdu.,That rank’s not on the table.,Такой карты на столе нет.,Masada o değerden kart yok.
+MATCH_BAD_BEAT,Bu kart onu vurmur.,That won’t beat it.,Этим не побьёшь.,Bu kart yetmez.
+MATCH_WIN,Uddun!,You won!,Победа!,Kazandın!
+MATCH_LOSS,Uduzdun,You lost,Проигрыш,Kaybettin
+MATCH_DRAW,Heç-heçə,A draw,Ничья,Berabere
 REPLAY_READY,Hazır,Ready,Готов,Hazır
 REPLAY_OPEN,Boş yer,Open seat,Свободно,Boş yer
 REPLAY_WAIT,Oyunçu gözlənilir,Waiting for players,Ждём игроков,Oyuncu bekleniyor
 REPLAY_CONFIRM,Hazırlıq gözlənilir,Waiting for everyone,Ждём готовности,Hazırlık bekleniyor
 REPLAY_COUNT,%d/%d hazır,%d/%d ready,Готовы %d/%d,%d/%d hazır
 REPLAY_FEE,Balansı yoxlayıb yenidən cəhd edin,Check balances and try again,Проверьте баланс и повторите,Bakiyeyi kontrol edip tekrar deneyin
-REPLAY,Yenidən oyna,Play again,Ещё раз,Tekrar oyna
+REPLAY,Bir əl də,Play again,Ещё партию,Bir el daha
 RETURN_LOBBY,Lobbiyə qayıt,Back to lobby,В лобби,Lobiye dön
-MATCH_LOST_TIME,Vaxt bitdi · Məğlubiyyət,Time’s up · Defeat,Время вышло · Проигрыш,Süre doldu · Yenilgi
+MATCH_LOST_TIME,Vaxtın bitdi,Time’s up,Время вышло,Süren doldu
 MATCH_RULES_BODY,İlk kartı sərbəst oynayın. Əlavə kartın dəyəri masadakı bir kartla eyni olmalıdır. Hücumu eyni mastın daha böyük kartı və ya kozırla vurun. Kozırı yalnız daha böyük kozır vurur. «Pas» raundu bağlayır. «Götür» masadakı kartları müdafiəçinin əlinə verir.,Start with any card. Add cards matching a rank on the table. Defend with a higher card of the same suit or a trump. Only a higher trump beats a trump. Pass ends the round. Take adds the cards to your hand.,"Начните с любой карты. Подкидывайте карты того же достоинства, что на столе. Бейте старшей картой той же масти или козырем. Козырь бьётся старшим козырем. «Пас» завершает раунд. «Взять» забирает карты со стола.","İlk kartı serbestçe seçin. Masadaki değerlerden birini ekleyin. Aynı türden daha büyük bir kart veya kozla savunun. Kozu sadece daha büyük bir koz yener. Pas turu bitirir. Al, kartları elinize ekler."
 ONLINE,Onlayn oyun,Online game,Игра онлайн,Çevrimiçi oyun
 ONLINE_CONNECTING,Onlayn masaya qoşulur…,Joining table…,Подключение к столу…,Masaya katılınıyor…
-ONLINE_WAITING,Rəqib axtarılır…,Finding a rival…,Поиск соперника…,Rakip aranıyor…
+ONLINE_WAITING,Masaya rəqib axtarırıq…,Finding you a game…,Ищем соперника…,Rakip arıyoruz…
 ONLINE_RECONNECTING,Yenidən qoşulur…,Reconnecting…,Переподключение…,Yeniden bağlanılıyor…
+ONLINE_OFFLINE,İnternet yoxdur. Məşq edə bilərsən.,You're offline. Practice is still available.,Нет сети. Тренировка доступна.,İnternet yok. Antrenman yapabilirsin.
+ONLINE_AUTH_FAILED,Giriş alınmadı. Yenidən yoxla.,Couldn't sign in. Try again.,Не удалось войти. Попробуй ещё раз.,Giriş yapılamadı. Tekrar dene.
+ONLINE_PROFILE_FAILED,Profil yüklənmədi. Yenidən yoxla.,Couldn't load your profile. Try again.,Профиль не загрузился. Попробуй ещё раз.,Profil yüklenemedi. Tekrar dene.
 ONLINE_SIGN_IN,Qonaq girişi Android-də açılır,Guest access is available on Android,Гостевой вход доступен на Android,Misafir girişi Android’de kullanılabilir
 ONLINE_UNAVAILABLE,Onlayn masaya qoşulmaq olmadı,Could not join the table,Не удалось войти за стол,Masaya katılınamadı
 ONLINE_SAVING,Nəticə saxlanılır…,Saving result…,Сохранение результата…,Sonuç kaydediliyor…
-ONLINE_BAD_MOVE,Server bu gedişi qəbul etmədi,The server rejected that move,Сервер отклонил ход,Sunucu bu hamleyi reddetti
+ONLINE_BAD_MOVE,Bu gediş keçmədi.,That play didn’t go through.,Ход не прошёл.,Hamle geçmedi.
 RETRY,Təkrar cəhd,Try again,Повторить,Tekrar dene
 ACCOUNT,Hesab,Account,Аккаунт,Hesap
 ACCOUNT_GUEST,Qonaq kimi oynaya və ya Google hesabınla daxil ola bilərsən.,Play as a guest or sign in with Google.,Играйте как гость или войдите через Google.,Misafir olarak oynayın veya Google ile giriş yapın.
@@ -127,9 +130,9 @@ LOBBY_OCCUPIED,Dolu,Taken,Занято,Dolu
 LOBBY_START,Başlat,Start,Начать,Başla
 LOBBY_BOTS,Botlarla doldur,Fill with bots,Добавить ботов,Botlarla doldur
 LOBBY_WAIT_HOST,Otaq sahibi oyunu başladacaq,The host will start the game,Игру начнёт создатель комнаты,Oyunu oda sahibi başlatacak
-LOBBY_INVALID_CODE,Altı simvolluq otaq kodunu yazın,Enter the six-character room code,Введите код из шести символов,Altı karakterli oda kodunu girin
+LOBBY_INVALID_CODE,6 simvol yaz. I və O hərfləri ilə 0 və 1 işlənmir.,Use 6 characters. No I / O / 0 / 1.,Нужно 6 символов без I / O / 0 / 1.,6 karakter gir. I / O / 0 / 1 kullanma.
 LOBBY_INVALID_DECK,Bu masa üçün 36 kart seçin,Select 36 cards for this table,Для этого стола выберите 36 карт,Bu masa için 36 kart seçin
-LOBBY_ROOM_UNAVAILABLE,Otaq bu əməliyyat üçün əlçatan deyil,This room is unavailable for that action,Это действие недоступно в комнате,Bu işlem oda için kullanılamıyor
+LOBBY_ROOM_UNAVAILABLE,Masaya qoşulmaq alınmadı. Kodu və boş yerləri yoxla.,Can't join. Check the code and available seats.,Не удалось войти. Проверь код и свободные места.,Masaya girilemedi. Kodu ve boş yerleri kontrol et.
 LOBBY_ENTRY_UNAVAILABLE,Giriş haqqı tutulmadı. Balansları yoxlayıb yenidən cəhd edin.,Entry fee not collected. Check balances and try again.,Взнос не списан. Проверьте баланс и повторите попытку.,Giriş ücreti alınamadı. Bakiyeleri kontrol edip tekrar deneyin.
 ONLINE_THROWER,Kart əlavə edə bilər,Can add cards,Может подкинуть,Kart ekleyebilir
 ONLINE_FINISHED,Bitirib,Done,Вышел,Bitti
@@ -159,7 +162,7 @@ SHELL_CREATE,Yarat,Create,Создать,Oluştur
 SHELL_GUEST,Qonaq,Guest,Гость,Misafir
 SHELL_QUICK,Sürətli oyun,Quick play,Быстрая игра,Hızlı oyun
 SHELL_QUICK_INFO,2 oyunçu · Giriş pulsuz,2 players · Free entry,2 игрока · Бесплатно,2 oyuncu · Ücretsiz
-SHELL_FRIENDS,Dostlar,Friends,Друзья,Arkadaşlar
+SHELL_FRIENDS,Dostlar,Friends,Друзья,Dostlar
 SHELL_DESIGN,Mağaza və VIP,Shop & VIP,Магазин и VIP,Mağaza ve VIP
 SHELL_ACTIVE_THEME,Aktiv masa görünüşü,Current table,Текущий стол,Etkin masa
 SHELL_ACTIVE_DECK,Aktiv kart dizaynı,Current deck,Текущая колода,Etkin deste
@@ -192,17 +195,17 @@ SHELL_SOUND,Səs,Sound,Звук,Ses
 SHELL_VIBRATION,Vibrasiya,Vibration,Вибрация,Titreşim
 SHELL_LANGUAGE,Dil,Language,Язык,Dil
 SHELL_PLAYER_COUNT,%d nəfər,%d players,Игроков · %d,%d kişi
-SHELL_WAIT_FOR_PLAYER,Başlamaq üçün ən azı iki oyunçu lazımdır.,At least two players are needed.,Нужно минимум два игрока.,En az iki oyuncu gerekli.
+SHELL_WAIT_FOR_PLAYER,Ən azı iki nəfər lazımdı. Sonra boş yerlərə bot əlavə edə bilərsən.,You need two players before bots can fill the empty seats.,Сначала соберитесь вдвоём. Остальные места можно отдать ботам.,Önce iki kişi olun. Boş yerleri sonra botlarla doldurabilirsin.
 SHELL_ROOM_PREVIEW,Nümunə masa,Sample table,Пример стола,Örnek masa
 SHELL_BALANCE_PENDING,Fiş balansı hələ təsdiqlənməyib,Chip balance pending,Баланс ещё не подтверждён,Fiş bakiyesi bekleniyor
-CHAT_HELLO,Salam!,Hello!,Привет!,Selam!
-CHAT_LUCK,Uğurlar!,Good luck!,Удачи!,Bol şans!
-CHAT_NICE,Əla gediş!,Nice move!,Хороший ход!,İyi hamle!
-CHAT_THANKS,Təşəkkürlər!,Thanks!,Спасибо!,Teşekkürler!
-CHAT_CONGRATS,Təbriklər!,Congrats!,Поздравляю!,Tebrikler!
-CHAT_AGAIN,Yenidən oynayaq!,Play again?,Ещё партию?,Tekrar mı?
-CHAT_GOOD,Yaxşı oyun idi!,Good game!,Хорошая игра!,Güzel oyundu!
-CHAT_BYE,Sağ ol!,Bye!,Пока!,Hoşça kal!
+CHAT_HELLO,"Salam, camaat!","Hey, folks!",Всем привет!,Selam millet!
+CHAT_LUCK,Əlin gətirsin!,Good luck!,Удачной раздачи!,Şansın bol olsun!
+CHAT_NICE,"Oho, nə gedişdi!",What a play!,Вот это ход!,"Vay be, iyi oynadın!"
+CHAT_THANKS,Çox sağ ol!,Thanks!,Спасибо!,Eyvallah!
+CHAT_CONGRATS,Halal olsun!,Well deserved!,Заслуженно!,Helal olsun!
+CHAT_AGAIN,Bir əl də vuraq?,One more hand?,Ещё по одной?,Bir el daha?
+CHAT_GOOD,Bu əl ləzzət elədi!,That was a fun one!,Вот это заруба!,Bu el çok iyiydi!
+CHAT_BYE,"Hələlik, görüşərik!",Catch you later!,До встречи!,"Hadi, görüşürüz!"
 CHAT_MUTE,Söhbəti söndür,Mute chat,Выключить чат,Sohbeti kapat
 CHAT_UNMUTE,Söhbəti aç,Unmute chat,Включить чат,Sohbeti aç
 CHAT_CLOSE,Bağla,Close,Закрыть,Kapat
@@ -225,6 +228,9 @@ SHOP_REFRESH,Alışları bərpa et,Restore purchases,Вернуть покупк
 SHOP_PENDING,Ödəniş təsdiq gözləyir.,Payment pending.,Ожидается подтверждение оплаты.,Ödeme onay bekliyor.
 SHOP_VERIFIED,Alış təsdiqləndi.,Purchase verified.,Покупка подтверждена.,Satın alma onaylandı.
 SHOP_UNAVAILABLE,Google Play alışını yoxlamaq mümkün olmadı. Yenidən cəhd edin.,Could not verify Google Play purchase. Try again.,Не удалось проверить покупку Google Play. Попробуйте ещё раз.,Google Play satın alımı doğrulanamadı. Tekrar deneyin.
+SHOP_LOGIN_HINT,Alış üçün Google hesabına daxil ol.,Sign in with Google to buy.,Для покупки войди через Google.,Satın almak için Google ile giriş yap.
+RANK_START,İlk qələbəni sən yazdır!,Grab that first win!,Кто первым возьмёт партию?,İlk galibiyet senin olsun!
+FRIEND_FIRST,Dostunun kodunu yuxarıda yaz.,Enter a friend’s code above.,Введи код друга выше.,Yukarıya arkadaşının kodunu yaz.
 SHOP_PRICE_HINT,Qiymətlər Google Play-ə qoşulduqda görünəcək.,Prices will appear when Google Play connects.,Цены появятся при подключении к Google Play.,Google Play’e bağlanınca fiyatlar görünür.
 SHOP_COUNT,%s fiş,%s chips,%s фиш.,%s fiş
 VIP_TITLE,Paqon VIP,Paqon VIP,Paqon VIP,Paqon VIP
@@ -275,7 +281,7 @@ TABLE_NEW,Masa yarat,Create table,Создать стол,Masa oluştur
 TABLE_TIME,Gediş vaxtı,Turn time,Ход,Hamle süresi
 TABLE_MODE,Rejim,Mode,Режим,Mod
 TABLE_DECK,Dəst,Deck,Колода,Deste
-TABLE_THROW,Kim kart əlavə edir?,Who can add?,Подкидка,Kim ekler?
+TABLE_THROW,Kim üstə ata bilər?,Who can add?,Подкидка,Kim ekler?
 TABLE_PRIVATE,Özəl,Private,Приватный,Özel
 TABLE_PUBLIC,Açıq,Public,Открытый,Açık
 TABLE_PRACTICE,Məşqə başla,Start practice,Начать тренировку,Pratiğe başla
@@ -286,15 +292,15 @@ ROOM_PLAYERS,Oyunçular,Players,Игроки,Oyuncular
 ROOM_INVITE,Dost dəvət et,Invite friend,Пригласить друга,Arkadaş davet et
 ROOM_EXIT,Otaqdan çıx,Leave room,Покинуть,Odadan çık
 GAME_RULE_GOAL,Oyunun məqsədi,Goal,Цель игры,Oyunun amacı
-GAME_RULE_INTRO,Kartlarını rəqibindən əvvəl bitir.,Get rid of your cards before your rival.,Избавьтесь от карт раньше соперника.,Kartlarınızı rakibinizden önce bitirin.
-GAME_RULE_ATTACK,İlk kartı sərbəst seç. Əlavə kartın dəyəri masadakı kartlardan biri ilə eyni olmalıdır.,Start with any card. Additional cards must match a rank on the table.,"Начните с любой карты. Подкидывайте карты того же достоинства, что на столе.",İlk kartı serbestçe seçin. Ek kartın değeri masadaki bir kartla aynı olmalı.
-GAME_RULE_DEFEND,Eyni mastdan daha böyük kart və ya kozır oyna. Kozırı yalnız daha böyük kozır vurur.,Play a higher card of the same suit or a trump. Only a higher trump beats a trump.,Бейте старшей картой той же масти или козырем. Козырь бьётся только старшим козырем.,Aynı türden daha büyük bir kart veya koz oynayın. Kozu sadece daha büyük bir koz yener.
-GAME_RULE_PASS,Hücumu bitir və raundu bağla.,Stop attacking and end the round.,Завершите атаку и раунд.,Hücumu ve turu bitirin.
-GAME_RULE_TAKE,"Müdafiə edə bilməsən, masadakı kartları əlinə götür.","If you cannot defend, pick up the cards on the table.","Если не можете отбиться, заберите карты со стола.",Savunamazsanız masadaki kartları alın.
+GAME_RULE_INTRO,"Əlində kart qalmasın. Axırda kart kimdə qalsa, o uduzur.",Get rid of your cards. Last one holding cards loses.,"Скинь все карты. Кто остался с картами, тот и проиграл.",Elindeki kartları bitir. En son kimin elinde kart kalırsa o kaybeder.
+GAME_RULE_ATTACK,"Əvvəl istədiyin kartı at. Sonra masada nə varsa, ondan ata bilərsən. Məsələn, yeddiliyin üstünə doqquzluq vurulubsa, yeddi də ata bilərsən, doqquz da.","Lead with any card. Then match a rank on the table. If a nine covers a seven, you can add a seven or a nine.","Заходи с любой карты. Подкидывай то, что уже есть на столе. Семёрку побили девяткой? Можешь подкинуть и семёрку, и девятку.","İstediğin kartla başla. Sonra masadaki değerlerden atabilirsin. Yediliyi dokuzluyla kapattılarsa yedi de atabilirsin, dokuz da."
+GAME_RULE_DEFEND,"Ya eyni mastdan böyük kartla vur, ya da kozırla. Kozırı ancaq ondan böyük kozır vurur.",Beat it with a higher card of the same suit or a trump. Only a higher trump beats a trump.,Крой старшей картой той же масти или козырем. Козырь берёт только козырь постарше.,Aynı türden daha büyük bir kartla ya da kozla kapat. Kozu ancak daha büyük bir koz geçer.
+GAME_RULE_PASS,"Daha kart atmırsansa, «Pas» de.",Nothing else to throw in? Tap Pass.,Больше не подкидываешь? Жми «Бито».,Başka kart atmayacaksan Pas’a bas.
+GAME_RULE_TAKE,"Vura bilmirsən? «Götür»ə bas, masadakı kartları əlinə al.",Can’t cover it? Tap Take to pick up the cards on the table.,Не отбиться? Жми «Беру» и забирай карты со стола.,Kapatamıyor musun? Al’a basıp masadakileri eline al.
 GAME_PREFS,Oyun ayarları,Game settings,Настройки игры,Oyun ayarları
 GAME_PREFS_HINT,Səs və titrəyişi özünə uyğun tənzimlə.,Adjust sound and vibration.,Настройте звук и вибрацию.,Sesi ve titreşimi ayarlayın.
-GAME_DEFEND,Müdafiə et,Defend,Отбивайтесь,Savun
-GAME_ATTACK,Hücum et,Attack,Атакуйте,Hücum et
+GAME_DEFEND,Kartı vur,Cover it,Крой,Karşıla
+GAME_ATTACK,Kart at,Your lead,Заходи,Kart at
 GAME_BALANCE,Balans,Balance,Баланс,Bakiye
 GAME_RATING,Reytinq,Ranking,Рейтинг,Sıralama
 GAME_FRIENDS,Dostlarım,My friends,Мои друзья,Arkadaşlarım
@@ -307,8 +313,8 @@ HOME_RETURN,Otağa qayıt,Back to room,В комнату,Odaya dön
 HOME_BONUS,Bonus,Bonus,Бонус,Bonus
 BET_LESS,Mərci azalt,Lower stake,Уменьшить ставку,Bahsi azalt
 BET_MORE,Mərci artır,Raise stake,Повысить ставку,Bahsi artır
-LOSS_QUIP,Bu əl də belə getdi!,"Well, that was a hand!",Вот так раздача!,Bu el de böyle gitti!
-DRAW_QUIP,Hesab bağlanmadı!,We’ll settle it next hand!,До следующей раздачи!,Hesap kapanmadı!
+LOSS_QUIP,"Eybi yox, bir əl də var.",Shake it off. One more?,"Ничего, отыграемся!",Olur öyle. Bir el daha?
+DRAW_QUIP,"Nə sən, nə mən!",Call it even?,"Ну, квиты!",Ne sen ne ben!
 FRIEND_DECLINE,Rədd et,Decline,Отклонить,Reddet
 FRIEND_SEND,Dəvət et,Invite,Пригласить,Davet et
 FRIEND_NONE,Dəvət üçün dost yoxdur.,No friends to invite.,Некого пригласить.,Davet edilecek arkadaş yok.
@@ -355,7 +361,40 @@ SET_EMAIL,E-poçtla sorğu göndər,Request by email,Запросить по п�
 NAV_HOME,Ana,Home,Домой,Ana
 NAV_CODE,Kod,Code,Код,Kod
 MATCH_MENU,Matç menyusu,Match menu,Меню матча,Maç menüsü
+PRACTICE_SHORT,Məşq,Practice,Тренировка,Pratik
+MATCH_SECONDS,Vaxt gedir · %d san,Clock’s ticking · %d s,Время идёт · %d с,Süre işliyor · %d sn
 MATCH_RUNNING,Server taymeri davam edir.,The server timer keeps running.,Серверный таймер идёт.,Sunucu süresi işliyor.
 PAUSE,Pauza,Pause,Пауза,Duraklat
 PAUSED_INFO,Oyun və taymer dayandırılıb.,Game and timer paused.,Игра и таймер остановлены.,Oyun ve süre durdu.
 RESUME,Davam et,Resume,Продолжить,Devam et
+WIN_QUIP,"Hə, bax belə oynayarlar!",Now that’s how it’s done!,Вот это партия!,İşte böyle oynanır!
+WIN_QUIP2,Bu əl sənindi!,That one’s yours!,Эта партия твоя!,Bu el senin!
+WIN_QUIP3,"Halal olsun, əla oynadın!",Nicely played!,Ловко сыграно!,"Helal, iyi oynadın!"
+LOSS_QUIP2,Bu əl də onun olsun!,"Not your round, huh?","Эх, не срослось!","Ah be, kısmet değilmiş!"
+LOSS_QUIP3,"Hə, indi əvəzini çıx!",Time for a rematch?,"Ну что, реванш?","Hadi, rövanşa!"
+DRAW_QUIP2,Elə hey başabaş gedirik!,Dead even!,Ровно сыграли!,Başa baş gittik!
+DRAW_QUIP3,"Bir əl də, görək kim udur!",One more to settle it?,"Ещё одну, до победы?","Bir el daha, bitsin bu iş!"
+MY_TIME_QUIP,"Fikrə getdin, vaxt da uçdu!",Got caught thinking!,"Пока думали, время вышло!",Düşünürken süre bitti!
+MY_TIME_QUIP2,"Ay da, çatdırmadın!","Oof, just missed it!","Эх, не хватило времени!","Ah be, yetişmedi!"
+MY_TIME_QUIP3,Bu dəfə saat səni uddu.,The clock got you.,Таймер подвёл.,Bu kez süreye yenildin.
+THEIR_TIME_QUIP,Rəqib çatdırmadı.,They ran out of time.,Соперник не успел.,Rakibin süresi doldu.
+THEIR_TIME_QUIP2,Rəqibin vaxtı qurtardı.,They took too long.,У соперника вышло время.,Rakip yetiştiremedi.
+THEIR_TIME_QUIP3,"Rəqib fikrə getdi, vaxt bitdi.",They let the clock run out.,Соперник задумался.,Rakip düşünürken süre bitti.
+END_LEFT,Oyunçu masadan çıxdı.,A player left the table.,Игрок вышел из игры.,Bir oyuncu masadan kalktı.
+END_DISCONNECT,Bağlantı kəsildi.,Connection lost.,Связь оборвалась.,Bağlantı koptu.
+CHAT_HELLO2,"Nə var, nə yox?",What’s up?,Как оно?,Ne haber?
+CHAT_HELLO3,"Salam, necəsiz?","Hey, how’s it going?","Здорово, народ!","Selam, nasılsınız?"
+CHAT_LUCK2,Uğurlar!,Let’s make it a good one!,Ни пуха!,Hadi rastgele!
+CHAT_LUCK3,Bol kozırın olsun!,Hope you get some trumps!,Пусть карта идёт!,Kozun bol olsun!
+CHAT_NICE2,"Bunu hardan çıxartdın?",Didn’t see that coming!,А вот это красиво!,Bunu beklemiyordum!
+CHAT_NICE3,Sən də az deyilsən ha!,"You’re good, I’ll give you that!",Ай да ход!,İyi kapattın be!
+CHAT_THANKS2,Var ol!,Cheers!,Спасибо тебе!,Sağ ol!
+CHAT_THANKS3,Ay sağ ol!,Appreciate it!,От души!,Çok sağ ol!
+CHAT_CONGRATS2,Əhsən sənə!,Hats off to you!,Сильно!,Tebrikler!
+CHAT_CONGRATS3,"Afərin, sözüm yoxdu!",Gotta hand it to you!,"Мощно, слов нет!","Helal, ne diyeyim!"
+CHAT_AGAIN2,"Hara gedirsən, bir əl də!",Don’t go yet. One more?,"Погоди, ещё одну!","Dur, bir el daha!"
+CHAT_AGAIN3,"Hə, təzədən paylayaq?",Deal again?,"Ну что, сдаём ещё?",Bir daha dağıtalım mı?
+CHAT_GOOD2,Əməlli oyun oldu ha!,Now that was a game!,Вот это сыграли!,Ne oyundu be!
+CHAT_GOOD3,Çoxdan belə oynamırdım!,Best game in ages!,Давно так не играли!,Özlemişim böyle oyunu!
+CHAT_BYE2,"Mən qaçdım, sağ olun!",I’m off. See ya!,"Всё, мне пора!","Ben kaçtım, görüşürüz!"
+CHAT_BYE3,Qaldı gələn dəfəyə!,Till next time!,До следующей партии!,Bir dahakine artık!

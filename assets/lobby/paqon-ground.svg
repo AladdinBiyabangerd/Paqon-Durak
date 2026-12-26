@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <defs>
+    <linearGradient id="indigo" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#6366F1"/><stop offset=".52" stop-color="#4F46E5"/><stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <rect width="432" height="432" fill="url(#indigo)"/>
+</svg>

@@ -45,6 +45,8 @@ func _ready() -> void:
 	caption.add_theme_color_override("font_color", LobbyTheme.Palette.ink)
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(caption)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	resized.connect(_fit_caption)
 	Motion.bind_button(self, surface)
 	toggled.connect(func(_pressed: bool): surface.queue_redraw())
 	accessibility_name = caption.text
@@ -62,10 +64,24 @@ func set_choice(label: String, icon: Texture2D, selected: bool, stacked := false
 	elif glyph.material == null:
 		IconContrast.apply(glyph, LobbyTheme.Palette.accent)
 	accessibility_name = label
+	_fit_caption()
 	if toggle_mode:
 		set_pressed_no_signal(selected)
 	custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT + (Design.LOBBY_GAP if stacked else 0)
 	surface.queue_redraw()
+
+func _fit_caption() -> void:
+	if not is_inside_tree() or size.x <= 0:
+		return
+	var padding := 2 * LobbyTheme.CONTROL_PADDING
+	if not stacked and glyph.visible:
+		padding += int(glyph.custom_minimum_size.x) + LobbyTheme.CONTROL_PADDING
+	var width := maxi(1, floori(size.x) - padding)
+	var font := caption.get_theme_font("font")
+	var point := caption.get_theme_font_size("font_size")
+	var wrap := font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, point).x > width
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	caption.custom_minimum_size.x = width if wrap else 0
 
 func _draw_surface() -> void:
 	var fill: Color = LobbyTheme.Palette.option
@@ -80,7 +96,7 @@ func _draw_surface() -> void:
 	elif button_pressed:
 		ink = Color.WHITE
 	glyph.texture = selected_icon if button_pressed and not disabled else regular_icon
-	glyph.modulate.a = 0.5 if disabled else 1.0
+	glyph.modulate.a = 0.78 if disabled else 1.0
 	caption.add_theme_color_override("font_color", ink)
 	if button_pressed and not disabled:
 		surface.draw_style_box(LobbyTheme.gradient_box(LobbyTheme.Palette.accent, LobbyTheme.Palette.deep,

@@ -84,12 +84,17 @@ static func ranks(ui, entries: Array) -> void:
 	var first := 0
 	if ui.page == "ranking":
 		if entries.is_empty():
-			spotlight(ui, Art.CROWN, ThemeKit.ART_WIDTH)
+			banner(ui, "ECONOMY_EMPTY", "RANK_START", Art.CROWN)
 		else:
 			_leader(ui, entries[0])
 			first = 1
 	if entries.is_empty():
-		ui._label(ui._body, ui.tr("ECONOMY_EMPTY")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if ui.page == "ranking":
+			ui._footer.get_parent().show()
+			var play := ui._button(ui._footer, ui.tr("PLAY_NOW"), ui._quick_match, true) as Button
+			ui._set_icon(play, ui._glyph(ui.Glyph.PLAY), ThemeKit.SMALL_ICON, Palette.panel)
+		else:
+			ui._label(ui._body, ui.tr("ECONOMY_EMPTY")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return
 	if entries.size() == first:
 		return

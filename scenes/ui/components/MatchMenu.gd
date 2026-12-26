@@ -8,6 +8,19 @@ const MENU = preload("res://assets/craft/match-menu.svg")
 
 var frozen_at := -1
 var elapsed_pause := 0
+var countdown: Label
+var last_second := -1
+
+func update_clock(board) -> void:
+	if not is_instance_valid(countdown) or countdown != board.dialog.message_label:
+		return
+	var seconds := maxi(0, ceili((board.turn_deadline - Time.get_ticks_msec()) / 1000.0))
+	if last_second == seconds:
+		return
+	last_second = seconds
+	countdown.text = tr("MATCH_SECONDS") % seconds if seconds > 0 else tr("MATCH_RUNNING")
+	countdown.add_theme_color_override("font_color",
+		board.Design.RED_CARD if seconds > 0 and seconds <= 5 else board.Design.CARD_BACK_SHADE)
 
 # Deal, drag, undo and turn deadlines must all use the same practice clock.
 func now() -> int:
@@ -35,6 +48,10 @@ func open(board) -> void:
 	var dialog = board.dialog
 	dialog.present(tr("MATCH_MENU" if remote else "PAUSE"),
 		tr("MATCH_RUNNING" if remote else "PAUSED_INFO"), MENU if remote else PAUSE, true)
+	if remote:
+		countdown = dialog.message_label
+		last_second = -1
+		update_clock(board)
 	dialog.cancel_action = resume.bind(board)
 	dialog.add_action(tr("CLOSE" if remote else "RESUME"), board.RULE_PLAY, dialog.cancel_action, true)
 	var sound := "MUTE" if AudioServer.is_bus_mute(0) else "SOUND"

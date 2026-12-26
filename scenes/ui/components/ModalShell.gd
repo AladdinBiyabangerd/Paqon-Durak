@@ -20,6 +20,19 @@ var celebration := Control.new()
 var portrait: Texture2D
 var elapsed := 0.0
 var gain := 0
+var last_line := {}
+var shown_reason := ""
+
+func _line_for(result: String, reason: String) -> String:
+	if reason in ["left", "disconnect"]:
+		return tr("END_" + reason.to_upper())
+	var group := "DRAW" if result == "MATCH_DRAW" else ("WIN" if result == "MATCH_WIN" else "LOSS")
+	if result == "MATCH_LOST_TIME" or reason == "timeout":
+		group = "THEIR_TIME" if result == "MATCH_WIN" else "MY_TIME"
+	var pick: int = (int(last_line.get(group, -1)) + 1) % 3
+	last_line[group] = pick
+	return tr(group + "_QUIP" + ("" if pick == 0 else str(pick + 1)))
+
 var balance := -1
 var chip_index := 0
 signal coin_landed
@@ -33,6 +46,8 @@ func _ready() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", Design.pearl_panel())
 	add_child(panel)
+	panel.resized.connect(_center_panel)
+	panel.minimum_size_changed.connect(_fit_panel)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -42,11 +57,15 @@ func _ready() -> void:
 	var labels := VBoxContainer.new()
 	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	labels.alignment = BoxContainer.ALIGNMENT_CENTER
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	labels.add_theme_constant_override("separation", 0)
 	row.add_child(labels)
 	for label in [title, quip, summary]:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.custom_minimum_size.x = Design.RESULT_MODAL_SIZE.x - Design.TOUCH - 3 * Design.LOBBY_GAP
+		label.size.x = label.custom_minimum_size.x
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE if label == title else Design.SHELL_META_SIZE)
 		label.add_theme_color_override("font_color", Design.PALETTE.ink if label == title else Design.CARD_BACK_SHADE)
 		labels.add_child(label)
@@ -62,10 +81,11 @@ func _ready() -> void:
 	celebration.draw.connect(_draw_win)
 	set_process(false)
 
-func present(value: String, detail := "", face: Texture2D = null, net := 0, reduced := false) -> void:
+func present(value: String, detail := "", face: Texture2D = null, net := 0, reduced := false, reason := "") -> void:
 	var win := value == "MATCH_WIN"
-	if visible and title.text == tr(value) and summary.text == detail:
+	if visible and title.text == tr(value) and summary.text == detail and shown_reason == reason:
 		return
+	shown_reason = reason
 	portrait = face if face else Art.portrait(0)
 	chip_index = 0
 	elapsed = 2.0 if reduced else 0.0
@@ -78,11 +98,11 @@ func present(value: String, detail := "", face: Texture2D = null, net := 0, redu
 	var draw_game := value == "MATCH_DRAW"
 	picture.visible = true
 	picture.texture = LOSS_ART if loss else Art.item(Art.CARDS if draw_game else Art.CROWN)
-	quip.visible = (loss or draw_game) and (detail.is_empty() or net == 0)
-	quip.text = tr("DRAW_QUIP" if draw_game else "LOSS_QUIP")
+	quip.visible = win or loss or draw_game
+	quip.text = _line_for(value, reason) if quip.visible else ""
 	replay.set_content(tr("REPLAY"), PLAY_ICON)
 	summary.text = detail
-	summary.visible = not detail.is_empty() and not quip.visible
+	summary.visible = not detail.is_empty() and (net != 0 or not quip.visible)
 	title.text = tr(value)
 	_layout()
 	visible = true
@@ -166,9 +186,16 @@ func fit_playfield(height: float, width := Design.WIDTH) -> void:
 	if is_node_ready():
 		_layout()
 
+func _center_panel() -> void:
+	panel.position = (size - panel.size) * 0.5
+
+func _fit_panel() -> void:
+	# Wrapped labels can shrink once the row receives its final width.
+	panel.size = Vector2(Design.RESULT_MODAL_SIZE.x, panel.get_combined_minimum_size().y)
+	_center_panel()
+
 func _layout() -> void:
-	panel.size = Vector2(Design.RESULT_MODAL_SIZE.x, 100)
-	panel.position = Vector2((size.x - panel.size.x) / 2, size.y * 0.5 - panel.size.y * 0.5)
+	_fit_panel()
 	replay.size = Vector2(204, Design.action_height(self))
 	replay.position = Vector2(size.x / 2 - 72, size.y - 46 - replay.size.y / 2)
 	celebration.queue_redraw()

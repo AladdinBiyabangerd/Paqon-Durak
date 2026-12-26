@@ -37,6 +37,9 @@ func _ready() -> void:
 func android_available() -> bool:
 	return is_instance_valid(_android)
 
+func offline() -> bool:
+	return android_available() and _android.has_method("isOffline") and _android.isOffline()
+
 func continue_with_google() -> void:
 	if _android:
 		_android.continueWithGoogle()

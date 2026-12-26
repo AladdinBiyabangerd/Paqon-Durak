@@ -12,6 +12,9 @@ const PHRASES := ["hello", "luck", "nice", "thanks", "congrats", "again", "good"
 const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
 	"clap":"👏", "think":"🤔", "sweat":"😅", "fire":"🔥", "crown":"👑", "diamond":"💎", "rocket":"🚀", "star":"🌟"}
 
+# The wire format stays unchanged. Both clients select the same phrase
+# variant for a given match and reaction, even after reconnecting.
+var hand_id := ""
 var muted := false
 var next_send := 0
 var close := Pill.new()
@@ -51,6 +54,7 @@ func open() -> void:
 	for i in PHRASES.size():
 		choices[i].caption.text = _caption(PHRASES[i])
 		choices[i].accessibility_name = choices[i].caption.text
+		choices[i]._fit_caption()
 	mute.set_choice(tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon, false)
 	close.set_choice(tr("CHAT_CLOSE"), ExitIcon, false)
 	for i in range(16, choices.size()):
@@ -99,7 +103,10 @@ func _choice(grid: GridContainer, key: String) -> void:
 	choices.append(item)
 
 func _caption(key: String) -> String:
-	return EMOJI[key] if EMOJI.has(key) else tr("CHAT_" + key.to_upper())
+	if EMOJI.has(key):
+		return EMOJI[key]
+	var variant := posmod((hand_id + ":" + key).hash(), 3)
+	return tr("CHAT_" + key.to_upper() + ("" if variant == 0 else str(variant + 1)))
 
 func _select(key: String) -> void:
 	if not visible or muted or Time.get_ticks_msec() < next_send:
@@ -140,6 +147,9 @@ func display(seat: int, key: String, at: Vector2, local: bool, reduced := false)
 	bubble.add_theme_stylebox_override("panel", Design.pearl_panel("pressed"))
 	var label := Label.new()
 	label.text = _caption(key)
+	if not EMOJI.has(key):
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 180
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_color", Design.INK_CARD)
@@ -150,10 +160,11 @@ func display(seat: int, key: String, at: Vector2, local: bool, reduced := false)
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	bubble.add_child(label)
 	get_parent().add_child(bubble)
-	bubble.size = Vector2(Design.ONLINE_SEAT_SIZE.x, Design.SHELL_SPACING + Design.LOBBY_GAP)
+	bubble.size = bubble.get_combined_minimum_size().max(Vector2(Design.ONLINE_SEAT_SIZE.x, Design.SHELL_SPACING + Design.LOBBY_GAP))
 	bubble.position = at - bubble.size / 2
 	if local:
 		bubble.position.x += Design.ONLINE_SEAT_GAP
+		bubble.position.y = minf(bubble.position.y, size.y - bubble.size.y - Design.LOBBY_GAP)
 	else:
 		bubble.position.y = at.y + Design.ONLINE_SEAT_SIZE.y / 2 + Design.HUD_ICON_GAP
 	bubble.position.x = clampf(bubble.position.x, 0, Design.WIDTH - bubble.size.x)
