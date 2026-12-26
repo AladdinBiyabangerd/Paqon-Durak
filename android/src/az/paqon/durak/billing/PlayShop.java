@@ -70,6 +70,7 @@ public final class PlayShop extends GodotPlugin implements PurchasesUpdatedListe
         offers.clear();
         query(BillingClient.ProductType.SUBS, Collections.singletonList(VIP));
         query(BillingClient.ProductType.INAPP, Arrays.asList("chips_5000","chips_25000","chips_100000",
+                "diamonds_55","diamonds_165","diamonds_560","diamonds_1900","diamonds_6800",
                 "scene_venesiya","back_venesiya"));
     }
 

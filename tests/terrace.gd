@@ -127,7 +127,7 @@ func _check_lobby() -> void:
 		failures.append("Back did not restore home")
 	if ui._header.get_node("Settings").has_focus():
 		failures.append("Pointer dismissal left a focus ring")
-	ui._body.get_node("Practice").pressed.emit()
+	ui._body.find_child("Practice", true, false).pressed.emit()
 	if ui._room_type != "practice" or ui.tab != Lobby.Tab.CREATE:
 		failures.append("Practice skipped settings")
 	ui.select_tab(Lobby.Tab.OPEN, false)

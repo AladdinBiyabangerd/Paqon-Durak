@@ -18,6 +18,8 @@ var orders := {}
 var verifying := ""
 var account_uid := ""
 var is_checking_out := false
+var exchange_ids := {}
+var exchange_item := ""
 
 func _ready() -> void:
 	add_child(api)
@@ -37,6 +39,7 @@ func reset() -> void:
 	api.stop()
 	billing.stop()
 	orders.clear()
+	exchange_ids.clear()
 	friends.clear()
 	prices.clear()
 	search = ""
@@ -65,9 +68,21 @@ func request(kind: String, code := "", item := "", room := "") -> void:
 	api.start("community", {"action": kind, "code": code, "item": item, "room": room})
 	changed.emit()
 
+func exchange(amount: int) -> void:
+	if api.active or account_uid != GuestIdentity.uid:
+		return
+	var item := str(amount)
+	if not exchange_ids.has(item):
+		exchange_ids[item] = Crypto.new().generate_random_bytes(16).hex_encode()
+	exchange_item = item
+	request("exchange", exchange_ids[item], item)
+
 func _response(data: Dictionary) -> void:
 	status = ""
 	if data.has("updated"):
+		if action == "exchange":
+			exchange_ids.erase(exchange_item)
+			status = "DIAMOND_DONE"
 		refresh_profile.emit()
 	else:
 		friends = data.get("friends", [])

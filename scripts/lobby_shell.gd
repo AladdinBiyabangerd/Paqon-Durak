@@ -7,6 +7,7 @@ signal practice_requested(deck: int, speed: String, mode: String)
 signal account_requested
 signal data_requested(kind: String)
 signal room_left
+signal queue_cancelled
 
 const Design = preload("res://scripts/table_theme.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
@@ -21,7 +22,7 @@ const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 const AdAction = preload("res://scenes/ui/components/GameActionButton.gd")
 const BetStepper = preload("res://scenes/ui/components/BetStepper.gd")
 enum Glyph { AVATAR, COIN, BOT, RANK, PEOPLE, CARDS, BOOK, GEAR, GLOBE, LOCK,
-	CLOCK, BOLT, THROW, TRANSFER, CROWN, ADJACENT, PLAY, ENTER, EYE, REFRESH, KEY, TICKET, ANY, HOME, BACK, AUDIO, VIBRATE, PLUS, COPY, EXIT, SEARCH, REMOVE }
+	CLOCK, BOLT, THROW, TRANSFER, CROWN, ADJACENT, PLAY, ENTER, EYE, REFRESH, KEY, TICKET, ANY, HOME, BACK, AUDIO, VIBRATE, PLUS, COPY, EXIT, SEARCH, REMOVE, ALMAZ }
 const HeroArt = preload("res://assets/qiz-qalasi.jpg")
 const TabIcons := [
 	preload("res://assets/lobby/club.svg"), preload("res://assets/lobby/heart.svg"),
@@ -51,11 +52,13 @@ var _room := {}
 var _profile := {}
 const Style = preload("res://scripts/member_style.gd")
 var members := preload("res://scripts/member_service.gd").new()
+var cup := preload("res://scenes/ui/components/TournamentPage.gd").new()
 var pages := preload("res://scenes/ui/components/MemberPages.gd").new()
 var rewards := preload("res://scripts/rewarded_ads.gd").new()
 var _profile_uid := ""
 var _checking_reward := false
 var _chip_balance := -1
+var _diamond_balance := -1
 var _tables: Array = []
 var _loading := false
 var _data_error := ""
@@ -89,6 +92,7 @@ var _editing_field: LineEdit
 var _body := VBoxContainer.new()
 var _footer := VBoxContainer.new()
 var _balance := Label.new()
+var _gems := Label.new()
 var _name := Motion.TouchButton.new()
 var _join_code := ""
 var _code_error: Label
@@ -186,6 +190,7 @@ func _fit_keyboard(field: LineEdit, overlap: int) -> void:
 	_scroll.scroll_vertical += ceili(maxf(0, shift))
 
 func open() -> void:
+	cup.event = {}
 	settings_page.opened = false
 	_layout.process_mode = Node.PROCESS_MODE_INHERIT
 	_show_invites = false
@@ -220,6 +225,8 @@ func identity_changed(nickname: String) -> void:
 		rewards.reset()
 		_profile.clear()
 		_chip_balance = -1
+		_diamond_balance = -1
+		_update_header()
 		_tables.clear()
 	elif GuestIdentity.provider == "google":
 		members.restore()
@@ -268,6 +275,15 @@ func show_room(view: Dictionary) -> void:
 		_render(false)
 	show()
 
+func show_cup(view: Dictionary, waiting := "") -> void:
+	cup.event = view
+	tab = Tab.PROFILE
+	page = "tournament"
+	_waiting = waiting
+	show()
+	_render_nav()
+	_render()
+
 func show_waiting(key: String) -> void:
 	settings_page.opened = false
 	if key == "ONLINE_RECONNECTING":
@@ -291,6 +307,7 @@ func accept_data(view: Dictionary) -> void:
 	if view.has("tables"):
 		_tables = view.tables
 	else:
+		_diamond_balance = int(view.get("diamonds", -1))
 		_profile = view.duplicate()
 		_profile.erase("portrait")
 		if view.has("portrait") and not portrait.api.active:
@@ -304,14 +321,14 @@ func accept_data(view: Dictionary) -> void:
 	_update_header()
 	if previous_balance >= 0 and _chip_balance > previous_balance:
 		Motion.pop(_balance)
-	if settings_page.opened or tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends"]:
+	if settings_page.opened or tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends", "tournament"]:
 		_render(false)
 
 func reject_data(key: String) -> void:
 	_checking_reward = false
 	_loading = false
 	_data_error = key
-	if tab == Tab.OPEN or page in ["account", "economy", "ranking", "design", "friends"]:
+	if tab == Tab.OPEN or page in ["account", "economy", "ranking", "design", "friends", "tournament"]:
 		_render(false)
 
 func _add_bar(content: Control, edge: Side) -> void:
@@ -389,10 +406,17 @@ func _build_wallet() -> void:
 	_header.add_child(pill)
 	var row := _line(pill)
 	row.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
-	row.add_child(_icon(_glyph(Glyph.COIN), Color.WHITE, LobbyTheme.SMALL_ICON))
-	_balance.add_theme_font_override("font", _bold)
-	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(_balance)
+	var amounts := VBoxContainer.new()
+	amounts.add_theme_constant_override("separation", 0)
+	amounts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(amounts)
+	for label: Label in [_balance, _gems]:
+		var line := _line(amounts)
+		line.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+		line.add_child(_icon(_glyph(Glyph.COIN if label == _balance else Glyph.ALMAZ), Palette.panel, LobbyTheme.SMALL_ICON))
+		label.add_theme_font_override("font", _bold)
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.add_child(label)
 	var plus := _button(row, "", _show_page.bind("design", "chips"))
 	plus.name = "BuyChips"
 	plus.tooltip_text = tr("SHOP_PACKS")
@@ -422,26 +446,32 @@ func _update_header() -> void:
 		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Palette.deep)
 	else:
 		_name.icon = null
+	_gems.add_theme_color_override("font_color", Palette.deep if _diamond_balance >= 0 else Palette.muted)
+	_gems.tooltip_text = tr("DIAMOND_COUNT") % _amount(_diamond_balance) if _diamond_balance >= 0 else tr("SHOP_DIAMONDS")
+	_gems.accessibility_name = _gems.tooltip_text
 	_fit_balance(_header.size.x)
 	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.muted)
 	_balance.tooltip_text = tr("SHOP_COUNT") % _amount(_chip_balance) if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
 	_balance.accessibility_name = _balance.tooltip_text
 
 func _fit_balance(width: float) -> void:
-	if _chip_balance < 0:
-		_balance.text = "—"
-		return
-	var fixed := _header.get_combined_minimum_size().x - _balance.get_combined_minimum_size().x
-	var available := width - fixed
+	var current := maxf(_balance.get_combined_minimum_size().x, _gems.get_combined_minimum_size().x)
+	var available := width - _header.get_combined_minimum_size().x + current
+	_balance.text = _wallet_text(_chip_balance, available)
+	_gems.text = _wallet_text(_diamond_balance, available)
+
+func _wallet_text(value: int, available: float) -> String:
+	if value < 0:
+		return "—"
 	var font_size := _balance.get_theme_font_size("font_size")
-	var amount := _amount(_chip_balance)
+	var amount := _amount(value)
 	if _bold.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available:
-		amount = _compact_amount(_chip_balance, true)
+		amount = _compact_amount(value, true)
 		if _bold.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available:
-			amount = _compact_amount(_chip_balance)
+			amount = _compact_amount(value)
 		if TranslationServer.get_locale().get_slice("_", 0) in ["az", "tr", "ru"]:
 			amount = amount.replace(".", ",")
-	_balance.text = amount
+	return amount
 
 func _navigate(index: int) -> void:
 	if index == 4:
@@ -521,12 +551,14 @@ func _render(reset_scroll := true) -> void:
 	_body.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_clear(_footer)
 	_footer.get_parent().hide()
-	_header.get_parent().visible = not settings_page.opened
+	var in_cup := page == "tournament" and not _waiting.is_empty()
+	_header.get_parent().visible = not settings_page.opened and not in_cup
+	_nav.get_parent().visible = not in_cup
 	if settings_page.opened:
 		settings_page.build()
 		_finish_scroll(0 if reset_scroll else previous)
 		return
-	if not _waiting.is_empty():
+	if not _waiting.is_empty() and not in_cup:
 		_section_header(tr("ONLINE"), _glyph(Glyph.GLOBE))
 		Sections.spotlight(self, Art.ROOM, LobbyTheme.ART_WIDTH)
 		_status_card(tr(_waiting), Glyph.CLOCK)
@@ -546,6 +578,8 @@ func _render(reset_scroll := true) -> void:
 
 func _build_profile() -> void:
 	match page:
+		"tournament":
+			cup.build(self)
 		"friends":
 			_section_header(tr("SHELL_FRIENDS"), _glyph(Glyph.PEOPLE))
 			pages.friends(self)
@@ -1002,6 +1036,8 @@ func _online_options() -> Dictionary:
 
 func _show_page(next: String, shop_section := "vip") -> void:
 	settings_page.opened = false
+	if next == "tournament":
+		cup.event = {}
 	if next == "account":
 		profile_page.begin()
 	if next == "design":
@@ -1012,7 +1048,7 @@ func _show_page(next: String, shop_section := "vip") -> void:
 	_data_error = ""
 	_render_nav()
 	_render()
-	if page in ["economy", "ranking", "design", "friends"]:
+	if page in ["economy", "ranking", "design", "friends", "tournament"]:
 		pages.confirming = ""
 		members.status = ""
 		_request_data("profile")
@@ -1189,6 +1225,10 @@ func _glyph(glyph: int) -> AtlasTexture:
 		return _game_glyphs[glyph]
 	var texture := AtlasTexture.new()
 	_game_glyphs[glyph] = texture
+	if glyph == Glyph.ALMAZ:
+		texture.atlas = preload("res://assets/lobby/almaz.svg")
+		texture.region = Rect2(Vector2.ZERO, texture.atlas.get_size())
+		return texture
 	texture.atlas = GameIcons
 	var density := GameIcons.get_width() / 384.0
 	var origin := Vector2(glyph % 8, floori(glyph / 8.0)) * 48 + Vector2(8, 8)

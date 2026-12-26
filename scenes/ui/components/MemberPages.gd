@@ -6,16 +6,18 @@ const Style = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const CardBack = preload("res://assets/craft/sebekeli-back.svg")
 const PLANS := ["weekly", "monthly", "quarterly", "yearly"]
+const GEMS := ["diamonds_55", "diamonds_165", "diamonds_560", "diamonds_1900", "diamonds_6800"]
 const PACKS := ["chips_5000", "chips_25000", "chips_100000"]
 const MANAGE := "https://play.google.com/store/account/subscriptions?sku=paqon_vip&package=az.paqon.durak"
 var section := "vip"
 var confirming := ""
+var exchange_amount := 1
 
 func store(ui) -> void:
 	var tabs = ui._line(ui._body)
-	for key in ["vip", "chips", "style"]:
-		var icon = {"vip": ui.Glyph.CROWN, "chips": ui.Glyph.COIN, "style": ui.Glyph.CARDS}[key]
-		ui._selector(tabs, tr("SHOP_" + key.to_upper()), icon, section == key, _tab.bind(ui, key))
+	for key in ["vip", "chips", "diamonds", "style"]:
+		var icon = {"vip": ui.Glyph.CROWN, "chips": ui.Glyph.COIN, "diamonds": ui.Glyph.ALMAZ, "style": ui.Glyph.CARDS}[key]
+		ui._selector(tabs, tr("SHOP_" + key.to_upper()), icon, section == key, _tab.bind(ui, key), true)
 	_message(ui)
 	if ui._profile.is_empty() and (ui._loading or not ui._data_error.is_empty()):
 		if not ui._loading:
@@ -33,6 +35,11 @@ func store(ui) -> void:
 			ui._label(panel, tr("VIP_ACTIVE") % [date.day, date.month, date.year])
 		else:
 			ui._label(panel, tr("VIP_RENEWS"), Design.SHELL_META_SIZE, ui.Palette.deep)
+	elif section == "diamonds":
+		if ui._diamond_balance >= 0:
+			_exchange_panel(ui)
+		panel = ui._card(ui._body)
+		ui._emblem_title(panel, tr("DIAMOND_PACKS"), ui.Glyph.ALMAZ, ui.Palette.tint)
 	else:
 		panel = ui._card(ui._body)
 		if ui._chip_balance >= 0:
@@ -46,6 +53,37 @@ func store(ui) -> void:
 		ui._selector(actions, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
 	else:
 		ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+
+func _exchange_panel(ui) -> void:
+	var panel = ui._card(ui._body)
+	var rate := int(ui._profile.get("chips_per_diamond", 0))
+	ui._emblem_title(panel, tr("DIAMOND_COUNT") % ui._amount(ui._diamond_balance), ui.Glyph.ALMAZ, ui.Palette.tint)
+	if rate <= 0:
+		return
+	ui._label(panel, tr("DIAMOND_RATE") % ui._amount(rate), Design.SHELL_META_SIZE, ui.Palette.muted)
+	var row = ui._line(panel)
+	for amount in [1, 5, 10, 50]:
+		var choice = ui._selector(row, str(amount), ui.Glyph.ALMAZ, amount == exchange_amount, _choose.bind(ui, amount))
+		choice.disabled = ui.members.api.active or amount > ui._diamond_balance
+	var title := tr("DIAMOND_EXCHANGE")
+	if confirming == "exchange":
+		title = tr("DIAMOND_CONFIRM") % [tr("DIAMOND_COUNT") % str(exchange_amount), tr("SHOP_COUNT") % ui._amount(exchange_amount * rate)]
+	var button = ui._selector(panel, title, ui.Glyph.TRANSFER, confirming == "exchange", _exchange.bind(ui))
+	button.name = "Exchange"
+	button.disabled = ui.members.api.active or exchange_amount > ui._diamond_balance or ui._loading
+
+func _choose(ui, amount: int) -> void:
+	exchange_amount = amount
+	confirming = ""
+	ui._render(false)
+
+func _exchange(ui) -> void:
+	if confirming == "exchange":
+		confirming = ""
+		ui.members.exchange(exchange_amount)
+	else:
+		confirming = "exchange"
+		ui._render(false)
 
 func _tab(ui, key: String) -> void:
 	section = key
@@ -73,20 +111,22 @@ func _products(ui, panel) -> void:
 	grid.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
 	grid.add_theme_constant_override("v_separation", Design.LOBBY_GAP)
 	panel.add_child(grid)
-	for key in PLANS if section == "vip" else PACKS:
+	var items := PLANS if section == "vip" else (GEMS if section == "diamonds" else PACKS)
+	var count_key := "DIAMOND_COUNT" if section == "diamonds" else "SHOP_COUNT"
+	for key in items:
 		var plan: bool = key in PLANS
-		var title := tr("VIP_" + key.to_upper()) if plan else tr("SHOP_COUNT") % ui._amount(int(catalog.get(key, key.get_slice("_", 1))))
+		var title := tr("VIP_" + key.to_upper()) if plan else tr(count_key) % ui._amount(int(catalog.get(key, key.get_slice("_", 1))))
 		var ready: bool = catalog.has("paqon_vip" if plan else key) and service.prices.has(key)
 		if ready:
 			title += "  ·  " + str(service.prices[key])
-		var icon = ui.Glyph.CROWN if plan else ui.Glyph.COIN
+		var icon = ui.Glyph.CROWN if plan else (ui.Glyph.ALMAZ if section == "diamonds" else ui.Glyph.COIN)
 		var button = ui._selector(grid, title, icon, false, service.buy.bind(key))
 		if title.length() > 15:
 			grid.columns = 1
 		button.disabled = not ready or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
 	if service.is_checking_out or service.billing.active:
 		ui._status_card(tr("SHOP_PENDING"), ui.Glyph.CLOCK)
-	elif service.prices.is_empty() or catalog.is_empty():
+	elif not items.any(func(id): return service.prices.has(id) and catalog.has("paqon_vip" if section == "vip" else id)):
 		ui._label(panel, tr("SHOP_PRICE_HINT"), Design.SHELL_META_SIZE)
 	elif GuestIdentity.provider != "google":
 		ui._label(panel, tr("SHOP_LOGIN_HINT"), Design.SHELL_META_SIZE)

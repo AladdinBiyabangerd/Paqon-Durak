@@ -89,13 +89,11 @@ static func build(ui) -> void:
 		play.add_theme_stylebox_override(state, ThemeKit.gradient_box(
 			Palette.accent if state != "pressed" else Palette.deep, Palette.deep, 34, 8, true))
 	if ui._room.is_empty():
-		var practice: Button = ui._button(body, ui.tr("PRACTICE"), ui._configure_practice)
+		var actions: HBoxContainer = ui._line(body)
+		var practice: Button = ui._selector(actions, ui.tr("PRACTICE"), ui.Glyph.BOT, false, ui._configure_practice)
 		practice.name = "Practice"
-		practice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		practice.custom_minimum_size = Vector2(264, Design.TOUCH)
-		_caption(ui, practice, ui._glyph(ui.Glyph.BOT), Palette.accent, Design.SHELL_BODY_SIZE)
-		for state in ["normal", "hover", "pressed"]:
-			practice.add_theme_stylebox_override(state, ThemeKit.raised(Palette.tint if state == "pressed" else Palette.panel, 26))
+		var cup: Button = ui._selector(actions, ui.tr("CUP_TITLE"), ui.Glyph.RANK, false, ui._show_page.bind("tournament"))
+		cup.name = "Tournament"
 
 static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_size: int) -> void:
 	button.accessibility_name = button.text

@@ -55,6 +55,7 @@ var back_at_result := false
 var previous_back_quit := true
 var replay_button := ActionButton.new()
 var result_modal := ModalShell.new()
+var cup_round := 0
 var lobby_api := OnlineConnection.new()
 var online_flights: Dictionary = {}
 var hand_offsets: Dictionary = {}
@@ -141,6 +142,7 @@ func _ready() -> void:
 			_sync_buttons()
 		hint_override = "ONLINE_BAD_MOVE")
 	online.rematch_received.connect(_show_rematch)
+	online.tournament_received.connect(_tournament_event)
 	online.lobby_received.connect(_show_private_lobby)
 	online.request_failed.connect(_online_request_failed)
 	for option in ENTRY_FEES:
@@ -182,6 +184,7 @@ func _ready() -> void:
 	result_modal.replay_requested.connect(_deal_or_restart)
 	lobby.requested.connect(_start_online)
 	lobby.room_left.connect(_reset)
+	lobby.queue_cancelled.connect(online.cancel_queue)
 	lobby.start_requested.connect(online.start_room)
 	lobby.account_requested.connect(_google_sign_in)
 	add_child(lobby_api)
@@ -621,13 +624,16 @@ func _sync_buttons() -> void:
 			button.size = rect.size
 		button.queue_redraw()
 
-func _reset(show_shell := true) -> void:
+func _reset(show_shell := true, keep_connection := false) -> void:
 	match_menu.reset(self)
 	dialog.dismiss()
 	chat.next_send = 0
 	result_modal.dismiss()
 	free_practice = false
-	online.stop()
+	if not keep_connection:
+		online.stop()
+		cup_round = 0
+	online_deadline = 0
 	seat_faces.clear()
 	lobby_api.stop()
 	lobby.hide()
@@ -738,6 +744,27 @@ func _start_online(kind: String, options: Dictionary) -> void:
 	lobby.show()
 	online.start(kind, options, lobby.portrait.thumbnail())
 
+func _tournament_event(view: Dictionary) -> void:
+	if view.state == "cancelled":
+		_reset()
+		return
+	if view.state in ["champion", "eliminated", "unavailable", "refunded"]:
+		lobby._loading = true
+		_reset()
+		lobby.show_cup(view)
+		return
+	if view.state in ["playing", "advanced", "draw"]:
+		_reset(false, true)
+		state = OnlineMatch.new()
+		state.phase = Phase.RIVAL
+		deal_progress = 1.0
+		cup_round = int(view.round)
+	if view.state == "playing":
+		props.reroll()
+		return
+	lobby.show_cup(view, "CUP_" + str(view.state).to_upper())
+	_sync_buttons()
+
 func _receive_portrait(view: Dictionary) -> void:
 	var seat := int(view.get("seat",-1))
 	if seat >= 0 and seat < 6:
@@ -753,6 +780,9 @@ func _show_private_lobby(view: Dictionary) -> void:
 	_sync_buttons()
 
 func _online_request_failed(code: String) -> void:
+	if online._kind == "tournament":
+		_tournament_event({"state": "unavailable"})
+		return
 	if code == "entry_unavailable" and online.active and lobby.visible:
 		lobby.show_error("LOBBY_ENTRY_UNAVAILABLE")
 		return
@@ -952,6 +982,13 @@ func _send_next_card() -> void:
 
 func _set_online_status(status: String) -> void:
 	if not state is OnlineMatch:
+		return
+	if online._kind == "tournament" and not online.active:
+		_reset()
+		lobby.show_error(status)
+		return
+	if online._kind == "tournament" and lobby.visible:
+		lobby.show_cup({"state": "connecting"}, status)
 		return
 	if _waiting_at_table():
 		if not online.active:
@@ -1792,13 +1829,19 @@ func _draw_velvet() -> void:
 	elif entry >= 1000:
 		table_title = "%s · %s" % [lobby._amount(entry), tr("LOBBY_CHIPS")]
 	var symbol: Texture2D = Craft.ICONS.CHIP
-	if free_practice:
+	if cup_round > 0:
+		symbol = lobby._glyph(lobby.Glyph.RANK)
+		table_title = tr("CUP_ROUND_%d" % cup_round)
+	elif free_practice:
 		symbol = lobby._glyph(lobby.Glyph.BOT)
 	elif not lobby.room_code.is_empty():
 		symbol = lobby._glyph(lobby.Glyph.KEY)
 	var label_width := font.get_string_size(table_title, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x
 	if label_width > badge.size.x - 42:
-		table_title = tr("PRACTICE_SHORT") if free_practice else lobby._compact_amount(entry) + " " + tr("LOBBY_CHIPS")
+		if cup_round > 0:
+			table_title = ["¼ " + tr("CUP_ROUND_3"), "½ " + tr("CUP_ROUND_3"), tr("CUP_ROUND_3")][cup_round - 1]
+		else:
+			table_title = tr("PRACTICE_SHORT") if free_practice else lobby._compact_amount(entry) + " " + tr("LOBBY_CHIPS")
 		label_width = font.get_string_size(table_title, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x
 	draw_texture_rect(symbol, Rect2(center - Vector2(label_width / 2 + 28, 13), Vector2.ONE * 26), false)
 	_label(table_title, center + Vector2(16, 6), Design.SHELL_META_SIZE, PALETTE.ink, true)

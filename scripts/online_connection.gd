@@ -6,6 +6,7 @@ signal status_changed(status: String)
 signal chat_received(view: Dictionary)
 signal move_rejected
 signal rematch_received(view: Dictionary)
+signal tournament_received(view: Dictionary)
 signal lobby_received(view: Dictionary)
 signal request_failed(code: String)
 signal economy_received(view: Dictionary)
@@ -106,6 +107,15 @@ func confirm_replay(id: String) -> bool:
 	timing.track(Time.get_ticks_msec())
 	return true
 
+func cancel_queue() -> void:
+	if _kind != "tournament" or not active or pending:
+		return
+	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN or socket.send_text(JSON.stringify({"action": "cancel_queue"})) != OK:
+		_retry()
+		return
+	pending = true
+	timing.track(Time.get_ticks_msec())
+
 func start_room(bots: bool) -> void:
 	if active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not pending:
 		pending = socket.send_text(JSON.stringify({"action": "start", "bots": bots})) == OK
@@ -154,7 +164,7 @@ func _poll_health(now: int) -> void:
 func _handle_message(value: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	var kind: String = value.get("type", "")
-	if kind in ["snapshot", "lobby", "waiting", "saving", "rematch"]:
+	if kind in ["snapshot", "lobby", "waiting", "saving", "rematch", "tournament"]:
 		_connect_until = 0
 		_fresh = false
 		_attempts = 0
@@ -167,8 +177,14 @@ func _handle_message(value: Dictionary) -> void:
 			portrait_received.emit(value)
 		"chat":
 			chat_received.emit(value)
+		"tournament":
+			_resume_id = str(value.tournament_id)
+			timing.clear_command()
+			pending = false
+			tournament_received.emit(value)
 		"snapshot":
-			_resume_id = str(value.get("match_id", ""))
+			if _kind != "tournament":
+				_resume_id = str(value.get("match_id", ""))
 			pending = not timing.acknowledge(now, int(value.revision))
 			snapshot_received.emit(value)
 		"rematch":
@@ -194,7 +210,7 @@ func _handle_message(value: Dictionary) -> void:
 				move_rejected.emit()
 			else:
 				var code := str(value.get("code", "room_unavailable"))
-				if code != "entry_unavailable" or _kind in ["public", "public_create", "public_join"]:
+				if code != "entry_unavailable" or _kind in ["public", "public_create", "public_join", "tournament"]:
 					stop()
 				request_failed.emit(code)
 
@@ -271,7 +287,7 @@ func _open(endpoint: String, token: String) -> void:
 	if _options.get("quick", false):
 		query += "&quick=1"
 	query += "&nickname=" + GuestIdentity.nickname.uri_encode()
-	if _fresh:
+	if _fresh and not _options.get("resume_only", false):
 		query += "&new=1"
 	elif not _resume_id.is_empty():
 		query += "&resume=" + _resume_id.uri_encode()

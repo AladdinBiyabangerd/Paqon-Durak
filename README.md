@@ -111,8 +111,17 @@ Açıq masaların siyahısı AppBackend-in `GET /v1/apps/pagon/game/tables` mar�
 
 **Profil → Dostlar** bölməsində öz 12 simvolluq kodunu kopyala və ya başqa oyunçunu kodla tap. Sorğu qəbul ediləndən sonra özəl masanı yaradan oyunçu dostunu dəvət edə bilər. Dost siyahısını yeniləyib dəvətə qoşulmaq üçün 5 dəqiqə var. Masa artıq başlayıbsa və ya dolubsa qoşulmaq olmur.
 
+### Almaz və turnir
+
+**Ana → Turnir** bölməsində səkkiz oyunçu toplananda hər hesabdan 10 Almaz bir əməliyyatda tutulur. Növbədən çıxış serverdə təsdiqlənərsə giriş haqqı tutulmur. Dörddəbir final, yarımfinal və final 1×1, 36 kart və normal sürətlə keçirilir. Heç-heçədə eyni cütlük əlavə ödənişsiz yenidən oynayır. Çempion 72 Almaz qazanır, sistem payı 8 Almazdır.
+
+**Mağaza → Almaz** bölməsində tam balans görünür. Almaz Google Play alışından və turnir qələbəsindən gəlir. Təsdiqdən sonra hər Almaz üçün 1 000 Fiş verilir. Fişdən Almaz almaq olmur. Adi masalar Fişlə işləyir.
+
+Turnir növbəsi və canlı masalar eyni AppBackend prosesində saxlanır. Nəticələr, giriş haqları və mükafat PostgreSQL-də saxlanır. Proses dayanarsa, 5 dəqiqəlik müddəti bitmiş və qalibi təsdiqlənməmiş turnirlərin giriş haqları bərpa prosesi ilə qaytarılır.
+
 ### Buraxılış konfiqurasiyası
 
+- Almaz üçün `040_pagon_diamonds.sql` və həm serverdə, həm Google Play-də `diamonds_55`, `diamonds_165`, `diamonds_560`, `diamonds_1900`, `diamonds_6800` birdəfəlik məhsulları lazımdır. Lokal inteqrasiya sınağı üçün Godot icra faylını `PATH`-ə əlavə edin. AppBackend-də `PAGON_GODOT_PROJECT` oyun qovluğuna, `TEST_DATABASE_URL` isə 127.0.0.1 üzərində adı `_test` ilə bitən ayrıca PostgreSQL bazasına işarə etdikdə `go test -race -count=1 ./internal/platform -run TestIntegrationPagonGodotTournament` işləyir.
 - AppBackend üçün `037_pagon_social.sql` miqrasiyası, `config/apps.example.json` faylındakı `pagon` məhsulları və yalnız serverdə saxlanan `PAGON_GOOGLE_PLAY_CREDENTIALS` lazımdır. Mövcud tətbiq konfiqurasiyasına bu sahələri əlavə edin. Nümunə faylında tətbiq deaktivdir.
 - Play Console-da `az.paqon.durak` üçün `paqon_vip` abunəliyini və dörd avtomatik yenilənən baza planını aktivləşdirin. `weekly` həftəlik, `monthly` aylıq, `quarterly` üç aylıq, `yearly` illikdir. Qiymətlər Google Play-dən gəlir.
 - Birdəfəlik fiş məhsulları `chips_5000`, `chips_25000` və `chips_100000` kodları ilə yaradılır. Hər alış bir paket üçündür. Çoxsaylı alış miqdarını aktivləşdirməyin.

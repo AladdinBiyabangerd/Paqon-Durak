@@ -398,3 +398,29 @@ CHAT_GOOD2,Əməlli oyun oldu ha!,Now that was a game!,Вот это сыгра�
 CHAT_GOOD3,Çoxdan belə oynamırdım!,Best game in ages!,Давно так не играли!,Özlemişim böyle oyunu!
 CHAT_BYE2,"Mən qaçdım, sağ olun!",I’m off. See ya!,"Всё, мне пора!","Ben kaçtım, görüşürüz!"
 CHAT_BYE3,Qaldı gələn dəfəyə!,Till next time!,До следующей партии!,Bir dahakine artık!
+SHOP_DIAMONDS,Almaz,Diamonds,Алмазы,Elmas
+DIAMOND_COUNT,%s Almaz,%s diamonds,%s алм.,%s Elmas
+DIAMOND_PACKS,Almaz paketləri,Diamond packs,Наборы алмазов,Elmas paketleri
+DIAMOND_EXCHANGE,Fişə dəyiş,Exchange for chips,Обмен на фишки,Fişe çevir
+DIAMOND_CONFIRM,%s → %s · Təsdiqlə,%s → %s · Confirm,%s → %s · Подтвердить,%s → %s · Onayla
+DIAMOND_RATE,1 Almaz = %s fiş. Geri dəyişmək olmur.,1 diamond = %s chips. Exchanges are final.,1 алмаз = %s фишек. Обмен необратим.,1 Elmas = %s fiş. Geri çevrilemez.
+DIAMOND_DONE,Fişlər balansa əlavə olundu.,Chips added to your balance.,Фишки зачислены.,Fişler bakiyene eklendi.
+CUP_TITLE,Turnir,Tournament,Турнир,Turnuva
+CUP_RULES,8 oyunçu · 1×1 · 36 kart · Normal,8 players · 1v1 · 36 cards · Normal,8 игроков · 1×1 · 36 карт · Обычная скорость,8 oyuncu · 1×1 · 36 kart · Normal
+CUP_FEE,Sistem payı 10%% (%s). Qalib qalan məbləği alır.,The winner takes the pool after a 10%% fee (%s).,Победитель получает банк за вычетом 10%% (%s).,Sistem payı %%10 (%s). Kalan ödülü kazanan alır.
+CUP_ENTRY,8 oyunçu toplananda balansından %s çıxılacaq.,%s will be charged when all 8 players join.,При сборе 8 игроков спишется %s.,8 oyuncu katıldığında %s düşülecek.
+CUP_PRIZE,Çempionun mükafatı,Champion’s prize,Приз чемпиона,Şampiyon ödülü
+CUP_ROUND_1,Dörddəbir final,Quarterfinal,Четвертьфинал,Çeyrek final
+CUP_ROUND_2,Yarımfinal,Semifinal,Полуфинал,Yarı final
+CUP_ROUND_3,Final,Final,Финал,Final
+CUP_JOIN,Qoşul · %s,Join · %s,Войти · %s,Katıl · %s
+CUP_BUY,Almaz al,Get diamonds,Купить алмазы,Elmas al
+CUP_QUEUE,Oyunçular gözlənilir · %d/8,Waiting for players · %d/8,Ждём игроков · %d/8,Oyuncular bekleniyor · %d/8
+CUP_STARTING,Rəqiblər seçilir…,Drawing opponents…,Подбираем соперников…,Rakipler seçiliyor…
+CUP_ADVANCED,Növbəti mərhələdəsən! Rəqibin digər masada oynayır.,You advanced! Your opponent is still playing.,Ты проходишь дальше! Ждём соперника.,Üst tura çıktın! Rakibin hâlâ oynuyor.
+CUP_CHAMPION,Çempionsan! +%s,Champion! +%s,Победа! +%s,Şampiyonsun! +%s
+CUP_ELIMINATED,Turnir sənin üçün bitdi · %s,Eliminated · %s,Турнир завершён · %s,Turnuvan sona erdi · %s
+CUP_UNAVAILABLE,Turnir baş tutmadı. Balansını yenilə.,Tournament unavailable. Refresh your balance.,Турнир недоступен. Обнови баланс.,Turnuva açılamadı. Bakiyeni yenile.
+CUP_REFUNDED,Turnir dayandı. Giriş haqqı geri qaytarıldı.,Tournament cancelled. Entry refunded.,Турнир отменён. Взнос возвращён.,Turnuva iptal edildi. Giriş ücreti iade edildi.
+CUP_DRAW,Heç-heçə · Ödənişsiz təkrar oyun,Draw · Free replay,Ничья · Бесплатный повтор,Berabere · Ücretsiz tekrar
+CUP_RETURN,Turnirə qayıt,Return to tournament,Вернуться в турнир,Turnuvaya dön

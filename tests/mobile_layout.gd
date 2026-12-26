@@ -24,6 +24,9 @@ func _ready() -> void:
 		ui._update_header()
 		ui._render_nav()
 		ui.select_tab(Lobby.Tab.PROFILE, false)
+		if "--diamonds" in OS.get_cmdline_user_args():
+			await _diamonds(game.board)
+			continue
 		await _inspect("home")
 		for page in ["account", "friends", "economy", "ranking", "rules", "design"]:
 			ui._show_page(page)
@@ -57,6 +60,45 @@ func _ready() -> void:
 		push_error(failure)
 	print("Screens: ", checks, " resolution: ", get_window().size, " issues: ", failures.size())
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _diamonds(board) -> void:
+	var profile := {"balance": 1250000, "diamonds": 12550, "chips_per_diamond": 1000,
+		"tournament": {"entry": 10, "size": 8, "fee": 8, "prize": 72, "active": false},
+		"products": {}, "vip": true, "vip_until": 3600, "server_time": 0}
+	ui._nickname = "Paqon_PX78RGMC"
+	ui.accept_data(profile)
+	await _inspect("dual")
+	if ui._gems.text != "12 550":
+		failures.append("Diamond amount lost precision")
+	ui._body.find_child("Tournament", true, false).pressed.emit()
+	ui.accept_data(profile)
+	await _inspect("cup")
+	if ui._footer.get_node("TournamentAction").disabled:
+		failures.append("Entry should be available")
+	board._tournament_event({"state": "queue", "count": 6})
+	await _inspect("queue")
+	board._tournament_event({"state": "advanced", "round": 2})
+	await _inspect("advanced")
+	if ui._footer.get_parent().visible:
+		failures.append("Cannot cancel a funded tournament")
+	board._tournament_event({"state": "champion", "round": 3, "prize": 72})
+	ui.accept_data(profile)
+	await _inspect("champion")
+	profile.diamonds = 0
+	ui._show_page("tournament")
+	ui.accept_data(profile)
+	ui._footer.get_node("TournamentAction").pressed.emit()
+	if ui.pages.section != "diamonds":
+		failures.append("Insufficient funds must lead to diamonds")
+	profile.diamonds = 12550
+	ui.accept_data(profile)
+	await _inspect("diamonds")
+	ui._body.find_child("Exchange", true, false).pressed.emit()
+	await _inspect("confirm")
+	if ui.pages.confirming != "exchange" or ui.members.api.active:
+		failures.append("Exchange skipped confirmation")
+	ui.pages.confirming = ""
+	board._reset()
 
 func _check_wallet() -> void:
 	TranslationServer.set_locale("az")
