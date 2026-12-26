@@ -120,7 +120,7 @@ func _controls() -> void:
 	field.accessibility_name = tr("PROFILE_NAME")
 	field.editable = not locked
 	field.max_length = 18
-	field.custom_minimum_size.y = 52
+	field.custom_minimum_size.y = ui.Design.TOUCH
 	field.right_icon = ui._fit_icon(ui._glyph(ui.Glyph.AVATAR),24)
 	field.text_changed.connect(_edit)
 	field.text_submitted.connect(func(_text): field.release_focus())

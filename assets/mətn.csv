@@ -352,3 +352,10 @@ SET_LINK_ERROR,Keçid açılmadı. Dəstək üçün aladdinbiyabangerd@gmail.com
 SET_VERSION,Versiya %s,Version %s,Версия %s,Sürüm %s
 SET_BACK,Geri,Back,Назад,Geri
 SET_EMAIL,E-poçtla sorğu göndər,Request by email,Запросить по почте,E-postayla talep et
+NAV_HOME,Ana,Home,Домой,Ana
+NAV_CODE,Kod,Code,Код,Kod
+MATCH_MENU,Matç menyusu,Match menu,Меню матча,Maç menüsü
+MATCH_RUNNING,Server taymeri davam edir.,The server timer keeps running.,Серверный таймер идёт.,Sunucu süresi işliyor.
+PAUSE,Pauza,Pause,Пауза,Duraklat
+PAUSED_INFO,Oyun və taymer dayandırılıb.,Game and timer paused.,Игра и таймер остановлены.,Oyun ve süre durdu.
+RESUME,Davam et,Resume,Продолжить,Devam et

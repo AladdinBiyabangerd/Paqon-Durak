@@ -1,5 +1,6 @@
 extends Control
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 signal replay_requested
 
 const Design = preload("res://scripts/table_theme.gd")
@@ -8,7 +9,7 @@ const LOSS_ART = preload("res://assets/craft/bad-hand.svg")
 const PLAY_ICON = preload("res://assets/rule-play.svg")
 
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
-var picture := Art.illustration(Art.CROWN, Design.SHELL_ICON_SIZE)
+var picture := Art.illustration(Art.CROWN, Design.TOUCH)
 var quip := Label.new()
 var summary := Label.new()
 var title := Label.new()
@@ -46,7 +47,7 @@ func _ready() -> void:
 	for label in [title, quip, summary]:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE if label == title else Design.SHELL_META_SIZE)
+		label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE if label == title else Design.SHELL_META_SIZE)
 		label.add_theme_color_override("font_color", Design.PALETTE.ink if label == title else Design.CARD_BACK_SHADE)
 		labels.add_child(label)
 	add_child(replay)
@@ -63,7 +64,7 @@ func _ready() -> void:
 
 func present(value: String, detail := "", face: Texture2D = null, net := 0, reduced := false) -> void:
 	var win := value == "MATCH_WIN"
-	if visible and celebration.visible and win:
+	if visible and title.text == tr(value) and summary.text == detail:
 		return
 	portrait = face if face else Art.portrait(0)
 	chip_index = 0
@@ -85,6 +86,10 @@ func present(value: String, detail := "", face: Texture2D = null, net := 0, redu
 	title.text = tr(value)
 	_layout()
 	visible = true
+	Motion.enter(panel)
+	if loss:
+		Motion.shake(picture)
+	Motion.pulse(replay.surface)
 	queue_redraw()
 
 func dismiss() -> void:
@@ -115,6 +120,16 @@ func _draw_win() -> void:
 	var crown := center - Vector2(0, 32 + (1 - drop) * 44 + bounce * 5)
 	celebration.draw_set_transform(crown, -0.20 * (1 - drop) - 0.08, Vector2.ONE)
 	celebration.draw_texture_rect(Art.item(Art.CROWN), Rect2(-20,-20,40,40), false, Color(Design.PAPER, enter))
+	celebration.draw_set_transform(Vector2.ZERO)
+	for i in 22:
+		var t := (elapsed - (i % 5) * 0.065) / 1.18
+		if t <= 0 or t >= 1:
+			continue
+		var x := size.x * (0.09 + 0.82 * float(i * 7 % 23) / 22.0)
+		var y := panel.position.y - 28 - 96 * sin(t * PI) + t * 100
+		var color: Color = [Design.PALETTE.accent, Design.PAPER_EDGE, Design.PAPER][i % 3]
+		celebration.draw_set_transform(Vector2(x, y), t * TAU + i, Vector2.ONE)
+		celebration.draw_rect(Rect2(-3, -6, 6, 12), Color(color, sin(PI * t)))
 	celebration.draw_set_transform(Vector2.ZERO)
 	var burst := clampf((elapsed - 0.32) / 0.76, 0, 1)
 	if burst > 0 and burst < 1:
@@ -152,8 +167,8 @@ func fit_playfield(height: float, width := Design.WIDTH) -> void:
 		_layout()
 
 func _layout() -> void:
-	panel.size = Vector2(272, 58)
-	panel.position = Vector2((size.x - panel.size.x) / 2, size.y - 168)
-	replay.size = Vector2(228, Design.LOBBY_CONTROL_HEIGHT)
-	replay.position = Vector2(size.x / 2 - 74, size.y - 46 - replay.size.y / 2)
+	panel.size = Vector2(Design.RESULT_MODAL_SIZE.x, 100)
+	panel.position = Vector2((size.x - panel.size.x) / 2, size.y * 0.5 - panel.size.y * 0.5)
+	replay.size = Vector2(204, Design.action_height(self))
+	replay.position = Vector2(size.x / 2 - 72, size.y - 46 - replay.size.y / 2)
 	celebration.queue_redraw()

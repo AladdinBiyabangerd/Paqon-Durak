@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Action = preload("res://scenes/ui/components/GameActionButton.gd")
 const Choice = preload("res://scenes/ui/components/IconChoicePill.gd")
@@ -9,11 +10,14 @@ const ACCOUNT = preload("res://assets/craft/you.svg")
 const RULES = preload("res://assets/craft/rules.svg")
 const EXIT = preload("res://assets/craft/exit.svg")
 
+var restore_back := false
+var closing := false
 var center := CenterContainer.new()
 var actions: BoxContainer
 var cancel_action := Callable()
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 30
 	var shade := ColorRect.new()
 	shade.color = Color(Design.PALETTE.ink, 0.38)
@@ -50,11 +54,26 @@ func present(title: String, message: String, emblem: Texture2D, stacked := false
 	if emblem == RULES:
 		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(body)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	column.add_child(scroll)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	var fit := func():
+		var available := get_viewport().get_visible_rect().size.y - 2 * Design.SHELL_SPACING
+		var chrome := panel.get_combined_minimum_size().y - scroll.custom_minimum_size.y
+		scroll.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(Design.TOUCH, available - chrome))
+	body.minimum_size_changed.connect(fit)
+	fit.call_deferred()
 	actions = VBoxContainer.new() if stacked else HBoxContainer.new()
 	actions.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	column.add_child(actions)
+	actions.minimum_size_changed.connect(fit)
+	restore_back = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
 	show()
+	Motion.enter(panel)
 
 func _label(value: String, font_size: int) -> Label:
 	var label := Label.new()
@@ -85,7 +104,7 @@ func add_action(title: String, icon: Texture2D, callback := Callable(), primary 
 	button.add_theme_stylebox_override("focus", focus)
 	button.disabled = disabled
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
+	button.custom_minimum_size.y = Design.action_height(self) if primary else Design.TOUCH
 	button.pressed.connect(_finish.bind(callback))
 	_link_focus()
 
@@ -105,6 +124,9 @@ func _link_focus() -> void:
 		enabled[0].grab_focus()
 
 func dismiss() -> void:
+	if visible:
+		get_tree().quit_on_go_back = restore_back
+	closing = false
 	hide()
 	cancel_action = Callable()
 	for child in center.get_children():
@@ -112,9 +134,19 @@ func dismiss() -> void:
 		child.queue_free()
 
 func _finish(callback: Callable) -> void:
+	if closing or not visible:
+		return
+	closing = true
+	Motion.exit_panel(center.get_child(0), _complete.bind(callback))
+
+func _complete(callback: Callable) -> void:
 	dismiss()
 	if callback.is_valid():
 		callback.call()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible:
+		_finish(cancel_action)
 
 func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):

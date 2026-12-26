@@ -1,5 +1,6 @@
 extends Control
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
 const Design = preload("res://scripts/table_theme.gd")
@@ -24,7 +25,7 @@ func _ready() -> void:
 
 func _fit() -> void:
 	var height := 212.0 if compact else 442.0
-	var factor := minf(size.x / 352.0, size.y / height)
+	var factor := minf(size.x / 384.0, size.y / height)
 	if compact:
 		factor = minf(factor, 1.0)
 	cards.position = Vector2(size.x * 0.5, (size.y - height * factor) / 2)
@@ -81,16 +82,17 @@ static func build(ui) -> void:
 	play_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var play: Button = ui._button(play_row, ui.tr("HOME_PLAY" if ui._room.is_empty() else "HOME_RETURN"), ui._quick_match)
 	play.name = "QuickPlay"
-	play.custom_minimum_size = Vector2(342, 72)
+	play.custom_minimum_size = Vector2(376, Design.action_height(ui))
+	Motion.pulse(play)
 	_caption(ui, play, Play, Palette.panel, 26 if ui._room.is_empty() else 21)
 	for state in ["normal", "hover", "pressed"]:
 		play.add_theme_stylebox_override(state, ThemeKit.gradient_box(
-			Palette.bright if state != "pressed" else Palette.deep, Palette.deep, 34, 8, true))
+			Palette.accent if state != "pressed" else Palette.deep, Palette.deep, 34, 8, true))
 	if ui._room.is_empty():
 		var practice: Button = ui._button(body, ui.tr("PRACTICE"), ui._configure_practice)
 		practice.name = "Practice"
 		practice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		practice.custom_minimum_size = Vector2(230, 52)
+		practice.custom_minimum_size = Vector2(264, Design.TOUCH)
 		_caption(ui, practice, ui._glyph(ui.Glyph.BOT), Palette.accent, Design.SHELL_BODY_SIZE)
 		for state in ["normal", "hover", "pressed"]:
 			practice.add_theme_stylebox_override(state, ThemeKit.raised(Palette.tint if state == "pressed" else Palette.panel, 26))
@@ -116,7 +118,7 @@ static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, p
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = 84
 	for state in ["normal", "hover", "pressed"]:
-		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		button.add_theme_stylebox_override(state, ThemeKit.raised(Palette.tint if state == "pressed" else Palette.panel, ThemeKit.CARD_RADIUS))
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(stack)
@@ -125,8 +127,8 @@ static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, p
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	badge.custom_minimum_size = Vector2.ONE * ThemeKit.BADGE_SIZE
-	badge.add_theme_stylebox_override("panel", ThemeKit.raised(Palette.panel, 24))
+	badge.custom_minimum_size = Vector2.ONE * 44
+	badge.add_theme_stylebox_override("panel", ThemeKit.box(Palette.tint, ThemeKit.CHIP_RADIUS))
 	stack.add_child(badge)
 	var icon: TextureRect = ui._icon(texture, Palette.panel, 28)
 	if page == "ranking":

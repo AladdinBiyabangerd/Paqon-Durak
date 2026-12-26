@@ -82,7 +82,7 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 	var width := 47 if role in ["attacker", "defender"] else 70
 	var font: Font = board.font
 	var display_size := 16
-	while display_size > 13 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, display_size).x > width:
+	while display_size > Design.SHELL_META_SIZE and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, display_size).x > width:
 		display_size -= 1
 	if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, display_size).x > width:
 		while not label.is_empty() and font.get_string_size(label + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, display_size).x > width:

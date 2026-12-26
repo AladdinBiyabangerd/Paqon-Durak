@@ -1,5 +1,6 @@
 extends Button
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 
@@ -10,7 +11,6 @@ var secondary := false
 var surface := Control.new()
 var glyph := TextureRect.new()
 var caption := Label.new()
-var press_tween: Tween
 
 func _ready() -> void:
 	text = ""
@@ -58,9 +58,7 @@ func _ready() -> void:
 		center.add_child(row)
 		row.add_child(glyph)
 		row.add_child(caption)
-	button_down.connect(_press.bind(Design.ACTION_PRESS_SCALE))
-	button_up.connect(_press.bind(1.0))
-	resized.connect(func(): surface.pivot_offset = size / 2.0)
+	Motion.bind_button(self, surface)
 	set_content(label_az, action_icon)
 
 func set_content(label: String, texture: Texture2D) -> void:
@@ -83,9 +81,3 @@ func _draw_surface() -> void:
 	glyph.modulate.a = 0.55 if disabled else 1.0
 	surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 	surface.draw_line(Vector2(16, 2), Vector2(surface.size.x - 16, 2), Color(Color.WHITE, 0.35), 1.5)
-
-func _press(scale_factor: float) -> void:
-	if press_tween:
-		press_tween.kill()
-	press_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	press_tween.tween_property(surface, "scale", Vector2.ONE * scale_factor, 0.1)

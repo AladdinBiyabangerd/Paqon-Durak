@@ -11,6 +11,7 @@ const Design = preload("res://scripts/table_theme.gd")
 var safe_override := Vector4i.ZERO
 var insets := Vector4i(-1, -1, -1, -1)
 var design_height := Design.HEIGHT
+var last_usable := Vector2.ZERO
 
 func _ready() -> void:
 	background.color = Design.PALETTE.bg
@@ -57,13 +58,16 @@ func _fit_safe_area() -> void:
 				ceili(safe.position.y / pixels_per_unit.y),
 				ceili((window_rect.end.x - safe.end.x) / pixels_per_unit.x),
 				ceili((window_rect.end.y - safe.end.y) / pixels_per_unit.y))
+	var usable := size - Vector2(next.x + next.z, next.y + next.w)
+	if usable == last_usable and next == insets:
+		return
+	last_usable = usable
 	if next != insets:
 		insets = next
 		safe_margins.add_theme_constant_override("margin_left", next.x)
 		safe_margins.add_theme_constant_override("margin_top", next.y)
 		safe_margins.add_theme_constant_override("margin_right", next.z)
 		safe_margins.add_theme_constant_override("margin_bottom", next.w)
-	var usable := size - Vector2(next.x + next.z, next.y + next.w)
 	if usable.x <= 0.0 or usable.y <= 0.0:
 		return
 	var height := clampf(Design.WIDTH * usable.y / usable.x, Design.HEIGHT, Design.MAX_HEIGHT)
@@ -77,4 +81,4 @@ func _fit_board() -> void:
 	if factor <= 0.0:
 		return
 	board.scale = Vector2.ONE * factor
-	board.set_playfield(Vector2(maxf(stage.size.x, safe_margins.size.x - insets.x - insets.z) / factor, design_height))
+	board.set_playfield(Vector2(maxf(stage.size.x, last_usable.x) / factor, design_height))

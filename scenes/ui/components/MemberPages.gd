@@ -31,6 +31,8 @@ func store(ui) -> void:
 			ui._label(panel, tr("VIP_RENEWS"), Design.SHELL_META_SIZE, ui.Palette.deep)
 	else:
 		panel = ui._card(ui._body)
+		if ui._chip_balance >= 0:
+			ui._label(panel, tr("SHOP_COUNT") % ui._amount(ui._chip_balance), Design.SHELL_SECTION_SIZE, ui.Palette.brand, ui._bold)
 		ui._emblem_title(panel, tr("SHOP_PACKS"), ui.Glyph.COIN, ui.Palette.gold_tint)
 	if section != "vip" or not Style.vip():
 		_products(ui, panel)
@@ -84,7 +86,9 @@ func _products(ui, panel) -> void:
 func _message(ui) -> void:
 	var key: String = ui.members.status if ui._data_error.is_empty() else ui._data_error
 	if not key.is_empty():
-		ui._label(ui._body, tr(key), Design.SHELL_META_SIZE, ui.Palette.deep)
+		ui._status_card(tr(key), ui.Glyph.REFRESH)
+	elif ui._loading:
+		ui._status_card(tr("SHELL_TABLES_LOADING"), ui.Glyph.CLOCK)
 
 func _cosmetics(ui) -> void:
 	var shop: Dictionary = ui._profile.get("shop", {})
@@ -230,8 +234,8 @@ func friends(ui, inviting := false) -> void:
 			_person(ui, person)
 	if inviting and available == 0 and not service.api.active:
 		ui._label(panel, tr("FRIEND_NONE"), Design.SHELL_META_SIZE)
-	elif service.friends.is_empty() and not service.api.active:
-		ui._label(panel, tr("FRIEND_EMPTY"), Design.SHELL_META_SIZE)
+	elif service.friends.is_empty() and not service.api.active and ui._data_error.is_empty():
+		ui._status_card(tr("FRIEND_EMPTY"), ui.Glyph.PEOPLE)
 
 func _search(ui) -> void:
 	if ui.members.search.length() == 12:
@@ -268,7 +272,7 @@ func _person(ui, person: Dictionary) -> void:
 	title.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
 	title.add_theme_font_override("font", ui._bold)
 	ui._label(details, status if has_name else str(person.code), Design.SHELL_META_SIZE)
-	var actions = ui._line(panel)
+	var actions = panel
 	if person.state == "received":
 		ui._selector(actions, tr("FRIEND_ACCEPT"), ui.Glyph.PEOPLE, false, ui.members.request.bind("accept", person.code))
 	if not person.room.is_empty():

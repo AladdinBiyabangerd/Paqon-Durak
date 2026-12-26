@@ -12,14 +12,14 @@ const Palette := {
 }
 const CARD_RADIUS := 18
 const CHIP_RADIUS := 28
-const CONTROL_RADIUS := 12
-const BADGE_SIZE := 48
-const SMALL_ICON := 20
+const CONTROL_RADIUS := 16
+const BADGE_SIZE := 60
+const SMALL_ICON := 24
 const ART_WIDTH := 176
 const CONTROL_PADDING := 4
 const CODE_SIZE := 24
 const BET_CHIP_WIDTH := 60
-const BAR_PADDING := 12
+const BAR_PADDING := 10
 
 static func box(fill: Color, radius: int, padding := 0) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

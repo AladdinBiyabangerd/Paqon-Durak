@@ -1,5 +1,6 @@
 extends Node
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const P = LobbyTheme.Palette
@@ -119,7 +120,7 @@ func _game() -> void:
 	var box = _section("SET_PLAY",ui.Glyph.CARDS)
 	_toggle(box,"SHELL_SOUND",ui.Glyph.AUDIO,not AudioServer.is_bus_mute(0))
 	_toggle(box,"SHELL_VIBRATION",ui.Glyph.VIBRATE,ui.vibration)
-	_toggle(box,"SET_MOTION",ui.Glyph.BOLT,ui.reduced_motion)
+	_toggle(box,"SET_MOTION",ui.Glyph.BOLT,ui.motion_preference)
 	ui._emblem_title(box,tr("SHELL_LANGUAGE"),ui.Glyph.GLOBE,P.tint)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -132,16 +133,13 @@ func _game() -> void:
 		choice.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 
 func _toggle(box: Container,key: String,icon: int,value: bool) -> void:
-	var toggle := CheckButton.new()
+	var toggle := Motion.TouchSwitch.new()
 	toggle.name = key
 	toggle.text = tr(key)
 	toggle.icon = ui._fit_icon(ui._glyph(icon),24)
 	toggle.add_theme_constant_override("h_separation",Design.LOBBY_GAP)
 	toggle.button_pressed = value
-	toggle.button_down.connect(func():
-		toggle.pivot_offset = toggle.size * 0.5
-		toggle.scale = Vector2.ONE * 0.95)
-	toggle.button_up.connect(func(): toggle.scale = Vector2.ONE)
+	Motion.bind_button(toggle)
 	for state in ["normal","hover","pressed","hover_pressed"]:
 		toggle.add_theme_stylebox_override(state,LobbyTheme.raised(P.chrome,LobbyTheme.CONTROL_RADIUS,Design.LOBBY_GAP))
 	toggle.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT

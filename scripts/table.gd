@@ -1,5 +1,8 @@
 extends Node2D
 
+const MatchMenu = preload("res://scenes/ui/components/MatchMenu.gd")
+var match_menu := MatchMenu.new()
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
@@ -158,7 +161,7 @@ func _ready() -> void:
 			_show_google_status("google_failed"))
 	_add_button("TAKE", _take)
 	_add_button("PASS", _pass_attack)
-	_add_button("EXIT", _confirm_exit)
+	_add_button("EXIT", match_menu.open.bind(self))
 	_add_button("SOUND", _toggle_sound)
 	_add_button("RULES", _show_rules)
 	_add_button("CHAT", chat.open)
@@ -223,7 +226,7 @@ func _process(delta: float) -> void:
 	_check_background_performance(delta)
 	if buttons.UNDO.visible and not buttons.UNDO.disabled and not _can_undo():
 		_sync_buttons()
-	var now := Time.get_ticks_msec()
+	var now := match_menu.now()
 	if opening_frame >= 0:
 		if Engine.get_process_frames() == opening_frame:
 			queue_redraw()
@@ -284,9 +287,10 @@ func _add_button(key: String, action: Callable) -> void:
 	if key in ["TAKE", "PASS"]:
 		button = ActionButton.new()
 	else:
-		button = Button.new()
+		button = Motion.TouchButton.new()
 		button.text = tr(key)
 		_style_button(button, key)
+		Motion.bind_button(button)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if key != "SOUND":
 		button.pressed.connect(lobby._tap_feedback)
@@ -309,7 +313,7 @@ func _style_button(button: Button, key: String) -> void:
 		button.add_theme_stylebox_override(style_name, style)
 	var title_size := 16
 	if key == "UNDO":
-		title_size = 14
+		title_size = Design.SHELL_META_SIZE
 	button.add_theme_font_size_override("font_size", title_size)
 	if key == "EXIT":
 		button.add_theme_font_override("font", DISPLAY_FONT)
@@ -328,13 +332,13 @@ func _build_header_icons() -> void:
 	header_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_icons.add_theme_constant_override("separation", 10)
 	header_icons.position = Vector2(12, 12)
-	header_icons.size = Vector2(98, 44)
+	header_icons.size = Vector2(Design.TOUCH * 2 + Design.LOBBY_GAP, Design.TOUCH)
 	add_child(header_icons)
 	for key in ["EXIT", "SOUND"]:
 		var button: Button = buttons[key]
 		remove_child(button)
 		header_icons.add_child(button)
-		button.custom_minimum_size = Vector2(44, 44)
+		button.custom_minimum_size = Vector2.ONE * Design.TOUCH
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _rule_button_content(key: String) -> Dictionary:
@@ -436,6 +440,7 @@ func _result_back_enabled(enabled: bool) -> void:
 	get_tree().quit_on_go_back = false if enabled else previous_back_quit
 
 func _exit_tree() -> void:
+	match_menu.reset(self)
 	_result_back_enabled(false)
 
 func _waiting_at_table() -> bool:
@@ -567,6 +572,8 @@ func _sync_buttons() -> void:
 			rect = Design.END_CONTROLS[0 if key == "BACK_SETUP" else 1]
 		else:
 			rect = Design.LIVE_CONTROLS[key]
+		if key in ["PASS", "TAKE", "DEAL", "BACK_SETUP"]:
+			rect.size.y = Design.action_height(self)
 		if key in ["CHAT", "DEAL", "BACK_SETUP", "PASS", "TAKE"]:
 			rect.position.y += extra_height
 		elif key == "UNDO":
@@ -601,6 +608,9 @@ func _sync_buttons() -> void:
 			button.text = tr("UNDO") % UNDO_TOKENS
 			button.tooltip_text = button.text
 			button.accessibility_name = button.tooltip_text
+		elif key == "EXIT":
+			button.text = ""
+			button.accessibility_name = tr("EXIT" if back_at_result else ("MATCH_MENU" if state is OnlineMatch else "PAUSE"))
 		elif key in ["SOUND", "CHAT", "RULES"]:
 			button.text = ""
 			button.tooltip_text = tr(_sound_label() if key == "SOUND" else key)
@@ -613,6 +623,7 @@ func _sync_buttons() -> void:
 		button.queue_redraw()
 
 func _reset(show_shell := true) -> void:
+	match_menu.reset(self)
 	dialog.dismiss()
 	chat.next_send = 0
 	result_modal.dismiss()
@@ -776,7 +787,7 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 			if online_flights[key].get("opening", false):
 				online_flights.erase(key)
 	if not lobby.reduced_motion and state.center.is_empty() and not previous_center.is_empty():
-		refill_start = Time.get_ticks_msec() + Design.GATHER_MS + Design.SLIDE_MS
+		refill_start = match_menu.now() + Design.GATHER_MS + Design.SLIDE_MS
 	_arrange_hand(previous_hand, previous_center, match_state.trump)
 	if initial:
 		if opening_frame < 0:
@@ -865,7 +876,7 @@ func _arrange_hand(old_hand: Array, old_center: Array, trump: String) -> int:
 			online_flights[card].inserting = true
 			if slot < 0:
 				drawn += 1
-	_update_hand_spacing(Time.get_ticks_msec())
+	_update_hand_spacing(match_menu.now())
 	return drawn
 
 func _update_hand_spacing(now: int) -> void:
@@ -893,7 +904,7 @@ func _deal_backs(seat: int, count: int, destination: Vector2) -> void:
 		_deal_card("@%d:%d" % [seat, i], seat, i, destination + Design.FAN_OFFSET, 0.26)
 
 func _deal_card(card: String, seat: int, index: int, destination: Vector2, target_scale: float) -> void:
-	var delay := maxi(0, refill_start - Time.get_ticks_msec()) + index * Design.DEAL_STEP_MS * 2
+	var delay := maxi(0, refill_start - match_menu.now()) + index * Design.DEAL_STEP_MS * 2
 	if card.begins_with("@"):
 		delay += Design.DEAL_STEP_MS + seat * 15
 	_online_flight(card, _stock_at(), destination, Design.VELVET_STOCK_SCALE, target_scale, delay)
@@ -921,7 +932,7 @@ func _online_flight(card: String, from: Vector2, to: Vector2, from_scale: float,
 		to_scale: float, delay := 0) -> void:
 	if lobby.reduced_motion:
 		return
-	var start := Time.get_ticks_msec() + delay
+	var start := match_menu.now() + delay
 	online_flights[card] = {"from": from, "to": to, "from_scale": from_scale, "to_scale": to_scale,
 		"start": start, "end": start + int(CARD_TRAVEL * 1000), "deal": from == _stock_at()}
 	if release_motion.has(card) and card in state.center:
@@ -1000,7 +1011,7 @@ func _set_phase(phase: int) -> void:
 	warned_turn = false
 	turn_deadline = 0
 	if _your_turn() or phase == Phase.RIVAL:
-		turn_deadline = Time.get_ticks_msec() + _turn_limit_ms()
+		turn_deadline = match_menu.now() + _turn_limit_ms()
 	if _your_turn() and not was_your_turn:
 		lobby.feedback.play(lobby.feedback.turn, TURN_VIBRATION_MS if lobby.vibration else 0)
 	_sync_buttons()
@@ -1008,7 +1019,7 @@ func _set_phase(phase: int) -> void:
 func _turn_effects() -> void:
 	if lobby.visible or state.phase in [Phase.READY, Phase.COMPLETE] or turn_deadline <= 0:
 		return
-	var now := Time.get_ticks_msec()
+	var now := match_menu.now()
 	if _your_turn() and not warned_turn and turn_deadline - now <= 5000:
 		warned_turn = true
 		lobby.feedback.play(lobby.feedback.warning)
@@ -1025,7 +1036,7 @@ func _turn_effects() -> void:
 func _check_turn_deadline() -> void:
 	if state is OnlineMatch:
 		return
-	if turn_deadline == 0 or Time.get_ticks_msec() < turn_deadline:
+	if turn_deadline == 0 or match_menu.now() < turn_deadline:
 		return
 	turn_deadline = 0
 	if state is Podkidnoy and state.phase == Phase.RIVAL:
@@ -1140,6 +1151,10 @@ func _input(event: InputEvent) -> void:
 			return
 	if chat.visible or lobby.visible:
 		return
+	if event.is_action_pressed("ui_cancel") and state.phase != Phase.READY:
+		get_viewport().set_input_as_handled()
+		match_menu.open(self)
+		return
 	if event is InputEventMouseButton and event.pressed and buttons.CHAT.visible and buttons.CHAT.get_rect().has_point(to_local(event.position)):
 		return
 	if state.phase == Phase.RIVAL:
@@ -1156,7 +1171,7 @@ func _input(event: InputEvent) -> void:
 				pointer = to_local(event.position)
 				scanning = false
 				drag_mix = 0.0
-				press_ms = Time.get_ticks_msec()
+				press_ms = match_menu.now()
 				pointer_start = pointer
 				second_tap = selected == held
 				if not second_tap:
@@ -1170,7 +1185,7 @@ func _input(event: InputEvent) -> void:
 			scanning = false
 			dragging = false
 			clock_layer.queue_redraw()
-			_update_hand_spacing(Time.get_ticks_msec())
+			_update_hand_spacing(match_menu.now())
 			if _can_undo():
 				_sync_buttons()
 	elif event is InputEventMouseMotion and not held.is_empty():
@@ -1211,6 +1226,7 @@ func _return_card(card: String, origin: Vector2, factor: float) -> void:
 	online_flights[card].inserting = true
 
 func _reject_feedback(return_held := true) -> void:
+	Motion.shake(header_icons)
 	lobby.feedback.play(lobby.feedback.tap, 55 if lobby.vibration else 0)
 	if return_held and dragging and not held.is_empty():
 		_return_card(held, _drag_at(), Design.DRAG_SCALE)
@@ -1277,7 +1293,7 @@ func _release_pointer() -> void:
 		return
 	var defending := state.phase == Phase.DEFEND
 	var target := _hover_attack() if defending else ""
-	var flick := _is_flick(pointer - pointer_start, Time.get_ticks_msec() - press_ms)
+	var flick := _is_flick(pointer - pointer_start, match_menu.now() - press_ms)
 	if not target.is_empty():
 		_play_selected(false, target)
 	elif _is_transfer_drop(held, pointer) or _is_transfer_drop(held, _drag_at()):
@@ -1433,7 +1449,7 @@ func _remember_release(card: String) -> void:
 	if not dragging or lobby.reduced_motion:
 		return
 	var travel := pointer - pointer_start
-	var velocity := travel * 1000.0 / maxi(1, Time.get_ticks_msec() - press_ms)
+	var velocity := travel * 1000.0 / maxi(1, match_menu.now() - press_ms)
 	release_motion[card] = {"angle": clampf(travel.x / Design.WIDTH, -Design.HAND_TILT, Design.HAND_TILT),
 		"drift": velocity.limit_length(1300.0) * 0.018,
 		"size": _hand_scale() * lerpf(1.0, Design.DRAG_SCALE, minf(1.0, travel.length() / Deck.SIZE.y))}
@@ -1460,7 +1476,7 @@ func _practice_played(card: String, origin: Vector2, phase: int) -> void:
 
 func _can_undo() -> bool:
 	return state.phase == Phase.RIVAL and state.pending_hand_index >= 0 and (
-		tokens >= UNDO_TOKENS and Time.get_ticks_msec() < previous_turn_deadline)
+		tokens >= UNDO_TOKENS and match_menu.now() < previous_turn_deadline)
 
 func _undo_card() -> void:
 	if not _can_undo():
@@ -1510,7 +1526,7 @@ func _sync_match_turn() -> void:
 		current_animation = create_tween()
 		var wait := CARD_TRAVEL
 		if state.center.is_empty():
-			var now := Time.get_ticks_msec()
+			var now := match_menu.now()
 			for motion in online_flights.values():
 				wait = maxf(wait, (motion.end - now + Design.NEXT_PLAY_MS) / 1000.0)
 			turn_deadline += roundi((wait - CARD_TRAVEL) * 1000)
@@ -1582,6 +1598,7 @@ func _box(rect: Rect2, color: Color, radius: int) -> void:
 	draw_style_box(Deck.box(color, radius), rect)
 
 func _label(value: String, at: Vector2, size: int, color: Color, centered := false, type: Font = font) -> void:
+	size = maxi(size, Design.SHELL_META_SIZE)
 	var bearing := type.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / 2.0 if centered else 0.0
 	draw_string(type, at - Vector2(bearing, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
@@ -1612,7 +1629,7 @@ func _draw() -> void:
 func _draw_online_flights() -> void:
 	if opening_frame >= 0:
 		return
-	var now := Time.get_ticks_msec()
+	var now := match_menu.now()
 	for card in online_flights:
 		var motion: Dictionary = online_flights[card]
 		if now < motion.start:
@@ -1741,7 +1758,7 @@ func _online_seat_origin(seat: int) -> Vector2:
 		hand_width, Design.HEIGHT + extra_height)
 
 func _clock_seconds(deadline: int) -> int:
-	var remaining := maxi(0, deadline - Time.get_ticks_msec())
+	var remaining := maxi(0, deadline - match_menu.now())
 	var seconds := ceili(remaining / 1000.0)
 	if seconds > 0:
 		var boundary := deadline - (seconds - 1) * 1000
@@ -1784,6 +1801,7 @@ func _draw_clocks() -> void:
 		_draw_profile_clock(_your_turn())
 
 func _clock_label(value: String, at: Vector2, size: int, ink: Color) -> void:
+	size = maxi(size, Design.TIMER_FONT_SIZE)
 	var half_width := font.get_string_size(value, 0, -1, size).x * 0.5
 	clock_layer.draw_string(font, at - Vector2(half_width, 0), value, 0, -1, size, ink)
 
@@ -1813,7 +1831,7 @@ func _draw_profile_clock(yours: bool) -> void:
 		seat_at = _online_seat_origin((state as OnlineMatch).active_seat)
 		if online_turn_length > 0:
 			duration = online_turn_length
-	var remaining := clampf(float(turn_deadline - Time.get_ticks_msec()) / duration, 0.0, 1.0)
+	var remaining := clampf(float(turn_deadline - match_menu.now()) / duration, 0.0, 1.0)
 	if remaining > 0 and not (scenario_mode and yours):
 		var color: Color = Design.RED_CARD if seconds <= 5 else PALETTE.accent
 		var pulse := 0.0
@@ -1826,7 +1844,7 @@ func _draw_profile_clock(yours: bool) -> void:
 		clock_layer.draw_arc(seat_at + Design.AVATAR_OFFSET, Design.TURN_RING_RADIUS,
 			-PI / 2, TAU * remaining - PI / 2, 64, color, 3 + 2 * pulse, true)
 		if not lobby.reduced_motion:
-			next_clock_draw = mini(next_clock_draw, Time.get_ticks_msec() + 80)
+			next_clock_draw = mini(next_clock_draw, match_menu.now() + 80)
 	if yours and _your_turn():
 		if dragging or buttons.UNDO.visible or not online_status.is_empty():
 			return
@@ -1851,13 +1869,14 @@ func _toggle_sound() -> void:
 	lobby._tap_feedback()
 	_sync_buttons()
 
-func _confirm_exit() -> void:
+func _confirm_exit(on_cancel := Callable()) -> void:
 	if back_at_result or (state is OnlineMatch and ((state as OnlineMatch).is_watching() or (state as OnlineMatch).match_id.is_empty()
 			or state.phase == Phase.COMPLETE)):
 		_reset()
 		return
 	dialog.present(tr("SURRENDER"), tr("SURRENDER_BODY"), dialog.EXIT)
-	dialog.add_action(tr("CANCEL"), dialog.BACK)
+	dialog.cancel_action = on_cancel
+	dialog.add_action(tr("CANCEL"), dialog.BACK, on_cancel)
 	dialog.add_action(tr("EXIT"), dialog.EXIT, _leave_table, true)
 
 func _leave_table() -> void:
@@ -1896,13 +1915,14 @@ func _on_account_ready(_uid: String, account_name: String) -> void:
 		if state.phase == Phase.READY and not lobby.settings_page.opened:
 			lobby._show_page("account")
 
-func _show_rules() -> void:
+func _show_rules(on_close := Callable()) -> void:
 	var message := tr("RULES_BODY")
 	if not scenario_mode and preview.is_empty():
 		message = "\n\n".join([tr("GAME_RULE_ATTACK"), tr("GAME_RULE_DEFEND"),
 			tr("PASS") + " · " + tr("GAME_RULE_PASS"), tr("TAKE") + " · " + tr("GAME_RULE_TAKE")])
 	dialog.present(tr("RULES"), message, dialog.RULES)
-	dialog.add_action(tr("CLOSE"), dialog.BACK, Callable(), true)
+	dialog.cancel_action = on_close
+	dialog.add_action(tr("CLOSE"), dialog.BACK, on_close, true)
 
 func _draw_hud_icon(button: Button, key: String) -> void:
 	var icon := "MUTE" if key == "SOUND" and AudioServer.is_bus_mute(0) else key
@@ -1911,7 +1931,12 @@ func _draw_hud_icon(button: Button, key: String) -> void:
 		center.y += 1.0
 	button.draw_style_box(Design.pearl_panel("pressed" if button.button_pressed else "normal"),
 		Rect2(Vector2.ZERO, button.size))
-	Craft.icon(button, icon, center, 38)
+	if key == "EXIT" and not back_at_result:
+		var texture := MatchMenu.MENU if state is OnlineMatch else MatchMenu.PAUSE
+		var extent := Vector2.ONE * Design.SHELL_ICON_SIZE
+		button.draw_texture_rect(texture, Rect2(center - extent / 2, extent), false)
+	else:
+		Craft.icon(button, icon, center, 36)
 
 func _draw_discard() -> void:
 	var count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
@@ -1934,7 +1959,7 @@ func _draw_stock() -> void:
 		trump = (state as Podkidnoy).trump
 	if trump.is_empty():
 		return
-	var now := Time.get_ticks_msec()
+	var now := match_menu.now()
 	for motion in online_flights.values():
 		if motion.has("recipient") and (opening_frame >= 0 or motion.start > now):
 			count += 1
@@ -2057,10 +2082,14 @@ func _run_checks() -> void:
 		if not _expect(dialog.visible and dialog.actions.get_child_count() == 2, "Exit confirmation"):
 			return
 		dialog.actions.get_child(0).pressed.emit()
+		if dialog.closing:
+			await dialog.visibility_changed
 		if not _expect(not dialog.visible and not lobby.visible, "Cancel must stay at the table"):
 			return
 		_show_rules()
 		dialog.actions.get_child(0).pressed.emit()
+		if dialog.closing:
+			await dialog.visibility_changed
 		if not _expect(not dialog.visible, "Close rules"):
 			return
 	_check_deal_sizes()

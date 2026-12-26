@@ -1,5 +1,6 @@
 extends PanelContainer
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 signal requested(kind: String, options: Dictionary)
 signal start_requested(fill_with_bots: bool)
 signal practice_requested(deck: int, speed: String, mode: String)
@@ -69,7 +70,12 @@ var _layout := VBoxContainer.new()
 var _header := HBoxContainer.new()
 var _keyboard_settings := false
 var settings_page := preload("res://scenes/ui/components/SettingsPage.gd").new()
-var reduced_motion := false
+var motion_preference := false
+var reduced_motion: bool:
+	get: return motion_preference or Motion.system_reduced
+	set(value):
+		motion_preference = value
+		Motion.reduced = value
 var _pinned_code := VBoxContainer.new()
 var _nav := HBoxContainer.new()
 var _content := MarginContainer.new()
@@ -83,7 +89,7 @@ var _editing_field: LineEdit
 var _body := VBoxContainer.new()
 var _footer := VBoxContainer.new()
 var _balance := Label.new()
-var _name := Button.new()
+var _name := Motion.TouchButton.new()
 var _join_code := ""
 var _code_error: Label
 var _starting_room := false
@@ -98,6 +104,7 @@ func _ready() -> void:
 	add_child(rewards)
 	rewards.changed.connect(_reward_changed)
 	rewards.refresh_requested.connect(_refresh_reward)
+	Motion.refresh_system()
 	_load_preferences()
 	_bold = LobbyTheme.embolden(ThemeDB.fallback_font)
 	theme = _make_theme()
@@ -124,13 +131,18 @@ func _ready() -> void:
 	_add_bar(_footer, SIDE_TOP)
 	_footer.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	_add_bar(_nav, SIDE_TOP)
-	_nav.add_theme_constant_override("separation", 2)
+	_nav.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	_nickname = GuestIdentity.nickname
 	resized.connect(_fit_width)
+	get_viewport().size_changed.connect(_fit_width)
 	add_child(settings_page)
 	settings_page.setup(self)
 	_fit_width()
 	select_tab(Tab.PROFILE, false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		Motion.refresh_system()
 
 func _process(_delta: float) -> void:
 	if not OS.has_feature("mobile"):
@@ -154,7 +166,7 @@ func _fit_keyboard(field: LineEdit, overlap: int) -> void:
 		_scroll_before_keyboard = _scroll.scroll_vertical
 	_keyboard_overlap = overlap
 	_editing_field = field if overlap > 0 else null
-	var padding := Design.LOBBY_GAP if tab == Tab.CREATE else Design.LOBBY_PADDING
+	var padding := LobbyTheme.CONTROL_PADDING if tab == Tab.CREATE else Design.LOBBY_PADDING
 	_content.add_theme_constant_override("margin_bottom", padding + overlap)
 	if overlap == 0:
 		_scroll.set_deferred("scroll_vertical", _scroll_before_keyboard)
@@ -269,6 +281,7 @@ func show_error(key: String) -> void:
 func accept_data(view: Dictionary) -> void:
 	_loading = false
 	_data_error = ""
+	var previous_balance := _chip_balance
 	_chip_balance = int(view.get("balance", _chip_balance))
 	if view.has("tables"):
 		_tables = view.tables
@@ -284,6 +297,8 @@ func accept_data(view: Dictionary) -> void:
 			_checking_reward = false
 			rewards.watch()
 	_update_header()
+	if previous_balance >= 0 and _chip_balance > previous_balance:
+		Motion.pop(_balance)
 	if settings_page.opened or tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends"]:
 		_render(false)
 
@@ -305,11 +320,12 @@ func _add_bar(content: Control, edge: Side) -> void:
 	_bar_insets.append(bar)
 
 func _fit_width() -> void:
-	var inset := Design.LOBBY_PADDING + roundi(maxf(0, size.x - Design.SHELL_MAX_WIDTH) / 2)
+	var width := minf(size.x, get_viewport_rect().size.x)
+	var inset := Design.LOBBY_PADDING + roundi(maxf(0, width - Design.SHELL_MAX_WIDTH) / 2)
 	for side in ["left", "right"]:
 		_content.add_theme_constant_override("margin_" + side, inset)
 	for side in ["top", "bottom"]:
-		var padding := Design.LOBBY_GAP if tab == Tab.CREATE else Design.LOBBY_PADDING
+		var padding := LobbyTheme.CONTROL_PADDING if tab == Tab.CREATE else Design.LOBBY_PADDING
 		_content.add_theme_constant_override("margin_" + side, padding + (_keyboard_overlap if side == "bottom" else 0))
 	for bar in _bar_insets:
 		var surface := bar.get_theme_stylebox("panel")
@@ -330,7 +346,9 @@ func _build_header() -> void:
 			frame.set_content_margin(side, LobbyTheme.CONTROL_PADDING)
 		avatar.add_theme_stylebox_override(state, frame)
 	_header.add_child(_name)
+	Motion.bind_button(_name)
 	_name.flat = true
+	_name.custom_minimum_size.x = Design.TOUCH
 	_name.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
 	_name.add_theme_font_override("font", _bold)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -383,17 +401,18 @@ func _update_header() -> void:
 		small.resize(46,46,Image.INTERPOLATE_LANCZOS)
 		_header.get_child(0).icon = ImageTexture.create_from_image(small)
 	_name.tooltip_text = _nickname
-	_name.text = _nickname if not _nickname.is_empty() else tr("SHELL_GUEST")
+	_name.text = _nickname.trim_prefix("Paqon_") if not _nickname.is_empty() else tr("SHELL_GUEST")
 	if not display.is_empty():
 		_name.text = display
+		_name.tooltip_text = display
 	if Style.vip():
 		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Palette.deep)
 	else:
 		_name.icon = null
-	_balance.text = _amount(_chip_balance) if _chip_balance >= 0 else "…"
-	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.nav)
-	_balance.accessibility_name = tr("LOBBY_CHIPS") if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
-	_balance.tooltip_text = tr("LOBBY_CHIPS") if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
+	_balance.text = _compact_amount(_chip_balance) if _chip_balance >= 0 else "—"
+	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.muted)
+	_balance.tooltip_text = tr("SHOP_COUNT") % _amount(_chip_balance) if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
+	_balance.accessibility_name = _balance.tooltip_text
 
 
 func _navigate(index: int) -> void:
@@ -409,10 +428,16 @@ func _navigate(index: int) -> void:
 func _render_nav() -> void:
 	_clear(_nav)
 	for i in TabKeys.size():
-		var button := _button(_nav, tr(TabKeys[i]), _navigate.bind(i))
+		var label := tr(TabKeys[i])
+		if i == 0:
+			label = tr("NAV_HOME")
+		elif i == 3:
+			label = tr("NAV_CODE")
+		var button := _button(_nav, label, _navigate.bind(i))
+		button.accessibility_name = tr(TabKeys[i])
 		button.toggle_mode = true
 		button.disabled = not _waiting.is_empty()
-		button.add_theme_font_size_override("font_size", 13)
+		button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 		var active: bool = i == (4 if page == "friends" else [0, 1, 3, 2][tab])
 		var ink: Color = Palette.deep if active else Palette.muted
 		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
@@ -429,7 +454,7 @@ func _render_nav() -> void:
 		if i == 2:
 			_set_icon(button, _glyph(Glyph.PLUS), 26, Palette.panel)
 			button.draw.connect(func():
-				var center := Vector2(button.size.x / 2, 11)
+				var center := Vector2(button.size.x / 2, 15)
 				button.draw_circle(center, 29, Palette.panel, true, -1, true)
 				button.draw_circle(center, 26, Palette.deep, true, -1, true)
 				button.draw_circle(center - Vector2(0, 2), 24, Palette.accent, true, -1, true)
@@ -446,9 +471,17 @@ func _finish_scroll(offset: int) -> void:
 	for control: Control in _body.find_children("*", "Control", true, false):
 		if control.mouse_filter == Control.MOUSE_FILTER_STOP and not control is LineEdit:
 			control.mouse_filter = Control.MOUSE_FILTER_PASS
+	if offset == 0 and _animate_page:
+		for item in _body.get_children():
+			if item is Control:
+				Motion.enter(item, item.get_index())
+	_animate_page = false
 	_scroll.set_deferred("scroll_vertical", offset)
 
+var _animate_page := false
+
 func _render(reset_scroll := true) -> void:
+	_animate_page = reset_scroll
 	_fit_keyboard(null, 0)
 	_fit_width()
 	_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
@@ -466,9 +499,12 @@ func _render(reset_scroll := true) -> void:
 		_finish_scroll(0 if reset_scroll else previous)
 		return
 	if not _waiting.is_empty():
-		_title(_body, "ONLINE")
-		_label(_body, tr(_waiting))
-		_button(_body, tr("CANCEL"), func(): room_left.emit())
+		_section_header(tr("ONLINE"), _glyph(Glyph.GLOBE))
+		Sections.spotlight(self, Art.ROOM, LobbyTheme.ART_WIDTH)
+		_status_card(tr(_waiting), Glyph.CLOCK)
+		_footer.get_parent().show()
+		var cancel := _button(_footer, tr("CANCEL"), func(): room_left.emit())
+		_set_icon(cancel, _glyph(Glyph.BACK))
 		_finish_scroll(0)
 		return
 	if not _room_error.is_empty():
@@ -524,7 +560,7 @@ func _build_open() -> void:
 	_selector(strip, tr("FIND_FILTERS"), Glyph.ANY, _show_filters, func():
 		_show_filters = not _show_filters
 		_expanded_filter = ""
-		_render(false))
+		_render(false), true)
 	_filter_choices(strip, filter_card, "players", Glyph.PEOPLE,
 		[0, 2, 3, 4, 5, 6], [tr("SHELL_PLAYERS"), "2", "3", "4", "5", "6"])
 	_filter_choices(strip, filter_card, "entry", Glyph.COIN,
@@ -547,11 +583,18 @@ func _extra_filters(filter_card: Container) -> void:
 	_selector(throw_rules, tr("LOBBY_ALL"), Glyph.CROWN,
 		_filters.get("throw", "") == "all", _filter.bind("throw", "all"))
 
+func _status_card(message: String, glyph: int) -> void:
+	var row := _line(_card(_body))
+	row.add_child(_icon(_glyph(glyph), Palette.panel, Design.SHELL_ICON_SIZE))
+	var label := _label(row, message, Design.SHELL_BODY_SIZE, Palette.brand, _bold)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
 func _table_list() -> void:
 	if _loading and _tables.is_empty():
-		_label(_body, tr("SHELL_TABLES_LOADING"))
+		_status_card(tr("SHELL_TABLES_LOADING"), Glyph.CLOCK)
 	elif not _data_error.is_empty():
-		_label(_body, tr(_data_error), Design.SHELL_BODY_SIZE, Palette.accent)
+		_status_card(tr(_data_error), Glyph.REFRESH)
 	var shown := 0
 	for table: Dictionary in _tables:
 		var options: Dictionary = table.options
@@ -771,11 +814,11 @@ func _bet_selector(form: Container) -> void:
 
 func _build_economy() -> void:
 	if not _data_error.is_empty():
-		_label(_body, tr(_data_error), Design.SHELL_BODY_SIZE, Palette.accent)
+		_status_card(tr(_data_error), Glyph.REFRESH)
 		_selector(_body, tr("ECONOMY_RETRY"), Glyph.REFRESH, false, _request_data.bind("profile"))
 	if _profile.is_empty():
 		if _loading:
-			_label(_body, tr("SHELL_TABLES_LOADING"))
+			_status_card(tr("SHELL_TABLES_LOADING"), Glyph.CLOCK)
 		return
 	if page != "ranking":
 		var panel := _card(_body)
@@ -787,6 +830,9 @@ func _build_economy() -> void:
 		var label := tr("ECONOMY_CLAIMED") if _profile.daily_claimed else tr("ECONOMY_BONUS") % int(_profile.daily_chips)
 		var bonus := _selector(panel, label, Glyph.COIN, false, _request_data.bind("bonus"))
 		bonus.disabled = _profile.daily_claimed or _loading
+		bonus.custom_minimum_size.y = Design.action_height(self)
+		if not bonus.disabled:
+			Motion.pulse(bonus.surface)
 		_build_reward(panel)
 		_selector(_body, tr("GAME_RATING"), Glyph.RANK, false, _show_page.bind("ranking"))
 		return
@@ -818,11 +864,12 @@ func _build_reward(panel: Container) -> void:
 		_selector(panel, label, Glyph.LOCK, false, _check_reward).disabled = true
 	else:
 		var button := AdAction.new()
-		button.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
+		button.custom_minimum_size.y = Design.action_height(self)
 		button.set_content(label, _glyph(Glyph.PLAY))
 		panel.add_child(button)
 		button.caption.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
 		button.pressed.connect(_check_reward)
+		Motion.pulse(button.surface)
 	var remaining := maxi(0, int(offer.limit) - int(offer.used))
 	var text := tr("AD_LIMIT") if rewards.at_limit() else tr("AD_REMAINING") % [remaining, int(offer.limit)]
 	_label(panel, text, Design.SHELL_META_SIZE)
@@ -990,6 +1037,15 @@ func _fee_labels() -> Array:
 		labels.append("%s %s" % [_amount(amount), tr("LOBBY_CHIPS")])
 	return labels
 
+func _compact_amount(value: int) -> String:
+	var amount := float(value)
+	var units := ["", "K", "M", "B", "T", "Q", "Qi"]
+	var unit := 0
+	while amount >= 999.95 and unit < units.size() - 1:
+		amount /= 1000.0
+		unit += 1
+	return ("%.1f" % amount).trim_suffix(".0") + units[unit]
+
 func _amount(value: int) -> String:
 	var digits := str(value)
 	for i in range(digits.length() - 3, 0, -3):
@@ -1038,14 +1094,11 @@ func _label(parent: Container, text: String, font_size := Design.SHELL_BODY_SIZE
 	return label
 
 func _button(parent: Container, text: String, action: Callable, primary := false) -> Button:
-	var button := Button.new()
+	var button := Motion.TouchButton.new()
 	button.text = text
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
-	button.button_down.connect(func():
-		button.pivot_offset = button.size * 0.5
-		button.scale = Vector2.ONE * 0.95)
-	button.button_up.connect(func(): button.scale = Vector2.ONE)
+	button.custom_minimum_size = Vector2(Design.TOUCH, Design.action_height(self) if primary else Design.TOUCH)
+	Motion.bind_button(button)
 	button.pressed.connect(_tap_feedback)
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -1073,7 +1126,7 @@ func _style_primary(button: Button) -> void:
 
 func _section_header(title: String, icon: Texture2D, font: Font = null) -> HBoxContainer:
 	var row := _line(_body)
-	row.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
+	row.custom_minimum_size.y = Design.SHELL_ICON_SIZE + Design.LOBBY_GAP
 	_badge(row, icon, Palette.tint, LobbyTheme.SMALL_ICON, 32, Palette.accent)
 	var label := _label(row, title, 26 if font else Design.SHELL_SECTION_SIZE, Palette.brand, font if font else _bold)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1127,10 +1180,10 @@ func _filter_choices(row: Container, parent: Container, key: String, glyph: int,
 	var expanded := _expanded_filter == key
 	var caption: String = labels[selected]
 	if key == "entry" and selected > 0:
-		caption = _amount(values[selected])
+		caption = _compact_amount(values[selected])
 	_selector(row, caption, glyph, expanded or selected > 0, func():
 		_expanded_filter = "" if expanded else key
-		_render(false))
+		_render(false), true)
 	if not expanded:
 		return
 	var grid := GridContainer.new()
@@ -1147,13 +1200,14 @@ func _selector(parent: Container, title: String, glyph: int, active: bool, actio
 	button.toggle_mode = true
 	button.add_theme_font_override("font", _bold)
 	button.set_choice(title, _glyph(glyph), active, stacked, true)
+	button.custom_minimum_size.x = Design.TOUCH
 	button.pressed.connect(_tap_feedback)
 	button.pressed.connect(action)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if tab == Tab.CREATE and not stacked:
 		button.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
 	parent.add_child(button)
-	if tab == Tab.CREATE or (tab == Tab.OPEN and not stacked):
+	if tab in [Tab.CREATE, Tab.OPEN]:
 		button.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 	return button
 
@@ -1257,10 +1311,20 @@ func _center_action(button: Button, extent: int) -> void:
 	var fit := func():
 		caption.add_theme_font_override("font", button.get_theme_font("font"))
 		caption.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
-		button.custom_minimum_size.x = row.get_combined_minimum_size().x + 2 * Design.LOBBY_GAP
+		button.custom_minimum_size.x = maxf(Design.TOUCH, row.get_combined_minimum_size().x + 2 * Design.LOBBY_GAP)
 	button.theme_changed.connect(fit)
 	fit.call()
-	button.draw.connect(func(): row.modulate.a = 0.55 if button.disabled else 1.0)
+	var ink := button.get_theme_color("font_color")
+	var glyph := row.get_child(0) as TextureRect
+	var original := glyph.texture
+	var muted := IconContrast.tinted(original, Palette.muted, false)
+	button.draw.connect(func():
+		var color: Color = Palette.muted if button.disabled else ink
+		if caption.get_theme_color("font_color") != color:
+			caption.add_theme_color_override("font_color", color)
+		var texture := muted if button.disabled else original
+		if glyph.texture != texture:
+			glyph.texture = texture)
 
 func _inset(parent: MarginContainer, padding: int) -> void:
 	for side in ["top", "left", "bottom", "right"]:
@@ -1277,7 +1341,7 @@ func _make_theme() -> Theme:
 	for type in ["Button", "LineEdit", "CheckButton", "PopupMenu", "Label"]:
 		for color in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 			skin.set_color(color, type, Palette.ink)
-		skin.set_color("font_disabled_color", type, Palette.nav)
+		skin.set_color("font_disabled_color", type, Palette.muted)
 		skin.set_color("font_hover_pressed_color", type, Palette.ink)
 	for type in ["Button", "LineEdit"]:
 		for state in ["normal", "hover", "pressed", "disabled", "read_only"]:
@@ -1289,7 +1353,7 @@ func _make_theme() -> Theme:
 			box.set_content_margin(SIDE_RIGHT, Design.LOBBY_GAP)
 			box.set_content_margin(SIDE_TOP, Design.LOBBY_GAP)
 			box.set_content_margin(SIDE_BOTTOM, Design.LOBBY_GAP)
-			if type == "LineEdit":
+			if type == "LineEdit" or state == "disabled":
 				box.set_border_width_all(1)
 				box.border_color = Palette.edge
 			skin.set_stylebox(state, type, box)
@@ -1343,7 +1407,7 @@ func save_preferences() -> bool:
 	var config := ConfigFile.new()
 	for key in _settings:
 		config.set_value("table", key, _settings[key])
-	config.set_value("app","reduced_motion",reduced_motion)
+	config.set_value("app","reduced_motion",motion_preference)
 	config.set_value("app", "vibration", vibration)
 	config.set_value("app", "mute", AudioServer.is_bus_mute(0))
 	config.set_value("app", "language", TranslationServer.get_locale())

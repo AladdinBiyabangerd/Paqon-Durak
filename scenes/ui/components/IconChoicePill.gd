@@ -1,5 +1,6 @@
 extends Button
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
@@ -7,7 +8,6 @@ const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
 var surface := Control.new()
 var glyph := TextureRect.new()
 var caption := Label.new()
-var press_tween: Tween
 var stacked := false
 var selected_icon: Texture2D
 var regular_icon: Texture2D
@@ -45,9 +45,7 @@ func _ready() -> void:
 	caption.add_theme_color_override("font_color", LobbyTheme.Palette.ink)
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(caption)
-	resized.connect(func(): surface.pivot_offset = size / 2.0)
-	button_down.connect(_press.bind(Design.ACTION_PRESS_SCALE))
-	button_up.connect(_press.bind(1.0))
+	Motion.bind_button(self, surface)
 	toggled.connect(func(_pressed: bool): surface.queue_redraw())
 	accessibility_name = caption.text
 
@@ -90,9 +88,3 @@ func _draw_surface() -> void:
 	else:
 		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 	surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(1, 1, 1, 0.68), 1.0, true)
-
-func _press(scale_factor: float) -> void:
-	if press_tween:
-		press_tween.kill()
-	press_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	press_tween.tween_property(surface, "scale", Vector2.ONE * scale_factor, 0.1)

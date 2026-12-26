@@ -49,16 +49,16 @@ const PHASE_ICON_SIZE := 16.0
 const PHASE_PILL_HEIGHT := 26.0
 const HUD_ICON_GAP := 4.0
 const TIMER_ICON_SIZE := 14.0
-const TIMER_FONT_SIZE := 13
+const TIMER_FONT_SIZE := 16
 const TIMER_HEIGHT := 24.0
 const TIMER_PADDING := 8.0
 const TIMER_BASELINE := 16.0
-const TOP_BET := Rect2(126, 12, 180, 48)
+const TOP_BET := Rect2(152, 12, 200, 60)
 const LIVE_CONTROLS := {
-	"EXIT": Rect2(12, 12, 44, 44), "SOUND": Rect2(66, 12, 44, 44),
-	"RULES": Rect2(372, 12, 48, 48), "CHAT": Rect2(368, 796, 48, 48),
-	"PASS": Rect2(142, 791, 148, 56), "TAKE": Rect2(142, 791, 148, 56),
-	"UNDO": Rect2(150, 550, 132, 52)
+	"EXIT": Rect2(12, 12, 60, 60), "SOUND": Rect2(82, 12, 60, 60),
+	"RULES": Rect2(362, 12, 60, 60), "CHAT": Rect2(360, 788, 60, 60),
+	"PASS": Rect2(142, 787, 148, 64), "TAKE": Rect2(142, 787, 148, 64),
+	"UNDO": Rect2(150, 546, 132, 60)
 }
 const BATTLE_COLUMN_GAP := 78.0
 const BATTLE_ROW_GAP := 110.0
@@ -94,7 +94,7 @@ const SETUP_CONTROLS := {
 	"DECK_52": Rect2(284, 648, 120, 50),
 	"DEAL": Rect2(28, 780, 376, 58)
 }
-const END_CONTROLS := [Rect2(24, 789, 188, 51), Rect2(220, 789, 188, 51)]
+const END_CONTROLS := [Rect2(24, 786, 187, 64), Rect2(221, 786, 187, 64)]
 const ACCOUNT_DIALOG_WIDTH := 280.0
 const LOW_BALANCE_LABEL := Vector2(216, 776)
 const SETUP_BALANCE := Rect2(28, 101, 376, 48)
@@ -103,8 +103,11 @@ const RESULT_MODAL_SIZE := Vector2(352, 328)
 const HAND_COUNT_BADGE := Rect2(340, 610, 76, 32)
 
 const LOBBY_PADDING := 16
-const LOBBY_GAP := 8
-const LOBBY_CONTROL_HEIGHT := 56
+const LOBBY_GAP := 10
+const TOUCH := 60
+const LOBBY_CONTROL_HEIGHT := TOUCH
+const CTA_HEIGHT := 64
+
 const ONLINE_SEAT_SIZE := Vector2(126, 54)
 const ONLINE_SEAT_ROWS := [128.0, 222.0]
 const ONLINE_SEAT_GAP := 128.0
@@ -129,7 +132,13 @@ const SHELL_ICON_SIZE := 28
 const SHELL_TITLE_SIZE := 24
 const SHELL_SECTION_SIZE := 20
 const SHELL_BODY_SIZE := 16
-const SHELL_META_SIZE := 14
+const SHELL_META_SIZE := 15
+
+static func action_height(view: Node) -> int:
+	var pixels := view.get_window().get_stretch_transform().get_scale().x
+	if OS.has_feature("android"):
+		pixels *= 160.0 / maxf(1.0, DisplayServer.screen_get_dpi())
+	return clampi(floori(60.0 / maxf(pixels, 0.01)), TOUCH, CTA_HEIGHT)
 
 static func pearl_panel(state: String = "normal") -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

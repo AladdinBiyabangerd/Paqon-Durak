@@ -1,5 +1,6 @@
 extends Control
 
+const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 signal chosen(reaction: String)
 
 const MemberStyle = preload("res://scripts/member_style.gd")
@@ -55,6 +56,7 @@ func open() -> void:
 	for i in range(16, choices.size()):
 		choices[i].visible = MemberStyle.vip()
 	show()
+	Motion.enter(self)
 	_refresh_choices()
 	if muted or choices[0].disabled:
 		mute.grab_focus()
