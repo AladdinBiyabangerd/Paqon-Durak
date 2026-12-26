@@ -150,6 +150,7 @@ func _toggle(box: Container,key: String,icon: int,value: bool) -> void:
 			"SHELL_SOUND": AudioServer.set_bus_mute(0,not enabled)
 			"SHELL_VIBRATION": ui.vibration = enabled
 			"SET_MOTION": ui.reduced_motion = enabled
+		ui._tap_feedback()
 		if not ui.save_preferences():
 			_status("LANG_ERROR"))
 	box.add_child(toggle)

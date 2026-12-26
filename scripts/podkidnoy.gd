@@ -93,20 +93,40 @@ func turn_phase() -> int:
 		return Phase.RIVAL
 	return Phase.DEFEND if defending() else Phase.ATTACK
 
+func cover_targets(card: String) -> Array[String]:
+	var targets: Array[String] = []
+	if attacker == PLAYER or not defending() or card not in hand:
+		return targets
+	for i in range(0, center.size(), 2):
+		if i + 1 < center.size() and not center[i + 1].is_empty():
+			continue
+		var attack := center[i]
+		if suit_of(card) == suit_of(attack):
+			if rank_value(card) > rank_value(attack):
+				targets.append(attack)
+		elif suit_of(card) == suit_of(trump):
+			targets.append(attack)
+	return targets
+
 func can_play(card: String) -> bool:
-	return phase in [Phase.ATTACK, Phase.DEFEND] and legal(card, PLAYER)
+	return phase in [Phase.ATTACK, Phase.DEFEND, Phase.RIVAL] and legal(card, PLAYER)
+
+func can_add(seat: int) -> bool:
+	return seat == attacker and defending() and (center.size() + 1) / 2 < round_limit
 
 func legal(card: String, seat: int) -> bool:
-	if winner != -1 or seat != active_seat() or not cards_at(seat).has(card):
+	if winner != -1 or (seat != active_seat() and not can_add(seat)) or not cards_at(seat).has(card):
 		return false
-	if defending():
+	if defending() and seat != attacker:
+		if seat == PLAYER and not cover_targets(card).is_empty():
+			return true
 		if can_transfer(card, seat):
 			return true
 		var attack: String = center[uncovered()]
 		if suit_of(card) == suit_of(attack):
 			return rank_value(card) > rank_value(attack)
 		return suit_of(card) == suit_of(trump)
-	if center.size() / 2 >= round_limit:
+	if (center.size() + 1) / 2 >= round_limit:
 		return false
 	if center.is_empty():
 		return true
@@ -116,16 +136,24 @@ func legal(card: String, seat: int) -> bool:
 	return false
 
 func play(card: String) -> bool:
+	return play_target(card, "")
+
+func play_target(card: String, target: String) -> bool:
 	if not can_play(card):
 		return false
-	if can_transfer(card, PLAYER) and suit_of(card) != suit_of(trump):
-		opponent_transfer(card, PLAYER)
-		phase = Phase.RIVAL
-		return true
-	pending_slot = uncovered() + 1 if defending() else center.size()
+	pending_slot = center.size()
+	if defending() and attacker != PLAYER:
+		var options := cover_targets(card)
+		if options.is_empty() or (target != "" and target not in options):
+			return false
+		pending_slot = center.find(options[0] if target.is_empty() else target) + 1
+	elif not target.is_empty():
+		return false
+	if can_add(PLAYER) and center.size() % 2 == 1:
+		pending_slot += 1
 	pending_phase = phase
 	pending_hand_index = hand.find(card)
-	_place(card, PLAYER)
+	_place(card, PLAYER, pending_slot)
 	phase = Phase.RIVAL
 	return true
 
@@ -140,7 +168,8 @@ func play_bot_card(card: String) -> bool:
 
 func opponent_transfer(card: String, seat: int) -> void:
 	cards_at(seat).erase(card)
-	center.append("")
+	if center.size() % 2 == 1:
+		center.append("")
 	attacker = seat
 	round_limit = mini(HAND_SIZE, cards_at(1 - attacker).size())
 	center.append(card)
@@ -159,10 +188,14 @@ func undo_play() -> String:
 		return card
 	return super.undo_play()
 
-func _place(card: String, seat: int) -> void:
+func _place(card: String, seat: int, slot := -1) -> void:
 	cards_at(seat).erase(card)
-	if defending() and uncovered() + 1 < center.size():
-		center[uncovered() + 1] = card
+	if seat == attacker and defending() and center.size() % 2 == 1:
+		center.append("")
+	if slot < 0:
+		slot = uncovered() + 1
+	if seat != attacker and defending() and slot < center.size():
+		center[slot] = card
 		return
 	center.append(card)
 	if collecting:
@@ -199,7 +232,8 @@ func take_round(seat: int) -> bool:
 		return false
 	collecting = true
 	collecting_defender = seat
-	center.append("")
+	if center.size() % 2 == 1:
+		center.append("")
 	return true
 
 func pass_round(seat: int) -> bool:

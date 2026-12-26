@@ -35,6 +35,7 @@ func _ready() -> void:
 	ui.members.friends = [{"code": "AZ7K9B4X6L2P", "state": "received", "room": ""},
 		{"code": "TK8F5S7N3M6Z", "nickname": "Elçin", "state": "friend", "room": "A7K9B4"}]
 	await _check_lobby()
+	await _check_designs()
 	await _check_tables()
 	if FileAccess.file_exists(ui.preferences_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.preferences_path))
@@ -61,6 +62,13 @@ func _check_lobby() -> void:
 	await _check_portrait()
 	if ui._nav.get_child_count() != 5 or not ui._body.has_node("CasualDeck"):
 		failures.append("Home navigation incomplete")
+	var buy: Button = ui._header.find_child("BuyChips", true, false)
+	if buy.text != tr("HOME_BUY") or buy.accessibility_name != tr("SHOP_PACKS"):
+		failures.append("Buy action did not follow the selected language")
+	buy.pressed.emit()
+	if ui.page != "design" or ui.pages.section != "chips":
+		failures.append("Buy must open chip packs")
+	ui.select_tab(Lobby.Tab.PROFILE, false)
 	ui._header.get_node("Settings").pressed.emit()
 	await _capture("settings")
 	if not ui.settings_page.opened or ui._body.has_node("CasualDeck"):
@@ -70,6 +78,21 @@ func _check_lobby() -> void:
 			failures.append("Missing setting " + key)
 	if ui._pinned_code.get_child(0).size.y > 72:
 		failures.append("Settings header wrapped")
+	var vibration: bool = ui.vibration
+	await _check_swipe(ui._body.find_child("SHELL_VIBRATION", true, false).get_global_rect().get_center())
+	if ui.vibration != vibration:
+		failures.append("Swipe changed vibration")
+	var sound: CheckButton = ui._body.find_child("SHELL_SOUND", true, false)
+	var previous := sound.button_pressed
+	sound.button_pressed = false
+	ui.feedback.tap.stop()
+	ui._tap_feedback()
+	if ui.feedback.tap.playing:
+		failures.append("Muted tap played")
+	sound.button_pressed = true
+	if not ui.feedback.tap.playing:
+		failures.append("Sound toggle did not preview the tap")
+	sound.button_pressed = previous
 	var motion = ui._body.find_child("SET_MOTION",true,false)
 	var old_motion: bool = ui.reduced_motion
 	motion.button_pressed = not old_motion
@@ -87,6 +110,8 @@ func _check_lobby() -> void:
 	if not GuestIdentity.android_available():
 		await _check_google_settings()
 	ui.settings_page.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	# close() is deferred and a screenshot can resume after the idle queue flush.
+	await get_tree().process_frame
 	await get_tree().process_frame
 	if ui.settings_page.opened or not ui._body.has_node("CasualDeck"):
 		failures.append("Back did not restore home")
@@ -111,6 +136,17 @@ func _check_lobby() -> void:
 	ui._reset_filters()
 	ui.select_tab(Lobby.Tab.PRIVATE, false)
 	await _capture("03-private")
+	var field := ui._body.find_children("*", "LineEdit", true, false)[0] as LineEdit
+	var overlap := roundi(ui._scroll.size.y * 0.48)
+	var original: int = ui._scroll.scroll_vertical
+	await ui._fit_keyboard(field, overlap)
+	await get_tree().process_frame
+	if field.get_global_rect().end.y + board.Design.LOBBY_CONTROL_HEIGHT > ui._scroll.get_global_rect().end.y - overlap:
+		failures.append("Room code actions obscured by keyboard")
+	ui._fit_keyboard(null, 0)
+	await get_tree().process_frame
+	if ui._scroll.scroll_vertical != original:
+		failures.append("Keyboard did not restore scroll")
 	ui._settings.merge({"entry": 100, "players": 4, "deck": 36}, true)
 	ui._room_type = "public_create"
 	ui.select_tab(Lobby.Tab.CREATE, false)
@@ -145,6 +181,31 @@ func _check_lobby() -> void:
 	ui._show_invites = false
 	ui._room.clear()
 	ui.room_code = ""
+
+func _check_swipe(point: Vector2) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var emulated := Input.is_emulating_touch_from_mouse()
+	Input.set_emulate_touch_from_mouse(true)
+	var touch := InputEventScreenTouch.new()
+	touch.position = get_viewport().get_final_transform() * point
+	touch.pressed = true
+	Input.parse_input_event(touch)
+	await get_tree().process_frame
+	for step in 10:
+		var drag := InputEventScreenDrag.new()
+		drag.relative = Vector2(0, -10)
+		touch.position += drag.relative
+		drag.position = touch.position
+		Input.parse_input_event(drag)
+		await get_tree().process_frame
+	touch.pressed = false
+	Input.parse_input_event(touch)
+	await get_tree().process_frame
+	Input.set_emulate_touch_from_mouse(emulated)
+	if ui._scroll.scroll_vertical <= 0:
+		failures.append("Touch drag did not scroll " + ui.page)
+	ui._scroll.scroll_vertical = 0
 
 func _check_google_settings() -> void:
 	var stub := SettingsIdentity.new()
@@ -187,6 +248,14 @@ func _check_portrait() -> void:
 	field.text_changed.emit(field.text)
 	ui._body.find_child("Avatar2",true,false).pressed.emit()
 	await _capture("profile")
+	var overlap := roundi(ui._scroll.size.y * 0.45)
+	await ui._fit_keyboard(ui._body.find_child("PlayerName",true,false), overlap)
+	await get_tree().process_frame
+	var save: Control = ui._body.find_child("SavePortrait",true,false)
+	if save.get_global_rect().end.y > ui._scroll.get_global_rect().end.y - overlap:
+		failures.append("Save hidden behind keyboard")
+	ui._fit_keyboard(null, 0)
+	await get_tree().process_frame
 	var img := Image.create(128,128,false,Image.FORMAT_RGB8)
 	img.fill(Color.WHITE)
 	ui.portrait.google = ImageTexture.create_from_image(img)
@@ -209,14 +278,302 @@ func _check_portrait() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.portrait.path))
 	ui.portrait.reset()
 
+func _check_designs() -> void:
+	var items := {}
+	var costs := {"scene": [15000, 25000, 35000, 0], "back": [12000, 18000, 25000, 0]}
+	var cities := ["goygol", "seki", "istanbul", "venesiya"]
+	for slot in costs:
+		for i in cities.size():
+			items[slot + "_" + cities[i]] = {"slot": slot, "cost": costs[slot][i], "vip": false}
+	for slot in ["table", "frame", "back"]:
+		items[slot + "_royal"] = {"slot": slot, "cost": 0, "vip": true}
+	var shop := {"items": items, "owned": ["scene_goygol", "back_seki"],
+		"equipped": {"scene": "scene_goygol", "back": "back_seki"}}
+	ui.select_tab(Lobby.Tab.PROFILE, false)
+	ui.page = "design"
+	ui.pages.section = "style"
+	ui.accept_data({"balance": 35000, "shop": shop})
+	await _capture("design-scenes")
+	await _check_swipe(ui._scroll.get_global_rect().get_center())
+	ui._scroll.scroll_vertical = 475
+	await _capture("design-backs")
+	if Lobby.Style.choice("back") != "back_seki":
+		failures.append("Equipped back missing")
+	board._start_preview("attack")
+	await _capture("design-game")
+	if board.velvet_material.get_shader_parameter("artwork") != Lobby.Style.DESIGNS.scene_goygol:
+		failures.append("Scene not applied")
+	board.preview = ""
+	Lobby.Style.update({})
+	board._sync_buttons()
+	if board.velvet_material.get_shader_parameter("artwork") != preload("res://scenes/ui/components/TerraceArt.gd").TABLE:
+		failures.append("Default scene not restored")
+
+func _check_fast_play() -> void:
+	var game := preload("res://scripts/podkidnoy.gd").new()
+	board.state = game
+	game.hand.assign(["6♥", "6♣", "6♦", "7♠"])
+	game.opponent.assign(["7♥", "7♣", "7♦"])
+	game.trump = "A♠"
+	game.round_limit = 3
+	board._set_phase(Match.Phase.ATTACK)
+	for pairs in range(1, 7):
+		var start := 6 if pairs > 3 else 0
+		var left: Vector2 = board._table_position(start, pairs * 2)
+		var right: Vector2 = board._table_position(pairs * 2 - 1, pairs * 2)
+		if absf((left.x + right.x) / 2 - board.LAYOUT.play.x) > 1:
+			failures.append("Row centering %d" % pairs)
+	board.held = "6♣"
+	board.dragging = true
+	board.drag_mix = 1.0
+	board._update_hand_spacing(Time.get_ticks_msec())
+	if board.hand_span != 3.0 or board.hand_offsets["6♦"] != 1.5:
+		failures.append("Dragged card left a gap")
+	board.held = ""
+	board.dragging = false
+	board._update_hand_spacing(Time.get_ticks_msec())
+	for card in ["6♥", "6♣", "6♦"]:
+		board.selected = card
+		board._play_selected()
+	if game.center != ["6♥", "", "6♣", "", "6♦"] or game.can_play("7♠"):
+		failures.append("Fast throw or round limit")
+	await get_tree().create_timer(2.0).timeout
+	if game.center != ["6♥", "7♥", "6♣", "7♣", "6♦", "7♦"] or not board._can_pass():
+		failures.append("Bot failed to cover consecutive attacks")
+	game.stock.assign(["J♠", "K♥", "Q♣", "10♥", "9♣", "A♠"])
+	board._pass_attack()
+	if not ui.reduced_motion and not board.online_flights.get("6♥", {}).has("sweep"):
+		failures.append("Missing discard sweep")
+	if not ui.reduced_motion and (not board.online_flights.has("J♠") or not board.online_flights.has("@1:0")):
+		failures.append("Missing refill animation")
+	elif not ui.reduced_motion and board.online_flights["9♣"].end - board.online_flights["J♠"].start > 700:
+		failures.append("Refill used opening timing")
+	if game.hand != ["9♣", "Q♣", "10♥", "K♥", "7♠", "J♠"]:
+		failures.append("Refill should group suits with trumps last")
+	if not ui.reduced_motion and board.online_flights["J♠"].start >= board.online_flights["9♣"].start:
+		failures.append("Refill no longer respects draw order")
+	if not ui.reduced_motion and board.online_flights["J♠"].start < board.online_flights["6♥"].end:
+		failures.append("Refill started before discard arrived")
+	await _capture("11-refill")
+	board._reset(false)
+
+func _check_cover_choice() -> void:
+	var game := preload("res://scripts/podkidnoy.gd").new()
+	board.state = game
+	game.hand.assign(["7♣", "8♠", "K♥"])
+	game.opponent.assign(["J♣", "K♦", "10♥"])
+	game.center.assign(["6♥", "", "6♣"])
+	game.attacker = game.BOT
+	game.round_limit = 3
+	game.trump = "A♠"
+	board._set_phase(Match.Phase.DEFEND)
+	if not board._is_flick(Vector2(10, -90), 110) or board._is_flick(Vector2(100, -80), 90) or board._is_flick(Vector2(5, -76), 300):
+		failures.append("Flick speed or direction")
+	if game.play_target("7♣", "6♥") or not game.can_play("7♣"):
+		failures.append("Wrong suit or second target unavailable")
+	await board._test_drag(board._hand_pose(0, "7♣").origin, board._table_position(2))
+	if game.center != ["6♥", "", "6♣", "7♣"] or game.uncovered() != 0 or game.play_target("8♠", "6♣"):
+		failures.append("Second cover, occupied target or outstanding attack")
+	await _capture("15-cover")
+	board._reset(false)
+
+func _check_transfer_drop(slot: int) -> void:
+	var game := preload("res://scripts/podkidnoy.gd").new()
+	board.state = game
+	game.hand.assign(["9♠", "9♦", "9♣"])
+	game.opponent.assign(["J♣", "K♦", "10♥"])
+	game.center.assign(["9♥"])
+	game.attacker = game.BOT
+	game.round_limit = 3
+	game.transfer_mode = true
+	game.trump = "A♦"
+	board._set_phase(Match.Phase.DEFEND)
+	await board._test_drag(board._hand_pose(1,"9♦").origin, board._table_position(slot))
+	var expected := ["9♥", "9♦"] if slot == 0 else ["9♥", "", "9♦"]
+	if game.center != expected or game.hand != ["9♠", "9♣"]:
+		failures.append("Cover or transfer used the wrong card at slot %d" % slot)
+	board._reset(false)
+
+func _check_hand_order() -> void:
+	var reduced: bool = ui.reduced_motion
+	ui.reduced_motion = false
+	var game := Match.new()
+	board.state = game
+	var view := {"hand": ["A♣", "10♥", "K♠", "2♣", "9♥", "4♦"], "center": [],
+		"trump": "♣", "match_id": "hand-test", "revision": 1, "phase": "attack",
+		"legal": [], "can_pass": false, "can_take": false, "stock_count": 0,
+		"discard_count": 0, "opponent_count": 6, "remaining_ms": 0, "deadline_ms": 0}
+	board._apply_online_snapshot(view)
+	if game.hand != ["K♠", "9♥", "10♥", "4♦", "2♣", "A♣"] or view.hand[0] != "A♣":
+		failures.append("Online order or original deal changed")
+	var first: Dictionary = board.online_flights["A♣"]
+	board._update_hand_spacing(first.start + 110)
+	if board.hand_span <= 0 or board.hand_span >= 2:
+		failures.append("Hand did not open progressively")
+	board._update_hand_spacing(first.end + 1000)
+	if not board.hand_offsets.is_empty():
+		failures.append("Arrival spacing did not settle")
+	board.online_flights.clear()
+	board.held = "10♥"
+	board.selected = board.held
+	view.hand.append("3♠")
+	view.revision += 1
+	board._apply_online_snapshot(view)
+	if board.held != "10♥" or game.hand[0] != "3♠" or board.online_flights.keys() != ["3♠"]:
+		failures.append("Refill interrupted selection or replayed existing cards")
+	board._reset(false)
+	ui.reduced_motion = true
+	board.state = Match.new()
+	board._apply_online_snapshot(view)
+	if board.state.hand != game.hand or not board.online_flights.is_empty():
+		failures.append("Reduced motion changed card order")
+	board._reset(false)
+	ui.reduced_motion = reduced
+
+func _check_effects() -> void:
+	board._reset(false)
+	var previous: bool = ui.reduced_motion
+	ui.reduced_motion = false
+	var game := Match.new()
+	board.state = game
+	var view := {"hand": ["7♠"], "center": [], "trump": "A♦", "seat": 0, "active_seat": 0,
+		"match_id": "effects", "revision": 1, "phase": "attack", "legal": ["7♠"], "entry": 100,
+		"can_pass": false, "can_take": false, "stock_count": 0, "discard_count": 6,
+		"opponent_count": 1, "remaining_ms": 4700, "deadline_ms": 9000, "chat": true,
+		"seats": [{"seat":0,"role":"attacker","card_count":1},{"seat":1,"role":"defender","card_count":1,"bot":true}]}
+	board._apply_online_snapshot(view)
+	board._turn_effects()
+	if not board.warned_turn:
+		failures.append("No final seconds cue")
+	board._receive_chat({"match_id":"effects","seat":1,"reaction":"like"})
+	if not board.chat.bubbles.has(1):
+		failures.append("No emoji")
+	await _capture("13-reaction")
+	view.merge({"phase":"complete","result":"win","net_win":35,"revision":2,"remaining_ms":0,"deadline_ms":0},true)
+	board._apply_online_snapshot(view)
+	board.result_modal.set_balance(1035)
+	var modal = board.result_modal
+	if modal.summary.text != "+35 " + tr("LOBBY_CHIPS") or ui._chip_balance == 1035:
+		failures.append("Private receipt must not credit the local wallet")
+	await _capture("13-payout")
+	var before: float = modal.elapsed
+	board._sync_buttons()
+	if modal.elapsed < before or modal.balance != 1035:
+		failures.append("Layout update restarted celebration")
+	await get_tree().create_timer(1.55).timeout
+	await _capture("13-winner")
+	if modal.chip_index != 3:
+		failures.append("Coin landing cues")
+	board._reset(false)
+	ui.reduced_motion = true
+	board.state = Match.new()
+	view.erase("net_win")
+	board._apply_online_snapshot(view)
+	if not modal.summary.text.is_empty() or modal.is_processing() or board.props.animate_steam:
+		failures.append("Old server or reduced motion fallback")
+	board._reset(false)
+	ui.reduced_motion = previous
+
+func _check_scan() -> void:
+	var game := preload("res://scripts/podkidnoy.gd").new()
+	board.state = game
+	game.hand.assign(["6♣","7♣","8♣","9♣","10♣","J♣","Q♣","K♣","A♣","6♥","7♥","8♥","9♥","10♥","J♥"])
+	game.opponent.assign(["7♦","8♦","K♦"])
+	game.trump = "A♠"
+	game.round_limit = 3
+	board._set_phase(Match.Phase.ATTACK)
+	var start: Vector2 = board._hand_pose(1, game.hand[1]).origin - Vector2(24, 0)
+	board._send_pointer(start, true)
+	var move := InputEventMouseMotion.new()
+	var stop: Vector2 = board._hand_pose(9, game.hand[9]).origin - Vector2(24, 0)
+	move.position = board.to_global(stop)
+	board._input(move)
+	if board.selected != "6♥" or board.dragging:
+		failures.append("Dense hand selection")
+	await _capture("12-scan")
+	board._send_pointer(stop, false)
+	if not game.center.is_empty():
+		failures.append("Scanning played a card")
+	board.selected = ""
+	game.center.assign(["6♠", ""])
+	game.collecting = true
+	game.collecting_defender = game.BOT
+	board._finish_practice_round(game.PLAYER)
+	if not ui.reduced_motion and not board.online_flights.get("6♠", {}).get("pickup", false):
+		failures.append("Missing opponent pickup")
+	board.online_flights.clear()
+
+func _check_opening() -> void:
+	board._reset(false)
+	var previous: bool = ui.reduced_motion
+	ui.reduced_motion = false
+	board.match_random.seed = 3
+	board._start_practice(36, "normal", "podkidnoy")
+	var flights: Dictionary = board.online_flights
+	if flights.size() != 12 or board._visible_count(1, 6) != 0:
+		failures.append("Opening hands should start empty")
+	else:
+		var first: Dictionary = flights["9♥"]
+		if flights["@1:5"].end - first.start != 1800 or flights["@1:0"].start - first.start < 120:
+			failures.append("Opening deal cadence")
+		if board.turn_deadline != 0 or board.state.phase != Match.Phase.DEALING:
+			failures.append("Practice clock started during deal")
+		await _capture("14-opening")
+		await board.timeline.animation_finished
+		await get_tree().process_frame
+		if board.state.phase != Match.Phase.ATTACK or board.turn_deadline <= 0 or board._visible_count(1, 6) != 6:
+			failures.append("Practice turn did not follow last card")
+	board._reset(false)
+	ui.reduced_motion = previous
+
+func _check_rematch() -> void:
+	board._reset(false)
+	board.state = Match.new()
+	var seats := []
+	for i in 4:
+		seats.append({"seat": i, "role": "ready", "card_count": 0, "nickname": ["Siz", "Aysel", "", "Elçin"][i]})
+	seats[2].role = "empty"
+	var view := {"match_id": "rematch", "seat": 0, "room_code": "K72BA9", "seats": seats,
+		"options": {"entry": 100, "mode": "podkidnoy"}}
+	board._show_rematch(view)
+	var at: Vector2 = board._online_seat_origin(3)
+	await _capture("16-vacant")
+	if board.replay_button.visible or board.result_modal.visible or board.turn_deadline != 0 or board.state.seats[2].role != "empty":
+		failures.append("rematch vacancy")
+	view.seats = seats.duplicate(true)
+	view.seats[2].role = "waiting"
+	view.seats[2].nickname = "Fərid"
+	view.seats[0].role = "waiting"
+	board._show_rematch(view)
+	await _capture("16-joined")
+	if not board.replay_button.visible or board._online_seat_origin(3) != at or board.state.rematch_ready:
+		failures.append("replacement moved players or confirmed for them")
+	if get_tree().quit_on_go_back or not board.back_at_result:
+		failures.append("Missing back gesture at rematch")
+	board.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await get_tree().process_frame
+	if not ui.visible or board.back_at_result or board.online.active:
+		failures.append("Back did not release the seat and return to lobby")
+	board._reset(false)
+
 func _check_tables() -> void:
 	ui.hide()
+	await _check_rematch()
+	await _check_opening()
+	_check_hand_order()
+	await _check_effects()
+	await _check_scan()
+	await _check_fast_play()
+	await _check_cover_choice()
+	for slot in [0, 2, 4]:
+		await _check_transfer_drop(slot)
 	for total in [2, 4, 6]:
 		var sample := Match.new()
 		sample.hand.assign(["6♣","9♠","7♥","Q♦","K♣","A♠"])
 		sample.center.assign(["6♥"])
 		sample.legal.assign(["7♥"])
-		sample.remote_stock = 36 - 6 * total
+		sample.remote_stock = maxi(0, 36 - 6 * total - 4)
+		sample.remote_discard = 4
 		sample.trump = "♦" if total == 6 else "9♦"
 		sample.active_seat = 0
 		sample.phase = Match.Phase.DEFEND
@@ -225,7 +582,7 @@ func _check_tables() -> void:
 		for i in total:
 			var attacker: bool = i == total - 1
 			sample.seats.append({"seat": i, "nickname": ["Siz","Aysel","Paqon_VQ15Z1A2","Murad","Əli","Nərgiz"][i], "role": "attacker" if attacker else ("defender" if i == 0 else "waiting"),
-				"card_count": 5 if attacker else 6})
+				"passed": i == 1 and total > 2, "card_count": 5 if attacker else 6})
 		board.selected = ""
 		board.state = sample
 		board.deal_progress = 1.0
@@ -244,22 +601,28 @@ func _check_tables() -> void:
 		sample.transfers.assign(["6♣"])
 		board._sync_buttons()
 		await _capture("11-disabled-%d" % total)
-		if not board.buttons.ONLINE_TRANSFER.disabled:
+		if board.buttons.has("ONLINE_TRANSFER") or board._can_transfer(""):
 			failures.append("Transfer enabled without a selected card")
 		board.selected = "6♣"
 		board.turn_deadline = Time.get_ticks_msec() + 5000
 		board.clock_layer.queue_redraw()
 		board._sync_buttons()
 		await _capture("11-transfer-%d" % total)
-		if not board.buttons.ONLINE_TRANSFER.visible or board.buttons.ONLINE_TRANSFER.disabled:
+		if not board._can_transfer(board.selected) or board._can_transfer("7♥"):
 			failures.append("Transfer unavailable for selected card")
 		var take: Rect2 = board.buttons.TAKE.get_rect()
-		var transfer: Rect2 = board.buttons.ONLINE_TRANSFER.get_rect()
+		if not board._is_transfer_drop("6♣", board._table_position(2)) or board._is_transfer_drop("6♣", board._table_position(0)):
+			failures.append("Online side drop overlaps cover")
+		if board._is_transfer_drop("7♥", board._table_position(2)) or board._is_transfer_drop("6♣", Vector2(216, 294)):
+			failures.append("Invalid transfer target")
+		sample.center.assign(["6♥", "", "6♦"])
+		if board._is_transfer_drop("6♣", board._table_position(2)) or not board._is_transfer_drop("6♣", board._table_position(4)):
+			failures.append("Transfer must use an empty table position")
 		var seat := Rect2(board._online_seat_origin(0) - board.Design.ONLINE_SEAT_SIZE / 2, board.Design.ONLINE_SEAT_SIZE)
 		if seat.position.x + board.side_space < board.Design.LOBBY_GAP - 0.5:
 			failures.append("Local seat too close to screen edge")
-		if seat.intersects(take) or take.intersects(transfer) or transfer.intersects(board.buttons.CHAT.get_rect()):
-			failures.append("Transfer controls overlap")
+		if seat.intersects(take):
+			failures.append("Take overlaps local seat")
 	board.selected = ""
 	board.turn_deadline = 0
 	board._preview_result("win")
@@ -270,6 +633,8 @@ func _check_tables() -> void:
 		await _capture("12-" + kind)
 		if board.result_modal.summary.text.contains(tr("GAME_TRAINING")):
 			failures.append("Redundant practice caption")
+		if board.result_modal.panel.size.y > 88 or board.result_modal.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			failures.append("Result obscures the game")
 		if not board.result_modal.picture.visible or not board.result_modal.quip.visible:
 			failures.append("No result illustration or caption")
 

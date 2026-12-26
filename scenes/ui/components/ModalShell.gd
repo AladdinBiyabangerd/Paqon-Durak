@@ -1,114 +1,159 @@
 extends Control
 
 signal replay_requested
-signal lobby_requested
 
 const Design = preload("res://scripts/table_theme.gd")
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const LOSS_ART = preload("res://assets/craft/bad-hand.svg")
 const PLAY_ICON = preload("res://assets/rule-play.svg")
-const EXIT_ICON = preload("res://assets/craft/exit.svg")
 
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
-var picture := Art.illustration(Art.CROWN, 82)
+var picture := Art.illustration(Art.CROWN, Design.SHELL_ICON_SIZE)
 var quip := Label.new()
 var summary := Label.new()
 var title := Label.new()
 var replay := ActionButton.new()
-var lobby := ActionButton.new()
 var panel := PanelContainer.new()
+const Badge = preload("res://scenes/ui/components/ChipBadge.gd")
+var celebration := Control.new()
+var portrait: Texture2D
+var elapsed := 0.0
+var gain := 0
+var balance := -1
+var chip_index := 0
+signal coin_landed
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	fit_playfield(Design.HEIGHT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	visible = false
-	draw.connect(_draw_backdrop)
-	panel.anchor_left = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -Design.RESULT_MODAL_SIZE.x / 2
-	panel.offset_top = -Design.RESULT_MODAL_SIZE.y / 2
-	panel.offset_right = Design.RESULT_MODAL_SIZE.x / 2
-	panel.offset_bottom = Design.RESULT_MODAL_SIZE.y / 2
-	var surface := Design.pearl_panel()
-	surface.set_content_margin_all(0)
-	panel.add_theme_stylebox_override("panel", surface)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hide()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", Design.pearl_panel())
 	add_child(panel)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for edge in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-		margin.add_theme_constant_override(edge, 24)
-	panel.add_child(margin)
-	var column := VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 12)
-	margin.add_child(column)
-	column.add_child(picture)
-	var header := HBoxContainer.new()
-	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_theme_constant_override("separation", 10)
-	column.add_child(header)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
-	title.add_theme_color_override("font_color", Design.PALETTE.ink)
-	header.add_child(title)
-	quip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	quip.add_theme_color_override("font_color", Design.CARD_BACK_SHADE)
-	quip.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
-	column.add_child(quip)
-	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	summary.add_theme_color_override("font_color", Design.PALETTE.ink)
-	summary.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-	column.add_child(summary)
-	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 8)
-	column.add_child(actions)
-	replay.center_caption = false
-	replay.custom_minimum_size = Vector2(0, 48)
-	replay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	panel.add_child(row)
+	row.add_child(picture)
+	var labels := VBoxContainer.new()
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	labels.alignment = BoxContainer.ALIGNMENT_CENTER
+	labels.add_theme_constant_override("separation", 0)
+	row.add_child(labels)
+	for label in [title, quip, summary]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE if label == title else Design.SHELL_META_SIZE)
+		label.add_theme_color_override("font_color", Design.PALETTE.ink if label == title else Design.CARD_BACK_SHADE)
+		labels.add_child(label)
+	add_child(replay)
 	replay.set_content(tr("REPLAY"), PLAY_ICON)
 	replay.pressed.connect(func(): replay_requested.emit())
-	actions.add_child(replay)
-	replay.caption.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-	lobby.secondary = true
-	lobby.center_caption = false
-	lobby.custom_minimum_size = Vector2(0, 48)
-	lobby.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lobby.set_content(tr("RETURN_LOBBY"), EXIT_ICON)
-	lobby.pressed.connect(func(): lobby_requested.emit())
-	actions.add_child(lobby)
-	lobby.caption.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+	replay.caption.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+	_layout()
 
-func present(value: String, detail := "") -> void:
+	celebration.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(celebration)
+	celebration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	celebration.draw.connect(_draw_win)
+	set_process(false)
+
+func present(value: String, detail := "", face: Texture2D = null, net := 0, reduced := false) -> void:
+	var win := value == "MATCH_WIN"
+	if visible and celebration.visible and win:
+		return
+	portrait = face if face else Art.portrait(0)
+	chip_index = 0
+	elapsed = 2.0 if reduced else 0.0
+	gain = net
+	balance = -1
+	celebration.visible = win
+	set_process(win and not reduced)
+	celebration.queue_redraw()
 	var loss := value in ["MATCH_LOSS", "MATCH_LOST_TIME"]
 	var draw_game := value == "MATCH_DRAW"
-	picture.visible = loss or draw_game or value == "MATCH_WIN"
+	picture.visible = true
 	picture.texture = LOSS_ART if loss else Art.item(Art.CARDS if draw_game else Art.CROWN)
-	picture.custom_minimum_size.y = 112 if loss else 86
-	quip.visible = loss or draw_game
+	quip.visible = (loss or draw_game) and (detail.is_empty() or net == 0)
 	quip.text = tr("DRAW_QUIP" if draw_game else "LOSS_QUIP")
 	replay.set_content(tr("REPLAY"), PLAY_ICON)
-	lobby.set_content(tr("RETURN_LOBBY"), EXIT_ICON)
 	summary.text = detail
-	summary.visible = not detail.is_empty()
+	summary.visible = not detail.is_empty() and not quip.visible
 	title.text = tr(value)
-	var height := maxf(Design.RESULT_MODAL_SIZE.y, panel.get_combined_minimum_size().y)
-	panel.offset_top = -height / 2
-	panel.offset_bottom = height / 2
+	_layout()
 	visible = true
 	queue_redraw()
 
 func dismiss() -> void:
+	replay.disabled = false
+	set_process(false)
 	visible = false
+	celebration.hide()
+
+func set_balance(amount: int) -> void:
+	if visible and gain > 0:
+		balance = amount
+		celebration.queue_redraw()
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	if gain > 0 and chip_index < 3 and elapsed >= 0.98 + 0.22 * chip_index:
+		chip_index += 1
+		coin_landed.emit()
+	celebration.queue_redraw()
+	if elapsed >= 1.65:
+		set_process(false)
+
+func _draw_win() -> void:
+	var center := Vector2(Design.LOBBY_GAP + Design.ONLINE_SEAT_SIZE.x / 2, size.y - 46) + Design.AVATAR_OFFSET
+	var enter := ease(clampf(elapsed / 0.32, 0, 1), 0.32)
+	var drop := smoothstep(0, 0.42, elapsed)
+	var bounce := sin(PI * clampf((elapsed - 0.42) / 0.23, 0, 1))
+	var crown := center - Vector2(0, 32 + (1 - drop) * 44 + bounce * 5)
+	celebration.draw_set_transform(crown, -0.20 * (1 - drop) - 0.08, Vector2.ONE)
+	celebration.draw_texture_rect(Art.item(Art.CROWN), Rect2(-20,-20,40,40), false, Color(Design.PAPER, enter))
+	celebration.draw_set_transform(Vector2.ZERO)
+	var burst := clampf((elapsed - 0.32) / 0.76, 0, 1)
+	if burst > 0 and burst < 1:
+		for i in 14:
+			var ray := Vector2.from_angle(TAU * i / 14)
+			var p := center + ray * (21 + 17 * burst) * Vector2(1.3, 0.65)
+			celebration.draw_line(p, p + ray * 8, Color(Design.PALETTE.fiş, sin(PI * burst)), 3, true)
+	if gain > 0 and (elapsed < 1.6 or balance >= 0):
+		_draw_chips(center)
+
+func _draw_chips(center: Vector2) -> void:
+	var width := maxf(92.0, ThemeDB.fallback_font.get_string_size(str(balance), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 56.0)
+	var rect := Rect2(Vector2((size.x - width) / 2, panel.position.y - 50), Vector2(width, 44))
+	if balance >= 0:
+		Badge.draw_badge(celebration, rect, balance)
+	else:
+		celebration.draw_style_box(Design.pearl_panel(), rect)
+		celebration.draw_texture_rect(Badge.COIN, Rect2(rect.position + Vector2(7,12), Vector2(20,20)), false)
+		celebration.draw_string(ThemeDB.fallback_font, rect.position + Vector2(34,28), tr("LOBBY_CHIPS"),
+			HORIZONTAL_ALIGNMENT_LEFT, 96, Design.SHELL_META_SIZE, Design.PALETTE.ink)
+	for i in 9:
+		var t := (elapsed - 0.42 - i * 0.055) / 0.56
+		if t <= 0 or t >= 1:
+			continue
+		var side := 1 if i % 2 == 0 else -1
+		var p := center.lerp(rect.position + Vector2(17, 22), t)
+		p.x += side * (24 + i * 3) * sin(PI * t)
+		var extent := Vector2(9 + 15 * absf(cos(TAU * t)), 24)
+		celebration.draw_texture_rect(Badge.COIN, Rect2(p - extent / 2, extent), false)
 
 func fit_playfield(height: float, width := Design.WIDTH) -> void:
 	position.x = (Design.WIDTH - width) / 2.0
 	size = Vector2(width, height)
-	queue_redraw()
+	if is_node_ready():
+		_layout()
 
-func _draw_backdrop() -> void:
-	if visible:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(Design.PALETTE.ink, 0.38), true)
+func _layout() -> void:
+	panel.size = Vector2(272, 58)
+	panel.position = Vector2((size.x - panel.size.x) / 2, size.y - 168)
+	replay.size = Vector2(228, Design.LOBBY_CONTROL_HEIGHT)
+	replay.position = Vector2(size.x / 2 - 74, size.y - 46 - replay.size.y / 2)
+	celebration.queue_redraw()

@@ -69,7 +69,8 @@ public final class PlayShop extends GodotPlugin implements PurchasesUpdatedListe
     private void load() {
         offers.clear();
         query(BillingClient.ProductType.SUBS, Collections.singletonList(VIP));
-        query(BillingClient.ProductType.INAPP, Arrays.asList("chips_5000","chips_25000","chips_100000"));
+        query(BillingClient.ProductType.INAPP, Arrays.asList("chips_5000","chips_25000","chips_100000",
+                "scene_venesiya","back_venesiya"));
     }
 
     private void query(String type, List<String> ids) {

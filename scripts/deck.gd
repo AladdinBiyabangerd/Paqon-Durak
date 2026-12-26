@@ -24,15 +24,21 @@ static func box(color: Color, radius: int) -> StyleBoxFlat:
 	return style
 
 static func draw_card(board: Node2D, card: String, at: Vector2,
-		angle: float = 0.0, scale_factor: float = 1.0, highlight := Color.TRANSPARENT) -> void:
-	board.draw_set_transform(at, angle, Vector2.ONE * scale_factor)
+		angle: float = 0.0, scale_factor: float = 1.0, highlight := Color.TRANSPARENT, lift := 0.0, dense := false, flip_width := 1.0) -> void:
+	var axes := Vector2(flip_width, 1.0) * scale_factor
+	board.draw_set_transform(at, angle, axes)
+	if lift > 0.0:
+		var shadow := box(Design.SHADOW, int(SURFACE_RADIUS))
+		shadow.shadow_size = ceili(9 * lift)
+		shadow.shadow_color = Design.SHADOW
+		board.draw_style_box(shadow, Rect2(Vector2(3, 10) * lift - SIZE / 2, SIZE))
 	_draw_frame(board, Design.CARD_BACK if card.is_empty() else Design.PAPER, highlight)
 	if not card.is_empty():
 		var suit := card.right(1)
 		var rank := card.left(-1)
 		var ink := Design.RED_CARD if suit in ["♥", "♦"] else Design.INK_CARD
-		var inset := 24 if COURT_ART.has(rank) else 22
-		draw_suit(board, suit, Vector2(-inset, -14), 9, ink)
+		var inset := 24 if dense or COURT_ART.has(rank) else 22
+		draw_suit(board, suit, Vector2(-inset, -14), 11, ink)
 		if COURT_ART.has(rank):
 			board.draw_texture_rect(COURT_ART[rank], Rect2(-19, -31, 38, 62) if rank != "J" else Rect2(-18, -30, 36, 60), false)
 		elif rank == "A":
@@ -40,12 +46,14 @@ static func draw_card(board: Node2D, card: String, at: Vector2,
 			draw_suit(board, suit, Vector2(0, 0), 18, ink)
 		else:
 			_draw_number_pips(board, suit, rank.to_int(), ink)
-		draw_suit(board, suit, Vector2(inset, 16), 9, ink)
+		draw_suit(board, suit, Vector2(inset, 16), 11, ink)
 		# Rasterize both corner labels at twice their design size for rotated cards.
-		board.draw_set_transform(at, angle, Vector2.ONE * scale_factor * 0.5)
-		var half := RANK_FONT.get_string_size(rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x / 2
-		board.draw_string(RANK_FONT, Vector2(-44 - half, -48), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, ink)
-		board.draw_string(RANK_FONT, Vector2(44 - half, 76), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 38, ink)
+		board.draw_set_transform(at, angle, axes * 0.5)
+		var rank_size := (35 if rank == "10" else 44) if dense else 40
+		var corner := 46 if dense and rank != "10" else 44
+		var half := RANK_FONT.get_string_size(rank, HORIZONTAL_ALIGNMENT_LEFT, -1, rank_size).x / 2
+		board.draw_string(RANK_FONT, Vector2(-corner - half, -48), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, rank_size, ink)
+		board.draw_string(RANK_FONT, Vector2(44 - half, 76), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, ink)
 	board.draw_set_transform(Vector2.ZERO)
 
 static func _draw_number_pips(board: Node2D, suit: String, count: int, ink: Color) -> void:
@@ -66,7 +74,7 @@ static func _draw_number_pips(board: Node2D, suit: String, count: int, ink: Colo
 
 static func draw_stock(board: Node2D, trump: String,
 		at: Vector2, angle: float, scale_factor: float) -> void:
-	var trump_at := at + (Vector2(4, 39) * scale_factor).rotated(angle)
+	var trump_at := at + (Vector2(6, 58) * scale_factor).rotated(angle)
 	_draw_tucked_card(board, trump, trump_at, angle, scale_factor)
 	var frame := Rect2(-SIZE / 2.0, SIZE)
 	board.draw_set_transform(at, angle, Vector2.ONE * scale_factor)
@@ -132,8 +140,12 @@ static func _draw_frame(board: Node2D, face: Color, highlight: Color) -> void:
 		board.draw_style_box(box(highlight, 10), Rect2(-SIZE / 2, SIZE).grow(2))
 	board.draw_texture_rect(back_surface if face == Design.CARD_BACK else paper_surface, SURFACE_BOUNDS, false)
 	if face == Design.CARD_BACK:
-		board.draw_texture_rect(BACK_ART, Rect2(-SIZE / 2.0, SIZE), false)
-		MemberStyle.ornament(board, Vector2.ZERO, 18, MemberStyle.choice("back"))
+		var key := MemberStyle.choice("back")
+		if MemberStyle.DESIGNS.has(key):
+			board.draw_texture_rect(MemberStyle.DESIGNS[key], Rect2(-SIZE / 2.0, SIZE).grow(-3), false)
+		else:
+			board.draw_texture_rect(BACK_ART, Rect2(-SIZE / 2.0, SIZE), false)
+			MemberStyle.ornament(board, Vector2.ZERO, 18, key)
 
 static func draw_suit(board: Node2D, suit: String, center: Vector2,
 		size: float, ink: Color, rotation: float = 0.0) -> void:

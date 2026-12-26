@@ -1,6 +1,16 @@
 extends RefCounted
 
 const Design = preload("res://scripts/table_theme.gd")
+const DESIGNS := {
+	"scene_goygol": preload("res://assets/styles/scene_goygol.png"),
+	"scene_seki": preload("res://assets/styles/scene_seki.png"),
+	"scene_istanbul": preload("res://assets/styles/scene_istanbul.png"),
+	"scene_venesiya": preload("res://assets/styles/scene_venesiya.png"),
+	"back_goygol": preload("res://assets/styles/back_goygol.png"),
+	"back_seki": preload("res://assets/styles/back_seki.png"),
+	"back_istanbul": preload("res://assets/styles/back_istanbul.png"),
+	"back_venesiya": preload("res://assets/styles/back_venesiya.png"),
+}
 static var equipped := {}
 static var deadline := 0
 

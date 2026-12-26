@@ -7,6 +7,7 @@ const OPTIONS := {"deck": 36, "speed": "normal", "players": 2, "mode": "podkidno
 var clients := [Connection.new(), Connection.new()]
 var views := [MatchState.new(), MatchState.new()]
 var faces := [{},{}]
+var rematches := [{}, {}]
 var snapshots := [0, 0]
 
 func _ready() -> void:
@@ -16,9 +17,13 @@ func _ready() -> void:
 	for i in 2:
 		add_child(clients[i])
 		clients[i].portrait_received.connect(func(view: Dictionary): faces[i] = view)
+		clients[i].rematch_received.connect(func(view: Dictionary): rematches[i] = view)
 		clients[i].snapshot_received.connect(func(view: Dictionary):
 			snapshots[i] += 1
 			views[i].apply_snapshot(view))
+	if not _queue_checks() or not _target_checks():
+		_fail("concurrent card queue")
+		return
 	if not _timing_checks():
 		_fail("command or heartbeat timeout")
 		return
@@ -27,6 +32,43 @@ func _ready() -> void:
 		_play.call_deferred()
 	else:
 		get_tree().quit()
+
+func _queue_checks() -> bool:
+	var game := MatchState.new()
+	game.hand.assign(["6♥", "6♣", "6♦", "K♣"])
+	game.phase = MatchState.Phase.ATTACK
+	game.legal.assign(game.hand)
+	for card in ["6♥","6♣","6♦"]:
+		if not game.queue_card(card, false, Vector2.ZERO):
+			return false
+	if game.queue_card("6♥", false, Vector2.ZERO) or game.queue_card("K♣", false, Vector2.ZERO):
+		return false
+	game.hand.erase("6♥")
+	game.phase = MatchState.Phase.RIVAL
+	game.legal.assign(["6♣", "6♦"])
+	game._refresh_moves()
+	if game.moves.size() != 2 or game.moves[0].card != "6♣":
+		return false
+	game.legal.clear()
+	game._refresh_moves()
+	return game.moves.is_empty()
+
+func _target_checks() -> bool:
+	var game := MatchState.new()
+	game.phase = MatchState.Phase.DEFEND
+	game.hand.assign(["7♣", "8♠"])
+	game.center.assign(["6♥", "", "6♣"])
+	game.covers = {"7♣": ["6♣"], "8♠": ["6♥", "6♣"]}
+	if not game.can_play("7♣") or game.queue_card("7♣", false, Vector2.ZERO, "6♥"):
+		return false
+	if not game.queue_card("7♣", false, Vector2.ZERO, "6♣") or game.queue_card("8♠", false, Vector2.ZERO, "6♣"):
+		return false
+	game._refresh_moves()
+	if game.moves.size() != 1 or game.moves[0].target != "6♣":
+		return false
+	game.covers.clear()
+	game._refresh_moves()
+	return game.moves.is_empty()
 
 func _timing_checks() -> bool:
 	var clock := preload("res://scripts/online_timing.gd").new()
@@ -68,7 +110,17 @@ func _play() -> void:
 	var id: String = views[0].match_id
 	var seat := 0 if views[0].seat == views[0].active_seat else 1
 	var revision: int = views[seat].revision
-	if views[seat].legal.is_empty() or not clients[seat].send_command(views[seat], "play", views[seat].legal[0]):
+	var opening := ""
+	var follow := ""
+	for card in views[seat].legal:
+		opening = card
+		for other in views[seat].legal:
+			if other != card and other.left(-1) == card.left(-1):
+				follow = other
+				break
+		if not follow.is_empty():
+			break
+	if opening.is_empty() or not clients[seat].send_command(views[seat], "play", opening):
 		_fail("could not send attack")
 		return
 	while views[0].revision == revision or views[1].revision == revision:
@@ -77,6 +129,18 @@ func _play() -> void:
 		_fail("inconsistent attack")
 		return
 	print("PAQON: two clients, RTT=", clients[0].timing.rtt_ms, "ms move=", clients[seat].timing.last_move_ms, "ms")
+	if not follow.is_empty():
+		if not views[seat].can_play(follow) or not clients[seat].send_command(views[seat], "play", follow):
+			_fail("throw while the defender is active")
+			return
+		revision += 1
+		while views[0].revision == revision or views[1].revision == revision:
+			await get_tree().process_frame
+		for view in views:
+			if view.center != [opening, "", follow] or view.active_seat != views[1 - seat].seat:
+				_fail("additional throw changed the defender")
+				return
+		print("PAQON: both clients saw the extra attack before cover")
 	var before: int = snapshots[1]
 	clients[1].socket.close()
 	while snapshots[1] == before:
@@ -95,6 +159,31 @@ func _play() -> void:
 		_fail("command timeout changed game state")
 		return
 	print("PAQON: restored the same match and revision")
+	var seats := [views[0].seat, views[1].seat]
+	if not clients[0].send_command(views[0], "leave"):
+		_fail("finish first game")
+		return
+	while rematches[0].is_empty() or rematches[1].is_empty():
+		await get_tree().process_frame
+	var next_id: String = rematches[0].match_id
+	if next_id == id or rematches[1].match_id != next_id or not clients[0].confirm_replay(next_id):
+		_fail("missing next game ID")
+		return
+	while rematches[1].seats[seats[0]].role != "ready":
+		await get_tree().process_frame
+	if views[0].match_id != id or rematches[1].seats[seats[1]].role != "waiting":
+		_fail("started before everyone was ready")
+		return
+	if not clients[1].confirm_replay(next_id):
+		_fail("last confirmation")
+		return
+	while views[0].match_id != next_id or views[1].match_id != next_id:
+		await get_tree().process_frame
+	for i in 2:
+		if clients[i].pending or views[i].seat != seats[i] or views[i].revision != 1 or views[i].hand.size() != 6:
+			_fail("replay changed seats or missed opening")
+			return
+	print("PAQON: rematch preserved seats and dealt fresh hands")
 	for client in clients:
 		client.stop()
 	get_tree().quit()

@@ -61,7 +61,8 @@ func reroll() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	_draw_steam(cup - Vector2(34, 12))
+	if animate_steam:
+		_draw_steam(cup)
 	# Tea and baklava are already on the terrace. Only draw small optional accessories.
 	var prop := slots[0]
 	if prop < 2:
@@ -74,10 +75,10 @@ func _draw() -> void:
 	draw_texture_rect(ART[prop], Rect2(at - extent * 0.5, extent), false)
 
 func _draw_steam(origin: Vector2) -> void:
-	var seconds := Time.get_ticks_msec() * 0.001 if animate_steam else 0.4
-	for i in 2:
-		var drift := fposmod(seconds * 0.34 + i * 0.5, 1.0)
-		var opacity := sin(drift * PI) * 0.58
-		var offset := Vector2(25 + i * 4 + sin(drift * PI) * 3, -3 - drift * 12)
-		draw_texture_rect(STEAM, Rect2(origin + offset, Vector2(14, 21)),
-			false, Color(Design.PALETTE.ink, opacity))
+	var seconds := Time.get_ticks_msec() * 0.001
+	for i in 3:
+		var drift := fposmod(seconds * 0.39 + i / 3.0, 1.0)
+		var extent := Vector2(12, 17).lerp(Vector2(24, 34), drift)
+		var offset := Vector2(sin(seconds * 1.7 + i) * 4, -17 - drift * 23)
+		var rect := Rect2(origin + offset - extent * Vector2(0.5, 1.0), extent)
+		draw_texture_rect(STEAM, rect, false, Color(Design.PAPER, sin(drift * PI) * 0.64))

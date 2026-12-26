@@ -39,6 +39,7 @@ var tab := Tab.PROFILE
 var page := ""
 var room_code := ""
 var vibration := true
+var feedback := preload("res://scripts/game_feedback.gd").new()
 var _settings := {"players": 2, "deck": 36, "speed": "normal", "mode": "podkidnoy",
 	"throw": "all", "entry": 0}
 var _show_filters := false
@@ -76,6 +77,9 @@ var _bar_insets: Array[PanelContainer] = []
 var _bold: FontVariation
 var _game_glyphs := {}
 var _scroll := ScrollContainer.new()
+var _keyboard_overlap := 0
+var _scroll_before_keyboard := 0
+var _editing_field: LineEdit
 var _body := VBoxContainer.new()
 var _footer := VBoxContainer.new()
 var _balance := Label.new()
@@ -86,6 +90,7 @@ var _starting_room := false
 var _waiting := ""
 
 func _ready() -> void:
+	add_child(feedback)
 	add_child(portrait)
 	add_child(members)
 	members.changed.connect(_member_changed)
@@ -126,6 +131,47 @@ func _ready() -> void:
 	settings_page.setup(self)
 	_fit_width()
 	select_tab(Tab.PROFILE, false)
+
+func _process(_delta: float) -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var field := get_viewport().gui_get_focus_owner() as LineEdit
+	if not is_visible_in_tree() or not field or not _body.is_ancestor_of(field):
+		_fit_keyboard(null, 0)
+		return
+	var keyboard := DisplayServer.virtual_keyboard_get_height()
+	# The lobby uses canvas units. Android reports IME height in window pixels.
+	var transform := get_window().get_stretch_transform() * _scroll.get_global_transform_with_canvas()
+	var bottom := (transform * Vector2(0, _scroll.size.y)).y
+	var top := get_window().size.y - keyboard
+	var overlap := ceili(maxf(0, bottom - top) / transform.get_scale().y) if keyboard > 0 else 0
+	_fit_keyboard(field, overlap)
+
+func _fit_keyboard(field: LineEdit, overlap: int) -> void:
+	if overlap == _keyboard_overlap and (overlap == 0 or field == _editing_field):
+		return
+	if _keyboard_overlap == 0:
+		_scroll_before_keyboard = _scroll.scroll_vertical
+	_keyboard_overlap = overlap
+	_editing_field = field if overlap > 0 else null
+	var padding := Design.LOBBY_GAP if tab == Tab.CREATE else Design.LOBBY_PADDING
+	_content.add_theme_constant_override("margin_bottom", padding + overlap)
+	if overlap == 0:
+		_scroll.set_deferred("scroll_vertical", _scroll_before_keyboard)
+		return
+	# Wait for the MarginContainer to extend the scroll range before moving it.
+	await get_tree().process_frame
+	if not is_instance_valid(field) or field != _editing_field or overlap != _keyboard_overlap:
+		return
+	var pos := _scroll.get_global_transform().affine_inverse() * field.global_position
+	var available := _scroll.size.y - overlap
+	var actions := Design.LOBBY_CONTROL_HEIGHT + Design.LOBBY_PADDING
+	var save := _body.find_child("SavePortrait", true, false) as Control
+	if save:
+		var button_at := _scroll.get_global_transform().affine_inverse() * save.global_position
+		actions = ceili(button_at.y + save.size.y - pos.y - field.size.y) + Design.LOBBY_GAP
+	var shift := minf(pos.y - Design.LOBBY_GAP, pos.y + field.size.y + actions - available)
+	_scroll.scroll_vertical += ceili(maxf(0, shift))
 
 func open() -> void:
 	settings_page.opened = false
@@ -263,8 +309,8 @@ func _fit_width() -> void:
 	for side in ["left", "right"]:
 		_content.add_theme_constant_override("margin_" + side, inset)
 	for side in ["top", "bottom"]:
-		_content.add_theme_constant_override("margin_" + side,
-			Design.LOBBY_GAP if tab == Tab.CREATE else Design.LOBBY_PADDING)
+		var padding := Design.LOBBY_GAP if tab == Tab.CREATE else Design.LOBBY_PADDING
+		_content.add_theme_constant_override("margin_" + side, padding + (_keyboard_overlap if side == "bottom" else 0))
 	for bar in _bar_insets:
 		var surface := bar.get_theme_stylebox("panel")
 		surface.set_content_margin(SIDE_LEFT, inset)
@@ -290,6 +336,7 @@ func _build_header() -> void:
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_name.pressed.connect(_tap_feedback)
 	_name.pressed.connect(_show_page.bind("account"))
 	var pill := PanelContainer.new()
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -301,14 +348,17 @@ func _build_header() -> void:
 	_balance.add_theme_font_override("font", _bold)
 	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_balance)
-	var plus := _button(row, "+", _show_page.bind("economy"), true)
+	var plus := _button(row, tr("HOME_BUY"), _show_page.bind("design", "chips"), true)
+	plus.name = "BuyChips"
+	plus.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+	plus.icon = IconContrast.tinted(_fit_icon(_glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON), Palette.panel, false)
 	for state in ["normal", "hover", "pressed"]:
 		plus.add_theme_stylebox_override(state, LobbyTheme.gradient_box(
 			Palette.accent, Palette.deep if state == "normal" else Palette.bevel,
 			LobbyTheme.BADGE_SIZE / 2, Design.LOBBY_GAP, true))
 	plus.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 	plus.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
-	plus.accessibility_name = tr("ECONOMY_TITLE")
+	plus.accessibility_name = tr("SHOP_PACKS")
 	var settings := _button(_header, "", _build_settings)
 	settings.name = "Settings"
 	settings.gui_input.connect(func(event: InputEvent):
@@ -388,7 +438,18 @@ func _render_nav() -> void:
 			_set_icon(button, _glyph([Glyph.HOME, Glyph.CARDS, Glyph.PLUS, Glyph.KEY, Glyph.PEOPLE][i]), 26)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+func _tap_feedback() -> void:
+	feedback.play(feedback.tap, 30 if vibration else 0)
+
+func _finish_scroll(offset: int) -> void:
+	# A swipe can start on a button or on the panel that contains it.
+	for control: Control in _body.find_children("*", "Control", true, false):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP and not control is LineEdit:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+	_scroll.set_deferred("scroll_vertical", offset)
+
 func _render(reset_scroll := true) -> void:
+	_fit_keyboard(null, 0)
 	_fit_width()
 	_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
@@ -402,12 +463,13 @@ func _render(reset_scroll := true) -> void:
 	_header.get_parent().visible = not settings_page.opened
 	if settings_page.opened:
 		settings_page.build()
-		_scroll.set_deferred("scroll_vertical", 0 if reset_scroll else previous)
+		_finish_scroll(0 if reset_scroll else previous)
 		return
 	if not _waiting.is_empty():
 		_title(_body, "ONLINE")
 		_label(_body, tr(_waiting))
 		_button(_body, tr("CANCEL"), func(): room_left.emit())
+		_finish_scroll(0)
 		return
 	if not _room_error.is_empty():
 		_label(_body, tr(_room_error), Design.SHELL_META_SIZE, Palette.accent)
@@ -416,7 +478,7 @@ func _render(reset_scroll := true) -> void:
 		Tab.OPEN: _build_open()
 		Tab.PRIVATE: _build_private()
 		Tab.CREATE: _build_configurator()
-	_scroll.set_deferred("scroll_vertical", 0 if reset_scroll else previous)
+	_finish_scroll(0 if reset_scroll else previous)
 
 func _build_profile() -> void:
 	if page == "friends":
@@ -543,6 +605,8 @@ func _room_item(table: Dictionary) -> void:
 	_set_icon(join, _glyph(Glyph.ENTER), LobbyTheme.SMALL_ICON, Palette.panel)
 	join.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 	join.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if int(options.entry) > 0:
+		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE, Palette.brand)
 	var specs := _line(panel)
 	_stat(specs, _amount(int(options.entry)), Glyph.COIN, Palette.gold_tint, Palette.gold_ink)
 	_stat(specs, str(options.deck), Glyph.CARDS, Palette.tint, Palette.brand)
@@ -597,6 +661,8 @@ func _build_room() -> void:
 	_set_icon(copy, _glyph(Glyph.COPY))
 	var options: Dictionary = _room.options
 	_label(panel, _match_summary(options))
+	if int(options.entry) > 0:
+		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE, Palette.brand)
 	_label(panel, "%s %s  ·  %s" % [_amount(int(options.entry)), tr("LOBBY_CHIPS"),
 		_throw_name(options.throw)], Design.SHELL_META_SIZE)
 	if pin:
@@ -651,7 +717,7 @@ func _build_configurator() -> void:
 	form.get_parent().get_theme_stylebox("panel").set_content_margin_all(Design.LOBBY_GAP)
 	var local := _room_type == "practice"
 	if not local:
-		_label(form, tr("SHELL_BET"), Design.SHELL_META_SIZE, Palette.brand, _bold)
+		_label(form, tr("SHELL_BET") + (" · " + tr("TABLE_FEE") if _settings.entry > 0 else ""), Design.SHELL_META_SIZE, Palette.brand, _bold)
 		_bet_selector(form)
 		_label(form, tr("SHELL_PLAYERS"), Design.SHELL_META_SIZE, Palette.brand, _bold)
 		var players := _line(form)
@@ -789,6 +855,9 @@ func _switch_language(code: String) -> void:
 	_update_header()
 	_header.get_child(0).accessibility_name = tr("ACCOUNT")
 	_header.get_node("Settings").accessibility_name = tr("SHELL_SETTINGS")
+	var buy: Button = _header.find_child("BuyChips", true, false)
+	buy.text = tr("HOME_BUY")
+	buy.accessibility_name = tr("SHOP_PACKS")
 	_render_nav()
 	settings_page.message = "" if saved else "LANG_ERROR"
 	_render(false)
@@ -852,12 +921,12 @@ func _online_options() -> Dictionary:
 		options.deck = 36
 	return options
 
-func _show_page(next: String) -> void:
+func _show_page(next: String, shop_section := "vip") -> void:
 	settings_page.opened = false
 	if next == "account":
 		profile_page.begin()
 	if next == "design":
-		pages.section = "vip"
+		pages.section = shop_section
 	_checking_reward = false
 	tab = Tab.PROFILE
 	page = next
@@ -977,6 +1046,7 @@ func _button(parent: Container, text: String, action: Callable, primary := false
 		button.pivot_offset = button.size * 0.5
 		button.scale = Vector2.ONE * 0.95)
 	button.button_up.connect(func(): button.scale = Vector2.ONE)
+	button.pressed.connect(_tap_feedback)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	if primary:
@@ -1077,6 +1147,7 @@ func _selector(parent: Container, title: String, glyph: int, active: bool, actio
 	button.toggle_mode = true
 	button.add_theme_font_override("font", _bold)
 	button.set_choice(title, _glyph(glyph), active, stacked, true)
+	button.pressed.connect(_tap_feedback)
 	button.pressed.connect(action)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if tab == Tab.CREATE and not stacked:

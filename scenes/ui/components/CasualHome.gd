@@ -74,7 +74,7 @@ static func build(ui) -> void:
 	art.name = "CasualDeck"
 	body.add_child(art)
 	var row: HBoxContainer = ui._line(body)
-	for item in [["HOME_BONUS", Gift, "economy"], ["SHOP_VIP", ui._glyph(ui.Glyph.CROWN), "design"],
+	for item in [["HOME_BONUS", Gift, "economy"], ["HOME_SHOP", ui._glyph(ui.Glyph.CROWN), "design"],
 			["GAME_RATING", ui._glyph(ui.Glyph.RANK), "ranking"], ["SHELL_RULES", ui._glyph(ui.Glyph.BOOK), "rules"]]:
 		_shortcut(ui, row, item[0], item[1], item[2])
 	var play_row: HBoxContainer = ui._line(body)

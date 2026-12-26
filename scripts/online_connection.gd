@@ -5,6 +5,7 @@ signal snapshot_received(view: Dictionary)
 signal status_changed(status: String)
 signal chat_received(view: Dictionary)
 signal move_rejected
+signal rematch_received(view: Dictionary)
 signal lobby_received(view: Dictionary)
 signal request_failed(code: String)
 signal economy_received(view: Dictionary)
@@ -69,15 +70,18 @@ func stop() -> void:
 	socket = WebSocketPeer.new()
 	_socket_started = false
 
-func send_command(view: RefCounted, action: String, card := "") -> bool:
+func send_command(view: RefCounted, action: String, card := "", target := "") -> bool:
 	if not active or pending or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return false
 	_next_command += 1
-	var sent := socket.send_text(JSON.stringify({
+	var command := {
 		"match_id": view.match_id, "revision": view.revision,
 		"command_id": "%d-%d" % [Time.get_ticks_usec(), _next_command],
 		"action": action, "card": card
-	}))
+	}
+	if not target.is_empty():
+		command.target = target
+	var sent := socket.send_text(JSON.stringify(command))
 	pending = sent == OK
 	if pending:
 		timing.track(Time.get_ticks_msec(), view.revision)
@@ -91,6 +95,16 @@ func send_chat(match_id: String, reaction: String) -> bool:
 	return socket.send_text(JSON.stringify({
 		"action": "chat", "match_id": match_id, "reaction": reaction
 	})) == OK
+
+func confirm_replay(id: String) -> bool:
+	if not active or pending or id.is_empty() or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return false
+	if socket.send_text(JSON.stringify({"action": "replay", "match_id": id})) != OK:
+		_retry()
+		return false
+	pending = true
+	timing.track(Time.get_ticks_msec())
+	return true
 
 func start_room(bots: bool) -> void:
 	if active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not pending:
@@ -140,7 +154,7 @@ func _poll_health(now: int) -> void:
 func _handle_message(value: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	var kind: String = value.get("type", "")
-	if kind in ["snapshot", "lobby", "waiting", "saving"]:
+	if kind in ["snapshot", "lobby", "waiting", "saving", "rematch"]:
 		_connect_until = 0
 		_fresh = false
 		_attempts = 0
@@ -157,6 +171,11 @@ func _handle_message(value: Dictionary) -> void:
 			_resume_id = str(value.get("match_id", ""))
 			pending = not timing.acknowledge(now, int(value.revision))
 			snapshot_received.emit(value)
+		"rematch":
+			_resume_id = str(value.match_id)
+			timing.clear_command()
+			pending = false
+			rematch_received.emit(value)
 		"lobby":
 			pending = timing.command_sent >= 0
 			lobby_received.emit(value)
@@ -235,7 +254,7 @@ func _open(endpoint: String, token: String) -> void:
 		var headers := socket.handshake_headers
 		headers.append("X-Paqon-Thumbnail: " + thumbnail)
 		socket.handshake_headers = headers
-	var query := "?portraits=1&heartbeat=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
+	var query := "?portraits=1&heartbeat=1&rematch=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]

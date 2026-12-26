@@ -88,21 +88,50 @@ func _message(ui) -> void:
 
 func _cosmetics(ui) -> void:
 	var shop: Dictionary = ui._profile.get("shop", {})
-	if shop.is_empty():
+	if not shop.has("items"):
 		ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
 		return
-	for slot in ["back", "table", "frame"]:
+	if GuestIdentity.provider != "google":
+		ui._selector(ui._body, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, false, ui.account_requested.emit)
+	for slot in ["scene", "back", "table", "frame"]:
 		var panel = ui._card(ui._body)
-		var glyph = {"back": ui.Glyph.CARDS, "table": ui.Glyph.CARDS, "frame": ui.Glyph.AVATAR}[slot]
+		var glyph = {"scene": ui.Glyph.CARDS, "back": ui.Glyph.CARDS, "table": ui.Glyph.CARDS, "frame": ui.Glyph.AVATAR}[slot]
 		ui._emblem_title(panel, tr("STYLE_" + slot.to_upper()), glyph, ui.Palette.tint)
+		if slot in ["scene", "back"]:
+			_default(ui, panel, slot, glyph)
+			for city in ["goygol", "seki", "istanbul", "venesiya"]:
+				var id: String = slot + "_" + city
+				if shop.items.has(id):
+					_item(ui, panel, id, shop, glyph)
 		for name in ["star", "royal"]:
 			var key: String = slot + "_" + name
 			if shop.items.has(key):
 				_item(ui, panel, key, shop, glyph)
 
+func _default(ui, panel, slot: String, glyph: int) -> void:
+	var current := Style.choice(slot)
+	var title := tr("STYLE_BAKI" if slot == "scene" else "STYLE_INDIGO")
+	title += " · " + tr("STYLE_FREE")
+	var row = _art_row(ui, panel, slot)
+	var button = ui._selector(row, title, glyph, current.is_empty(), _equip.bind(ui, "reset", current))
+	button.disabled = ui.members.api.active or current.is_empty()
+
+func _paid(ui, panel, key: String, title: String) -> void:
+	var service = ui.members
+	var ready: bool = ui._profile.get("products", {}).has(key) and service.prices.has(key)
+	title += " · " + str(service.prices[key] if ready else "Google Play")
+	var row = _art_row(ui, panel, key)
+	var button = ui._selector(row, title, ui.Glyph.LOCK, false, service.buy.bind(key))
+	button.disabled = not ready or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
+
 func _item(ui, panel, key: String, shop: Dictionary, glyph: int) -> void:
 	var item: Dictionary = shop.items[key]
 	var title := tr("STYLE_ROYAL" if item.vip else "STYLE_STAR")
+	if Style.DESIGNS.has(key):
+		title = tr("STYLE_" + key.get_slice("_", 1).to_upper())
+		if int(item.cost) == 0 and not shop.owned.has(key):
+			_paid(ui, panel, key, title)
+			return
 	var active := Style.choice(item.slot) == key
 	var action := "reset" if active else "equip"
 	var locked: bool = item.vip and not Style.vip()
@@ -112,24 +141,34 @@ func _item(ui, panel, key: String, shop: Dictionary, glyph: int) -> void:
 		action = "buy" if confirming == key else "confirm"
 		if action == "buy":
 			title = tr("STYLE_CONFIRM")
-		title += " · " + tr("SHOP_COUNT") % int(item.cost)
+		title += " · " + tr("SHOP_COUNT") % ui._amount(int(item.cost))
 	else:
-		title += " · " + tr("STYLE_RESET" if active else "STYLE_USE")
+		title += " · " + tr("STYLE_ACTIVE" if active and Style.DESIGNS.has(key) else ("STYLE_RESET" if active else "STYLE_USE"))
+	var row = _art_row(ui, panel, key)
+	var button = ui._selector(row, title, ui.Glyph.LOCK if locked else glyph, active, _equip.bind(ui, action, key))
+	button.disabled = (active and Style.DESIGNS.has(key)) or locked or ui.members.api.active or (action in ["buy", "confirm"] and ui._chip_balance < int(item.cost))
+
+func _art_row(ui, panel, key: String) -> HBoxContainer:
 	var row = ui._line(panel)
 	var preview := Control.new()
 	preview.custom_minimum_size = Vector2.ONE * Design.LOBBY_CONTROL_HEIGHT
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	preview.draw.connect(_preview.bind(preview, key))
 	row.add_child(preview)
-	var button = ui._selector(row, title, ui.Glyph.LOCK if locked else glyph, active, _equip.bind(ui, action, key))
-	button.disabled = locked or ui.members.api.active or (action in ["buy", "confirm"] and ui._chip_balance < int(item.cost))
+	return row
 
 func _preview(view: Control, key: String) -> void:
 	var center := view.size * 0.5
 	match key.get_slice("_", 0):
+		"scene":
+			var texture: Texture2D = Style.DESIGNS.get(key, Art.TABLE)
+			var side := minf(view.size.x, view.size.y)
+			view.draw_texture_rect_region(texture, Rect2(center - Vector2.ONE * side / 2, Vector2.ONE * side),
+				Rect2(Vector2.ZERO, Vector2.ONE * texture.get_width()))
 		"back":
-			view.draw_texture_rect(CardBack, Rect2(center - Vector2(17, 24), Vector2(34, 48)), false)
-			Style.ornament(view, center, 9, key)
+			view.draw_texture_rect(Style.DESIGNS.get(key, CardBack), Rect2(center - Vector2(17, 24), Vector2(34, 48)), false)
+			if key in ["back_star", "back_royal"]:
+				Style.ornament(view, center, 9, key)
 		"table":
 			view.draw_set_transform(center, 0, Vector2(1, 0.8))
 			view.draw_circle(Vector2.ZERO, 27, Design.VELVET_TABLE_WOOD, true, -1, true)

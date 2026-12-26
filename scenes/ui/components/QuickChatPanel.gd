@@ -126,7 +126,7 @@ func clear_chat() -> void:
 		bubble.queue_free()
 	bubbles.clear()
 
-func display(seat: int, key: String, at: Vector2, local: bool) -> void:
+func display(seat: int, key: String, at: Vector2, local: bool, reduced := false) -> void:
 	if muted or (key not in PHRASES and not EMOJI.has(key)):
 		return
 	if bubbles.has(seat):
@@ -144,7 +144,7 @@ func display(seat: int, key: String, at: Vector2, local: bool) -> void:
 	label.add_theme_font_size_override("font_size", Design.TIMER_FONT_SIZE)
 	if EMOJI.has(key):
 		label.add_theme_font_override("font", emoji_font)
-		label.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
+		label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE + Design.LOBBY_GAP)
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	bubble.add_child(label)
 	get_parent().add_child(bubble)
@@ -156,7 +156,36 @@ func display(seat: int, key: String, at: Vector2, local: bool) -> void:
 		bubble.position.y = at.y + Design.ONLINE_SEAT_SIZE.y / 2 + Design.HUD_ICON_GAP
 	bubble.position.x = clampf(bubble.position.x, 0, Design.WIDTH - bubble.size.x)
 	var tween := bubble.create_tween()
-	tween.tween_interval(2.5)
+	if EMOJI.has(key):
+		var compact: bool = not local and at.y < Design.LAYOUT.rival_profile.y
+		if compact:
+			label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
+		var extent: float = Design.SHELL_SPACING + Design.LOBBY_GAP if compact else Design.ONLINE_SEAT_SIZE.y - Design.LOBBY_GAP
+		bubble.size = Vector2.ONE * extent
+		bubble.pivot_offset = bubble.size / 2
+		var avatar := at + Design.AVATAR_OFFSET
+		var rise := 64.0 if local else minf(52.0, avatar.y - extent / 2)
+		var destination := avatar - bubble.pivot_offset - Vector2(0, rise)
+		var ceiling := Design.TOP_BET.end.y + 4.0
+		destination.y = maxf(destination.y, ceiling + 4.0)
+		if destination.y + bubble.size.y > avatar.y - Design.TURN_RING_RADIUS:
+			destination.x += Design.TURN_RING_RADIUS
+		destination.x = clampf(destination.x, position.x, position.x + size.x - bubble.size.x)
+		bubble.position = destination
+		if not reduced:
+			bubble.scale = Vector2.ONE * 0.35
+			bubble.position.y += 19
+			bubble.rotation = -0.18
+			tween.tween_property(bubble, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tween.parallel().tween_property(bubble, "position", destination, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tween.parallel().tween_property(bubble, "rotation", 0.0, 0.29)
+			tween.tween_property(bubble, "position:y", maxf(ceiling, destination.y - 6), 1.12)
+			tween.tween_property(bubble, "modulate:a", 0.0, 0.26)
+			tween.parallel().tween_property(bubble, "position:y", maxf(ceiling, destination.y - 18), 0.26)
+		else:
+			tween.tween_interval(1.9)
+	else:
+		tween.tween_interval(2.5)
 	tween.tween_callback(func():
 		bubbles.erase(seat)
 		bubble.queue_free())

@@ -10,7 +10,7 @@ const VELVET_TABLE_WOOD := Color("#80684A")
 const VELVET_TABLE_RIM := Color("#D6C29F")
 const VELVET_TABLE_SURFACE := Color("#F7F4EE")
 const VELVET_PLAYED_CARD_SCALE := 0.66
-const VELVET_STOCK_SCALE := 0.79
+const VELVET_STOCK_SCALE := 0.52
 const VELVET_STOCK_ANGLE := -0.10
 const ATTACK_CARD_OFFSET := Vector2(-8, -10)
 const COVER_CARD_OFFSET := Vector2(17, 21)
@@ -26,6 +26,7 @@ const CARD_BACK := Color("#4F46E5")
 const CARD_BACK_LINE := Color("#D6C29F")
 const SHADOW := Color(0.06, 0.09, 0.16, 0.18)
 
+const READY_GREEN := Color("#147A50")
 const PALETTE := {
 	"bg": Color("#EEF1F6"), "panel": Color("#FFFFFF"),
 	"engraving": Color("#573D28"), "felt": Color("#EEF1F6"), "rim": Color("#DCE2EC"), "ink": Color("#0F172A"),
@@ -35,9 +36,9 @@ const PALETTE := {
 }
 const LAYOUT := {
 	"rival_profile": Vector2(216, 142), "your_profile": Vector2(65, 818),
-	"stock": Vector2(62, 399), "rival_cards": Vector2(216, 210), "play": Vector2(216, 375),
+	"stock": Vector2(24, 399), "rival_cards": Vector2(216, 210), "play": Vector2(216, 375),
 	"drop": Rect2(96, 328, 240, 192), "phase": Vector2(216, 555),
-	"hint": Vector2(216, 763), "count": Vector2(404, 620), "radius": 24
+	"hint": Vector2(216, 599), "count": Vector2(404, 620), "radius": 24
 }
 const ACTION_ICON_SIZE := 24.0
 const ACTION_FONT_SIZE := 20
@@ -61,7 +62,7 @@ const LIVE_CONTROLS := {
 }
 const BATTLE_COLUMN_GAP := 78.0
 const BATTLE_ROW_GAP := 110.0
-const DISCARD_AT := Vector2(370, 399)
+const DISCARD_AT := Vector2(408, 399)
 const ART_DENSITY := 3.0
 const PROP_RIM_ANGLES := [deg_to_rad(229.0), deg_to_rad(311.0)]
 const PROP_RIM_INSET := 0.85
@@ -75,7 +76,16 @@ const CHROME_TINTS := {
 const HAND_CENTER := Vector2(216, 704)
 const HAND_SIDE_CLEARANCE := 8.0
 const HAND_TILT := 0.16
-const HAND_MIN_SCALE := 0.82
+const HAND_MIN_SCALE := 1.05
+const HAND_SCAN_THRESHOLD := 12.0
+const HAND_SCAN_LIFT := 36.0
+const DENSE_HAND := 10
+const AVATAR_OFFSET := Vector2(-39, 0)
+const FAN_OFFSET := Vector2(0, 37)
+const TURN_RING_RADIUS := 24.0
+const HAND_SCALE := 1.30
+const DRAG_SCALE := 1.20
+const FINGER_OFFSET := Vector2(0, 44)
 const SETUP_CONTROLS := {
 	"ENTRY_1": Rect2(28, 199, 120, 50), "ENTRY_2": Rect2(156, 199, 120, 50),
 	"ENTRY_5": Rect2(284, 199, 120, 50),
@@ -98,8 +108,16 @@ const LOBBY_CONTROL_HEIGHT := 56
 const ONLINE_SEAT_SIZE := Vector2(126, 54)
 const ONLINE_SEAT_ROWS := [128.0, 222.0]
 const ONLINE_SEAT_GAP := 128.0
-const ONLINE_TRANSFER_RECT := Rect2(246, 793, 108, 52)
-const ONLINE_TAKE_RECT := Rect2(141, 793, 98, 52)
+const GATHER_MS := 180
+const SLIDE_MS := 280
+const NEXT_PLAY_MS := 200
+const GESTURE_MS := 190
+const FLICK_SPEED := 540.0
+const FLICK_DISTANCE := 48.0
+const CONTROL_FADE := 0.14
+const DEAL_STEP_MS := 38
+const OPENING_MS := 1800
+const OPENING_TRAVEL_MS := 350
 const ONLINE_LOCAL_SEAT_Y := 628.0
 
 const SHELL_MAX_WIDTH := 512
