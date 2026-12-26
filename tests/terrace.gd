@@ -34,9 +34,19 @@ func _ready() -> void:
 		"overall": [], "shop": {"code": "PQ7K4M2R8X3A"}})
 	ui.members.friends = [{"code": "AZ7K9B4X6L2P", "state": "received", "room": ""},
 		{"code": "TK8F5S7N3M6Z", "nickname": "Elçin", "state": "friend", "room": "A7K9B4"}]
-	await _check_lobby()
-	await _check_designs()
-	await _check_tables()
+	if "--online-motion" in OS.get_cmdline_user_args():
+		await _check_online_motion()
+		_check_hand_order()
+		await _check_fast_play()
+		await _check_cover_choice()
+		# Headless frames can finish before the last card sounds have drained.
+		for player in ui.feedback.get_children():
+			if player is AudioStreamPlayer and player.playing:
+				await player.finished
+	else:
+		await _check_lobby()
+		await _check_designs()
+		await _check_tables()
 	if FileAccess.file_exists(ui.preferences_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.preferences_path))
 	for message in failures:
@@ -394,6 +404,119 @@ func _check_transfer_drop(slot: int) -> void:
 		failures.append("Cover or transfer used the wrong card at slot %d" % slot)
 	board._reset(false)
 
+func _check_online_motion() -> void:
+	var reduced: bool = ui.reduced_motion
+	ui.reduced_motion = false
+	board._reset(false)
+	var game := Match.new()
+	board.state = game
+	var view := {"match_id": "motion", "revision": 4, "hand": ["A♣", "Q♠", "Q♥"],
+		"center": ["6♣", "7♣", "6♦", "8♦", "7♥"], "covers": {"Q♥": ["7♥"]},
+		"legal": ["Q♥"], "phase": "defend", "can_pass": false, "can_take": true,
+		"trump": "9♦", "stock_count": 17, "discard_count": 6, "opponent_count": 6,
+		"remaining_ms": 16000, "deadline_ms": 20000, "active_seat": 0,
+		"seats": [{"seat":0,"role":"defender","card_count":3},{"seat":1,"role":"attacker","card_count":6}]}
+	game.apply_snapshot(view)
+	board.online.pending = true
+	board.turn_deadline = game.received_ms + view.remaining_ms
+	board.online_turn_length = view.remaining_ms
+	board._sync_buttons()
+	await board._test_drag(board._hand_pose(2, "Q♥").origin, board._table_position(4))
+	var expected: Array = view.center + ["Q♥"]
+	var flight: Dictionary = board.online_flights.get("Q♥", {})
+	if not flight.has("release") or board._display_center() != expected or game.center != view.center or game.hand != view.hand:
+		failures.append("Release must launch the cover immediately without committing it")
+	await _capture("17-release")
+	await _wait_motion_until(flight.get("start", board.match_menu.now()) + 500)
+	if board.online_flights.has("Q♥") or board._display_center() != expected or not game.queued("Q♥"):
+		failures.append("Cover did not settle before the delayed reply")
+	await _capture("17-pending")
+	view.merge({"hand":["A♣","Q♠"], "center":expected, "revision":5, "phase":"rival", "legal":[], "covers":{}, "active_seat":1}, true)
+	view.seats[0].card_count = 2
+	board.online.pending = false
+	board._apply_online_snapshot(view)
+	if board.online_flights.has("Q♥") or not game.moves.is_empty() or board._display_center() != expected:
+		failures.append("Delayed confirmation replayed the cover")
+	await _capture("17-confirmed")
+	await _check_queued_motion()
+	await _check_transfer_motion()
+	board._reset(false)
+	ui.reduced_motion = reduced
+
+func _wait_motion_until(deadline: int) -> void:
+	# Card flights use the monotonic clock, independent of scene timer deltas.
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	await get_tree().process_frame
+
+func _wait_current_flights() -> void:
+	var deadline := Time.get_ticks_msec()
+	for motion in board.online_flights.values():
+		deadline = maxi(deadline, motion.end)
+	await _wait_motion_until(deadline)
+
+func _check_queued_motion() -> void:
+	board._reset(false)
+	var game := Match.new()
+	board.state = game
+	var view := {"match_id":"throws", "revision":2, "hand":["6♣","6♥","K♦"], "center":[],
+		"legal":["6♣","6♥"], "phase":"attack", "can_pass":false, "can_take":false,
+		"trump":"9♦", "stock_count":10, "discard_count":6, "opponent_count":6,
+		"remaining_ms":0, "deadline_ms":0}
+	game.apply_snapshot(view)
+	board.online.pending = true
+	for card in view.legal:
+		board.selected = card
+		board._play_selected()
+	var first: Dictionary = board.online_flights.get("6♣", {})
+	if first.is_empty() or board._display_center() != ["6♣", "", "6♥"] or game.moves.size() != 2:
+		failures.append("Queued throws lost a slot")
+	view.merge({"hand":["6♥","K♦"], "center":["6♣"], "legal":["6♥"], "phase":"rival", "revision":3}, true)
+	board._apply_online_snapshot(view)
+	if not is_same(first, board.online_flights.get("6♣")) or not game.queued("6♥"):
+		failures.append("Early confirmation interrupted a flight or discarded the next throw")
+	await _wait_current_flights()
+	board.online._handle_message({"type":"error","code":"invalid_move"})
+	var back: Dictionary = board.online_flights.get("6♥", {})
+	if not back.get("inserting", false) or back.get("from") != board._table_position(2, 3) or board._display_center() != game.center:
+		failures.append("Rejected card expected at %s, return=%s, display=%s" % [board._table_position(2, 3), back, board._display_center()])
+	await _wait_current_flights()
+	if not board.online_flights.is_empty() or not board.hand_offsets.is_empty() or not game.can_play("6♥"):
+		failures.append("Rejected card did not become playable")
+	ui.reduced_motion = true
+	board.selected = "6♥"
+	board._play_selected()
+	if board._display_center() != ["6♣", "", "6♥"] or not board.online_flights.is_empty():
+		failures.append("Reduced motion did not place the card instantly")
+	board._set_online_status("ONLINE_CONNECTING")
+	if board._display_center() != game.center or game.queued("6♥"):
+		failures.append("Disconnect left a queued card visible")
+
+func _check_transfer_motion() -> void:
+	board._reset(false)
+	ui.reduced_motion = false
+	var game := Match.new()
+	board.state = game
+	var view := {"match_id":"transfer", "revision":2, "hand":["9♣","K♦"], "center":["9♥"],
+		"legal":[], "transfer_legal":["9♣"], "phase":"defend", "can_pass":false, "can_take":true,
+		"trump":"A♦", "stock_count":10, "discard_count":6, "opponent_count":6,
+		"remaining_ms":0, "deadline_ms":0}
+	game.apply_snapshot(view)
+	board.online.pending = true
+	board.selected = "9♣"
+	board._play_selected(true)
+	if board._display_center() != ["9♥", "", "9♣"] or not board.online_flights.has("9♣"):
+		failures.append("A transfer must preview as a new attack")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var flight: Dictionary = board.online_flights.get("9♣", {})
+	view.merge({"transfer_legal":[], "revision":3, "phase":"rival"}, true)
+	board._apply_online_snapshot(view)
+	var back: Dictionary = board.online_flights.get("9♣", {})
+	if not back.get("inserting", false) or back.get("from") != flight.get("last_at", flight.get("from")):
+		failures.append("Invalidated transfer jumped before returning to the hand")
+	await _wait_current_flights()
+
 func _check_hand_order() -> void:
 	var reduced: bool = ui.reduced_motion
 	ui.reduced_motion = false
@@ -560,6 +683,7 @@ func _check_tables() -> void:
 	ui.hide()
 	await _check_rematch()
 	await _check_opening()
+	await _check_online_motion()
 	_check_hand_order()
 	await _check_effects()
 	await _check_scan()

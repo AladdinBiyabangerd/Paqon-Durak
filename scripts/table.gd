@@ -85,7 +85,6 @@ var extra_height := 0.0
 var selected_mix := 0.0
 var control_fades := {}
 var press_ms := 0
-var release_motion := {}
 var lift_by_card := {}
 var refill_start := 0
 var phase_mix := 0.0
@@ -137,11 +136,9 @@ func _ready() -> void:
 	online.status_changed.connect(_set_online_status)
 	online.move_rejected.connect(func():
 		if state is OnlineMatch:
-			for move in (state as OnlineMatch).moves:
-				_return_card(move.card, move.origin, 1.0)
-			(state as OnlineMatch).moves.clear()
-			release_motion.clear()
+			_cancel_queued_cards()
 			_reject_feedback(false)
+			_sync_buttons()
 		hint_override = "ONLINE_BAD_MOVE")
 	online.rematch_received.connect(_show_rematch)
 	online.lobby_received.connect(_show_private_lobby)
@@ -244,7 +241,8 @@ func _process(delta: float) -> void:
 	var previous_mix := selected_mix
 	selected_mix = move_toward(selected_mix, 0.0 if selected.is_empty() else 1.0, delta / SELECT_TIME)
 	var moving := dragging or not flying_card.is_empty() or timeline.is_playing()
-	if dragging or not online_flights.is_empty() or not hand_offsets.is_empty():
+	# After a throw lands, the reserved hand slots stay fixed until the reply.
+	if dragging or not online_flights.is_empty():
 		drag_mix = 0.0 if not dragging else (1.0 if lobby.reduced_motion else move_toward(drag_mix, 1.0, delta / SELECT_TIME))
 		moving = true
 		for card in online_flights.keys():
@@ -478,7 +476,6 @@ func _show_rematch(view: Dictionary) -> void:
 		online_flights.clear()
 		hand_offsets.clear()
 		lift_by_card.clear()
-		release_motion.clear()
 		opening_frame = -1
 		refill_start = 0
 		online_deadline = 0
@@ -636,7 +633,6 @@ func _reset(show_shell := true) -> void:
 	lobby.hide()
 	lobby.room_code = ""
 	online_flights.clear()
-	release_motion.clear()
 	lift_by_card.clear()
 	refill_start = 0
 	last_phase = -1
@@ -771,15 +767,15 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	var was_your_turn := _your_turn()
 	var initial := match_state.match_id.is_empty()
 	var previous_center := state.center.duplicate()
+	var previous_display := previous_center if match_state.moves.is_empty() else _display_center()
 	var previous_hand := state.hand.duplicate()
 	var previous_seats := match_state.seats
 	var previous_stock := match_state.remote_stock
 	var previous_discard := match_state.remote_discard
 	match_state.apply_snapshot(view)
 	chat.hand_id = match_state.match_id
-	for card in release_motion.keys():
-		if not match_state.queued(card) and card not in state.center:
-			release_motion.erase(card)
+	if previous_display != previous_center:
+		_restore_unconfirmed(previous_display, previous_center)
 	if initial and match_state.revision == 1 and state.center.is_empty() and match_state.remote_discard == 0:
 		for player in match_state.seats:
 			if int(player.card_count) > 0:
@@ -815,18 +811,18 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	if _your_turn() and not was_your_turn:
 		lobby.feedback.play(lobby.feedback.turn, TURN_VIBRATION_MS if lobby.vibration else 0)
 	if state.phase != Phase.COMPLETE:
-		_animate_online_snapshot(match_state, previous_center, previous_hand,
+		_animate_online_snapshot(match_state, previous_center, previous_display, previous_hand,
 			previous_stock, previous_discard, previous_seats, initial)
 		_send_next_card()
 	opening_order.clear()
 	_sync_buttons()
 
-func _animate_online_snapshot(match_state: OnlineMatch, old_center: Array, old_hand: Array,
+func _animate_online_snapshot(match_state: OnlineMatch, old_center: Array, old_display: Array, old_hand: Array,
 		old_stock: int, old_discard: int, old_seats: Array, initial: bool) -> void:
-	_recenter(old_center)
+	_recenter(old_display)
 	for i in state.center.size():
 		var card := state.center[i]
-		if card.is_empty() or card in old_center or initial:
+		if card.is_empty() or card in old_display or initial:
 			continue
 		var source := int(match_state.sources[i]) if i < match_state.sources.size() else -1
 		var from := online_move_origin if card in old_hand else _online_seat_origin(source)
@@ -938,10 +934,6 @@ func _online_flight(card: String, from: Vector2, to: Vector2, from_scale: float,
 	var start := match_menu.now() + delay
 	online_flights[card] = {"from": from, "to": to, "from_scale": from_scale, "to_scale": to_scale,
 		"start": start, "end": start + int(CARD_TRAVEL * 1000), "deal": from == _stock_at()}
-	if release_motion.has(card) and card in state.center:
-		online_flights[card].release = release_motion[card]
-		online_flights[card].from_scale = release_motion[card].size
-		release_motion.erase(card)
 
 func _can_transfer(card: String) -> bool:
 	if state.phase != Phase.DEFEND or card not in state.hand:
@@ -976,7 +968,7 @@ func _set_online_status(status: String) -> void:
 			_reset()
 			lobby.show_error(status)
 		return
-	(state as OnlineMatch).moves.clear()
+	_cancel_queued_cards()
 	(state as OnlineMatch).chat_enabled = false
 	online_status = status
 	turn_deadline = 0
@@ -1339,18 +1331,73 @@ func _table_position(index: int, count := -1) -> Vector2:
 func _played_card_scale(count := -1) -> float:
 	return 0.94 if (state.center.size() if count < 0 else count) <= 2 else Design.VELVET_PLAYED_CARD_SCALE
 
+# Only the drawing layer includes unconfirmed cards. Rules and commands use state.center.
+func _display_center() -> Array[String]:
+	if not state is OnlineMatch or (state as OnlineMatch).moves.is_empty():
+		return state.center
+	var cards := state.center.duplicate()
+	for move in (state as OnlineMatch).moves:
+		if move.defense and not move.transfer:
+			# Older matches omit the target and cover the first open attack.
+			var slot := cards.find(move.target) + 1
+			if move.target.is_empty():
+				slot = cards.find("")
+				if slot < 0:
+					slot = cards.size()
+			if slot % 2 == 0:
+				continue
+			if slot == cards.size():
+				cards.append(move.card)
+			elif cards[slot].is_empty():
+				cards[slot] = move.card
+		else:
+			if cards.size() % 2 == 1:
+				cards.append("")
+			cards.append(move.card)
+	return cards
+
+func _cancel_queued_cards() -> void:
+	var game := state as OnlineMatch
+	if game.moves.is_empty():
+		return
+	var previous := _display_center()
+	game.moves.clear()
+	_restore_unconfirmed(previous, state.center)
+	_recenter(previous)
+	_update_hand_spacing(match_menu.now())
+
+func _restore_unconfirmed(previous: Array, confirmed: Array) -> void:
+	for i in previous.size():
+		var card: String = previous[i]
+		if card.is_empty() or card in confirmed or card in state.center or (state as OnlineMatch).queued(card):
+			continue
+		var motion: Dictionary = online_flights.get(card, {})
+		online_flights.erase(card)
+		if card not in state.hand or lobby.reduced_motion:
+			continue
+		var at: Vector2 = motion.get("last_at", motion.get("from", _table_position(i, previous.size())))
+		var size: float = motion.get("last_scale", motion.get("from_scale", _played_card_scale(previous.size())))
+		_return_card(card, at, size / _hand_scale())
+
 func _recenter(old_center: Array) -> void:
-	if lobby.reduced_motion or state.center.is_empty() or old_center.size() == state.center.size():
+	var cards := _display_center()
+	if lobby.reduced_motion or cards.is_empty() or old_center == cards:
 		return
 	for i in old_center.size():
 		var card: String = old_center[i]
-		if card.is_empty() or online_flights.has(card) or card not in state.center:
+		if card.is_empty() or card not in cards:
 			continue
 		var start := _table_position(i, old_center.size())
-		var target := _table_position(state.center.find(card))
-		if start != target:
-			_online_flight(card, start, target, _played_card_scale(old_center.size()), _played_card_scale())
-			online_flights[card].sliding = true
+		var target := _table_position(cards.find(card), cards.size())
+		if start == target:
+			continue
+		# A second throw can move the first slot before its card has landed.
+		var motion: Dictionary = online_flights.get(card, {})
+		if not motion.is_empty() and not motion.has("last_at"):
+			continue
+		_online_flight(card, motion.get("last_at", start), target,
+			motion.get("last_scale", _played_card_scale(old_center.size())), _played_card_scale(cards.size()))
+		online_flights[card].sliding = true
 
 func _sweep_cards(cards: Array, recipient := Vector2.ZERO) -> void:
 	lobby.feedback.play(lobby.feedback.sweep)
@@ -1414,9 +1461,13 @@ func _play_selected(transfer := false, target := "") -> void:
 			return
 	if state is OnlineMatch:
 		var requested := target if not (state as OnlineMatch).covers.is_empty() else ""
+		var previous := _display_center()
 		if (state as OnlineMatch).queue_card(card, transfer, origin, requested):
-			_remember_release(card)
+			_recenter(previous)
+			_launch_card(card, origin)
 			selected = ""
+			_update_hand_spacing(match_menu.now())
+			queue_redraw()
 			_send_next_card()
 		else:
 			_reject_feedback()
@@ -1435,8 +1486,8 @@ func _play_selected(transfer := false, target := "") -> void:
 	selected = ""
 	if state is Podkidnoy:
 		_recenter(old_center)
-		_remember_release(card)
-		_practice_played(card, origin, phase)
+		_launch_card(card, origin)
+		_practice_played(phase)
 		return
 	previous_turn_deadline = turn_deadline
 	_set_phase(Phase.RIVAL)
@@ -1448,18 +1499,24 @@ func _play_selected(transfer := false, target := "") -> void:
 		else:
 			_rival_move(Phase.DEFEND))
 
-func _remember_release(card: String) -> void:
-	if not dragging or lobby.reduced_motion:
+func _launch_card(card: String, origin: Vector2) -> void:
+	if lobby.reduced_motion:
+		return
+	var cards := _display_center()
+	var slot := cards.find(card)
+	if slot < 0:
+		return
+	_online_flight(card, origin, _table_position(slot, cards.size()), _hand_scale(), _played_card_scale(cards.size()))
+	if not dragging:
 		return
 	var travel := pointer - pointer_start
 	var velocity := travel * 1000.0 / maxi(1, match_menu.now() - press_ms)
-	release_motion[card] = {"angle": clampf(travel.x / Design.WIDTH, -Design.HAND_TILT, Design.HAND_TILT),
-		"drift": velocity.limit_length(1300.0) * 0.018,
-		"size": _hand_scale() * lerpf(1.0, Design.DRAG_SCALE, minf(1.0, travel.length() / Deck.SIZE.y))}
+	online_flights[card].release = {"angle": clampf(travel.x / Design.WIDTH, -Design.HAND_TILT, Design.HAND_TILT),
+		"drift": velocity.limit_length(1300.0) * 0.018}
+	online_flights[card].from_scale = _hand_scale() * lerpf(1.0, Design.DRAG_SCALE, minf(1.0, travel.length() / Deck.SIZE.y))
 
-func _practice_played(card: String, origin: Vector2, phase: int) -> void:
+func _practice_played(phase: int) -> void:
 	var game := state as Podkidnoy
-	_online_flight(card, origin, _table_position(state.center.find(card)), _hand_scale() * (Design.DRAG_SCALE if dragging else 1.0), _played_card_scale())
 	if phase == Phase.RIVAL:
 		# An extra throw must not restart the bot timer or interrupt its flight.
 		state.pending_hand_index = -1
@@ -1621,16 +1678,13 @@ func _draw() -> void:
 		_draw_tokens()
 	_draw_stock()
 	_draw_discard()
-	_draw_center()
-	if state is OnlineMatch:
-		for move in (state as OnlineMatch).moves:
-			var pose: Dictionary = release_motion.get(move.card, {})
-			Deck.draw_card(self, move.card, move.origin, pose.get("angle", 0.0), pose.get("size", _hand_scale()), PALETTE.accent, 0.5)
-	_draw_online_flights()
+	var cards := _display_center()
+	_draw_center(cards)
+	_draw_online_flights(cards)
 	if not state is OnlineMatch or (state as OnlineMatch).seat >= 0:
 		_draw_hand()
 
-func _draw_online_flights() -> void:
+func _draw_online_flights(cards: Array[String]) -> void:
 	if opening_frame >= 0:
 		return
 	var now := match_menu.now()
@@ -1649,10 +1703,10 @@ func _draw_online_flights() -> void:
 		var target: Vector2 = motion.to
 		var scale_to: float = motion.to_scale
 		var angle := 0.0
-		if card in state.center:
-			var slot := state.center.find(card)
-			target = _table_position(slot)
-			scale_to = _played_card_scale()
+		if card in cards:
+			var slot := cards.find(card)
+			target = _table_position(slot, cards.size())
+			scale_to = _played_card_scale(cards.size())
 			angle = -0.06 if slot % 2 == 0 else 0.07
 		elif card in state.hand:
 			var pose := _hand_pose(state.hand.find(card), card)
@@ -1672,7 +1726,11 @@ func _draw_online_flights() -> void:
 			if flip > 0:
 				face = ""
 			width = maxf(0.035, absf(flip))
-		Deck.draw_card(self, face, at, rotation_at, lerpf(motion.from_scale, scale_to, progress),
+		var card_scale := lerpf(motion.from_scale, scale_to, progress)
+		if state is OnlineMatch and card in cards and not motion.get("flip", false):
+			motion.last_at = at
+			motion.last_scale = card_scale
+		Deck.draw_card(self, face, at, rotation_at, card_scale,
 			Color.TRANSPARENT, lift, false, width)
 
 func _draw_setup() -> void:
@@ -1988,7 +2046,7 @@ func _draw_stock() -> void:
 func _phase_at() -> Vector2:
 	return LAYOUT.phase + Vector2(0, extra_height * 0.48 + 12 * (1.0 - smoothstep(0.0, 1.0, phase_mix)))
 
-func _draw_center() -> void:
+func _draw_center(cards: Array[String]) -> void:
 	var phase := state.phase
 	if phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]:
 		if not dragging and not buttons.UNDO.visible and online_status.is_empty():
@@ -2011,12 +2069,12 @@ func _draw_center() -> void:
 		_label(title, at, 14, PALETTE.ink, true)
 	var options := _cover_options(held) if dragging else []
 	var hover := _hover_attack() if not options.is_empty() else ""
-	for i in state.center.size():
-		var card := state.center[i]
+	for i in cards.size():
+		var card := cards[i]
 		if not card.is_empty() and flying_card != card and not online_flights.has(card):
 			var focus := card == hover and card in options
 			var highlight := Color(PALETTE.accent, 1.0 if focus else 0.56) if card in options else Color.TRANSPARENT
-			Deck.draw_card(self, card, _table_position(i), -0.06 if i % 2 == 0 else 0.07, _played_card_scale(), highlight, 0.4 if focus else 0.0)
+			Deck.draw_card(self, card, _table_position(i, cards.size()), -0.06 if i % 2 == 0 else 0.07, _played_card_scale(cards.size()), highlight, 0.4 if focus else 0.0)
 
 func _draw_hand() -> void:
 	var phase := state.phase

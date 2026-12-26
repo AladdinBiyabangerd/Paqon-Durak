@@ -336,9 +336,10 @@ func _fit_width() -> void:
 		var surface := bar.get_theme_stylebox("panel")
 		surface.set_content_margin(SIDE_LEFT, inset)
 		surface.set_content_margin(SIDE_RIGHT, inset)
+	_fit_balance(width - 2 * inset)
 
 func _build_header() -> void:
-	_header.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	_header.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING * 2)
 	var avatar := _button(_header, "", _show_page.bind("account"))
 	_set_icon(avatar, Art.portrait(0), 46)
 	avatar.custom_minimum_size.x = Design.LOBBY_CONTROL_HEIGHT
@@ -353,6 +354,7 @@ func _build_header() -> void:
 	_header.add_child(_name)
 	Motion.bind_button(_name)
 	_name.flat = true
+	_name.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_name.custom_minimum_size.x = Design.TOUCH
 	_name.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
 	_name.add_theme_font_override("font", _bold)
@@ -361,28 +363,7 @@ func _build_header() -> void:
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_name.pressed.connect(_tap_feedback)
 	_name.pressed.connect(_show_page.bind("account"))
-	var pill := PanelContainer.new()
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pill.add_theme_stylebox_override("panel", LobbyTheme.box(Palette.tint, LobbyTheme.CHIP_RADIUS, 4))
-	_header.add_child(pill)
-	var row := _line(pill)
-	row.add_child(_icon(_glyph(Glyph.COIN), Color.WHITE))
-	_balance.add_theme_color_override("font_color", Palette.ink)
-	_balance.add_theme_font_override("font", _bold)
-	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(_balance)
-	var plus := _button(row, "", _show_page.bind("design", "chips"), true)
-	plus.name = "BuyChips"
-	plus.tooltip_text = tr("SHOP_PACKS")
-	plus.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-	plus.icon = IconContrast.tinted(_fit_icon(_glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON), Palette.panel, false)
-	for state in ["normal", "hover", "pressed"]:
-		plus.add_theme_stylebox_override(state, LobbyTheme.gradient_box(
-			Palette.accent, Palette.deep if state == "normal" else Palette.bevel,
-			LobbyTheme.BADGE_SIZE / 2, Design.LOBBY_GAP, true))
-	plus.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
-	plus.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
-	plus.accessibility_name = tr("SHOP_PACKS")
+	_build_wallet()
 	var settings := _button(_header, "", _build_settings)
 	settings.name = "Settings"
 	settings.gui_input.connect(func(event: InputEvent):
@@ -398,6 +379,31 @@ func _build_header() -> void:
 	_set_icon(settings, _glyph(Glyph.GEAR), 26)
 	settings.add_theme_stylebox_override("normal", LobbyTheme.raised(Palette.panel, 24))
 	_update_header()
+
+func _build_wallet() -> void:
+	var pill := PanelContainer.new()
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var surface := LobbyTheme.raised(Palette.panel, LobbyTheme.CHIP_RADIUS, 0)
+	surface.set_content_margin(SIDE_LEFT, LobbyTheme.BAR_PADDING)
+	pill.add_theme_stylebox_override("panel", surface)
+	_header.add_child(pill)
+	var row := _line(pill)
+	row.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+	row.add_child(_icon(_glyph(Glyph.COIN), Color.WHITE, LobbyTheme.SMALL_ICON))
+	_balance.add_theme_font_override("font", _bold)
+	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_balance)
+	var plus := _button(row, "", _show_page.bind("design", "chips"))
+	plus.name = "BuyChips"
+	plus.tooltip_text = tr("SHOP_PACKS")
+	plus.accessibility_name = tr("SHOP_PACKS")
+	_set_icon(plus, _glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON, Palette.panel)
+	for state in ["normal", "hover", "pressed"]:
+		var disc := LobbyTheme.gradient_box(Palette.accent, Palette.deep if state == "normal" else Palette.bevel,
+			LobbyTheme.SMALL_ICON, LobbyTheme.CONTROL_PADDING, true)
+		# Inset the visible disc while keeping the full touch target.
+		disc.set_expand_margin_all(-LobbyTheme.CONTROL_PADDING * 2)
+		plus.add_theme_stylebox_override(state, disc)
 
 func _update_header() -> void:
 	var display: String = portrait.current.get("display_name","")
@@ -416,11 +422,26 @@ func _update_header() -> void:
 		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Palette.deep)
 	else:
 		_name.icon = null
-	_balance.text = _compact_amount(_chip_balance) if _chip_balance >= 0 else "—"
+	_fit_balance(_header.size.x)
 	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.muted)
 	_balance.tooltip_text = tr("SHOP_COUNT") % _amount(_chip_balance) if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
 	_balance.accessibility_name = _balance.tooltip_text
 
+func _fit_balance(width: float) -> void:
+	if _chip_balance < 0:
+		_balance.text = "—"
+		return
+	var fixed := _header.get_combined_minimum_size().x - _balance.get_combined_minimum_size().x
+	var available := width - fixed
+	var font_size := _balance.get_theme_font_size("font_size")
+	var amount := _amount(_chip_balance)
+	if _bold.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available:
+		amount = _compact_amount(_chip_balance, true)
+		if _bold.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available:
+			amount = _compact_amount(_chip_balance)
+		if TranslationServer.get_locale().get_slice("_", 0) in ["az", "tr", "ru"]:
+			amount = amount.replace(".", ",")
+	_balance.text = amount
 
 func _navigate(index: int) -> void:
 	if index == 4:
@@ -524,32 +545,27 @@ func _render(reset_scroll := true) -> void:
 	_finish_scroll(0 if reset_scroll else previous)
 
 func _build_profile() -> void:
-	if page == "friends":
-		_section_header(tr("SHELL_FRIENDS"), _glyph(Glyph.PEOPLE))
-		pages.friends(self)
-		return
-	if not page.is_empty():
-		var bar := _line(_body)
-		var back := _button(bar, "", _show_page.bind(""))
-		_set_icon(back, _glyph(Glyph.BACK), 24)
-		for state in ["normal", "hover", "pressed"]:
-			back.add_theme_stylebox_override(state, LobbyTheme.raised(
-				Palette.panel if state == "normal" else Palette.tint, LobbyTheme.CHIP_RADIUS))
-		back.accessibility_name = tr("SHELL_PROFILE")
-		back.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
-		var title: String = {"account": "PROFILE_TITLE", "economy": "ECONOMY_TITLE", "ranking": "GAME_RATING", "design": "SHELL_DESIGN",
-			"rules": "SHELL_RULES"}[page]
-		var heading := _label(bar, tr(title), Design.SHELL_SECTION_SIZE, Palette.brand, _bold)
-		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		match page:
-			"account": profile_page.build()
-			"economy": _build_economy()
-			"design": pages.store(self)
-			"rules": Sections.rules(self)
-			"ranking": _build_economy()
-		return
-	Home.build(self)
+	match page:
+		"friends":
+			_section_header(tr("SHELL_FRIENDS"), _glyph(Glyph.PEOPLE))
+			pages.friends(self)
+		"account":
+			_section_header(tr("PROFILE_TITLE"), _glyph(Glyph.AVATAR))
+			profile_page.build()
+		"economy":
+			_section_header(tr("ECONOMY_TITLE"), Home.Gift)
+			_build_economy()
+		"ranking":
+			_section_header(tr("GAME_RATING"), _glyph(Glyph.RANK))
+			_build_economy()
+		"design":
+			_section_header(tr("SHELL_DESIGN"), _glyph(Glyph.CROWN))
+			pages.store(self)
+		"rules":
+			_section_header(tr("SHELL_RULES"), _glyph(Glyph.BOOK))
+			Sections.rules(self)
+		_:
+			Home.build(self)
 
 func _build_open() -> void:
 	var title_row := _section_header(tr("SHELL_OPEN_TITLE"), _glyph(Glyph.CARDS))
@@ -1053,13 +1069,15 @@ func _fee_labels() -> Array:
 		labels.append("%s %s" % [_amount(amount), tr("LOBBY_CHIPS")])
 	return labels
 
-func _compact_amount(value: int) -> String:
+func _compact_amount(value: int, precise := false) -> String:
 	var amount := float(value)
 	var units := ["", "K", "M", "B", "T", "Q", "Qi"]
 	var unit := 0
-	while amount >= 999.95 and unit < units.size() - 1:
+	while amount >= (999.995 if precise else 999.95) and unit < units.size() - 1:
 		amount /= 1000.0
 		unit += 1
+	if precise:
+		return ("%.2f" % amount).trim_suffix("0").trim_suffix("0").trim_suffix(".") + units[unit]
 	return ("%.1f" % amount).trim_suffix(".0") + units[unit]
 
 func _amount(value: int) -> String:

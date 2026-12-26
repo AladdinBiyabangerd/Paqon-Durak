@@ -28,8 +28,12 @@ func _ready() -> void:
 		for page in ["account", "friends", "economy", "ranking", "rules", "design"]:
 			ui._show_page(page)
 			await _inspect(page)
+			if not ui._body.get_child(0).find_children("*", "Button", true, false).is_empty():
+				failures.append(page + " still has a redundant home button")
 		ui._build_settings()
 		await _inspect("settings")
+		if not ui._pinned_code.find_child("SettingsBack", true, false):
+			failures.append("Settings must return to the previous page")
 		for tab in [Lobby.Tab.OPEN, Lobby.Tab.PRIVATE]:
 			ui.select_tab(tab)
 			await _inspect(str(tab))
@@ -48,10 +52,46 @@ func _ready() -> void:
 				var key: String = "CHAT_" + reaction.to_upper() + suffix
 				if tr(key) == key:
 					failures.append(lang + ": " + key)
+	await _check_wallet()
 	for failure in failures:
 		push_error(failure)
 	print("Screens: ", checks, " resolution: ", get_window().size, " issues: ", failures.size())
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _check_wallet() -> void:
+	TranslationServer.set_locale("az")
+	ui.select_tab(Lobby.Tab.PROFILE, false)
+	ui._nickname = "Paqon_PX78RGMC"
+	ui._show_page("account")
+	var buy: Button = ui._header.find_child("BuyChips", true, false)
+	if not buy.text.is_empty() or not buy.icon or buy.icon_alignment != HORIZONTAL_ALIGNMENT_CENTER:
+		failures.append("Buy control must show a centered plus only")
+	for value in [1000, 1250000, 9876543210123456, 0, 123456789]:
+		ui.accept_data({"balance": value, "daily_claimed": true, "daily_chips": 100,
+			"vip": true, "vip_until": 3600, "server_time": 0})
+		await _inspect("wallet-" + str(value))
+		var amount: String = ui._balance.text
+		var full: String = ui._amount(value)
+		if value <= 1000 and amount != full:
+			failures.append("Small balance unnecessarily abbreviated")
+		if value == 1250000:
+			var space: float = ui._header.size.x - ui._header.get_combined_minimum_size().x + ui._balance.size.x
+			var fits: bool = ui._bold.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, ui._balance.get_theme_font_size("font_size")).x <= space
+			if amount != (full if fits else "1,25M"):
+				failures.append("Unexpected balance %s at width %s" % [amount, ui._header.size.x])
+		if ui._balance.accessibility_name != tr("SHOP_COUNT") % full:
+			failures.append("Accessible balance lost digits")
+		if ui._header.get_combined_minimum_size().x > ui._header.size.x or ui._header.get_global_rect().end.x > ui.size.x:
+			failures.append("Wallet overflow at " + amount)
+	buy.pressed.emit()
+	if ui.page != "design" or ui.pages.section != "chips":
+		failures.append("Plus did not open chip packs")
+	ui._show_page("economy")
+	ui.accept_data({"balance": 123456789, "daily_claimed": true, "daily_chips": 100})
+	await _inspect("wallet-full")
+	var expected := tr("SHOP_COUNT") % "123 456 789"
+	if not ui._body.find_children("*", "Label", true, false).any(func(label): return label.text == expected):
+		failures.append("Balance page lost the full amount")
 
 func _inspect(page: String) -> void:
 	for frame in 8:
