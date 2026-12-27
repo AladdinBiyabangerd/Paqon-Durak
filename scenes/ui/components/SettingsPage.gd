@@ -8,29 +8,10 @@ const WEB = "https://appsbackend.up.railway.app/apps/paqon-durak/"
 const PLAY = "https://play.google.com/store/account/subscriptions?sku=paqon_vip&package=az.paqon.durak"
 const EMAIL = "mailto:aladdinbiyabangerd@gmail.com?subject="
 var ui
-var previous_quit := true
-var opened := false:
-	set(value):
-		if opened == value:
-			return
-		opened = value
-		if opened:
-			previous_quit = get_tree().quit_on_go_back
-		get_tree().quit_on_go_back = false if opened else previous_quit
+var opened := false
 var previous_scroll := 0
 var message := ""
 var dialog := preload("res://scenes/ui/components/GameDialog.gd").new()
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and opened:
-		if dialog.visible:
-			dialog.dismiss()
-		else:
-			close.call_deferred()
-
-func _exit_tree() -> void:
-	if opened:
-		get_tree().quit_on_go_back = previous_quit
 
 func setup(shell) -> void:
 	ui = shell

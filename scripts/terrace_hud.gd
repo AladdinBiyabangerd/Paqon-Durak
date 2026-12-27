@@ -121,19 +121,11 @@ static func discard(board, at: Vector2, count: int) -> void:
 		Deck.draw_card(board, "", at + Vector2(i * 3, 3 - i * 4), 0.12 * (i - 1), Design.VELVET_STOCK_SCALE)
 	engraving(board, at + Vector2(-6, -47), str(count), false)
 
-static func phase(board, at: Vector2, defending: bool, timed: bool, opacity := 1.0) -> void:
-	var rect := Rect2(at - Vector2(102, 24), Vector2(204, 48))
-	var panel := Design.pearl_panel().duplicate() as StyleBoxFlat
-	panel.bg_color.a *= opacity
-	panel.border_color.a *= opacity
-	panel.shadow_color.a *= opacity
-	board.draw_style_box(panel, rect)
-	board.draw_texture_rect(Shield if defending else Sword,
-		Rect2(at - Vector2(91, 12), Vector2.ONE * 24), false, Color(Tone.accent, opacity))
-	var key := "GAME_DEFEND" if defending else "GAME_ATTACK"
-	board._label(board.tr(key), at + Vector2(-7 if timed else 12, 6), 17, Color(Tone.ink, opacity), true)
-	if timed:
-		board.draw_circle(at + Vector2(77, 0), 18, Color(Tone.accent, opacity), true, -1, true)
+static func turn_timer(board, at: Vector2, seconds: int) -> void:
+	var color: Color = Design.RED_CARD if seconds <= 5 else Tone.accent
+	board.clock_layer.draw_circle(at, Design.TURN_TIMER_RADIUS, color, true, -1, true)
+	board._clock_label(str(seconds), at + Vector2(0, Design.TIMER_FONT_SIZE / 3.0),
+		Design.TIMER_FONT_SIZE, Color.WHITE)
 
 static func rematch(board, game, at: Vector2) -> void:
 	var ready := 0

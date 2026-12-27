@@ -52,7 +52,7 @@ var online_status := ""
 var lobby := LobbyShell.new()
 var dialog := preload("res://scenes/ui/components/GameDialog.gd").new()
 var back_at_result := false
-var previous_back_quit := true
+var initial_wait := false
 var replay_button := ActionButton.new()
 var seat_controls := preload("res://scenes/ui/components/TableWaiting.gd").new()
 var result_modal := ModalShell.new()
@@ -281,12 +281,12 @@ func _smooth_table(delta: float) -> void:
 	for card in state.hand:
 		var goal := _legal_lift(card)
 		var old := float(lift_by_card.get(card, goal))
-		lift_by_card[card] = goal if lobby.reduced_motion else move_toward(old, goal, 24.0 * step)
+		lift_by_card[card] = goal if lobby.reduced_motion else move_toward(old, goal, Design.DEFENSE_LIFT * step)
 		if old != goal:
 			queue_redraw()
 
 func _legal_lift(card: String) -> float:
-	return (24.0 if state.phase == Phase.DEFEND else 9.0) if state.can_play(card) else 0.0
+	return (Design.DEFENSE_LIFT if state.phase == Phase.DEFEND else Design.PLAYABLE_LIFT) if state.can_play(card) else 0.0
 
 func _add_button(key: String, action: Callable) -> void:
 	var button: Button
@@ -409,7 +409,7 @@ func _show_action(button: Button, show_now: bool) -> void:
 		control_fades[button].kill()
 		control_fades.erase(button)
 	button.mouse_filter = Control.MOUSE_FILTER_STOP if show_now else Control.MOUSE_FILTER_IGNORE
-	if lobby.reduced_motion or state.phase in [Phase.READY, Phase.COMPLETE]:
+	if dragging or lobby.reduced_motion or state.phase in [Phase.READY, Phase.COMPLETE]:
 		button.visible = show_now
 		button.modulate.a = 1.0
 		return
@@ -430,24 +430,40 @@ func _show_action(button: Button, show_now: bool) -> void:
 		clock_layer.queue_redraw())
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and back_at_result and not dialog.visible:
-		_back_from_result.call_deferred()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		_handle_back()
 
-func _back_from_result() -> void:
-	if back_at_result and not dialog.visible:
+func _handle_back() -> void:
+	if dialog.visible:
+		dialog.cancel()
+	elif lobby.settings_page.dialog.visible:
+		lobby.settings_page.dialog.cancel()
+	elif chat.visible:
+		chat.hide()
+	elif lobby.visible:
+		if lobby.handle_back():
+			return
+		if lobby.page == "tournament" and not lobby._waiting.is_empty():
+			if lobby.cup.event.get("state") == "queue":
+				_confirm_back("QUEUE_EXIT_BODY", lobby.queue_cancelled.emit)
+		elif not lobby._room.is_empty() or not lobby._waiting.is_empty():
+			_confirm_back("WAIT_EXIT_BODY", _reset)
+		else:
+			_confirm_back("APP_EXIT_BODY", get_tree().quit)
+	elif _waiting_at_table() and initial_wait:
+		_confirm_back("WAIT_EXIT_BODY", _reset)
+	elif back_at_result:
 		_reset()
+	elif state.phase != Phase.READY:
+		match_menu.open(self)
 
-func _result_back_enabled(enabled: bool) -> void:
-	if enabled == back_at_result:
-		return
-	back_at_result = enabled
-	if enabled:
-		previous_back_quit = get_tree().quit_on_go_back
-	get_tree().quit_on_go_back = false if enabled else previous_back_quit
+func _confirm_back(message: String, action: Callable) -> void:
+	dialog.present(tr("EXIT"), tr(message), dialog.EXIT)
+	dialog.add_action(tr("CANCEL"), dialog.BACK)
+	dialog.add_action(tr("EXIT"), dialog.EXIT, action, true)
 
 func _exit_tree() -> void:
 	match_menu.reset(self)
-	_result_back_enabled(false)
 
 func _waiting_at_table() -> bool:
 	return state is OnlineMatch and not (state as OnlineMatch).rematch_id.is_empty()
@@ -492,6 +508,7 @@ func _show_rematch(view: Dictionary) -> void:
 	var game := state as OnlineMatch
 	var previous := game.seats
 	game.apply_rematch(view)
+	initial_wait = view.get("initial", false)
 	seat_controls.receive(view)
 	for player in game.seats:
 		var seat := int(player.seat)
@@ -548,7 +565,7 @@ func _sync_buttons() -> void:
 		result_modal.dismiss()
 	_sync_replay()
 	seat_controls.sync()
-	_result_back_enabled(not lobby.visible and (completed or _waiting_at_table()))
+	back_at_result = not lobby.visible and (completed or _waiting_at_table())
 	var result_controls_visible := completed and not watching
 	buttons.BACK_SETUP.visible = result_controls_visible and not result_modal.visible
 	buttons.DEAL.visible = result_controls_visible and not result_modal.visible
@@ -561,9 +578,10 @@ func _sync_buttons() -> void:
 			or (can_chat and not lobby.visible and key == "CHAT")
 			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
 			or (key == "PASS" and (_can_pass() or preview == "full"))
-			or (key == "UNDO" and not dragging and _can_undo())
+			or (key == "UNDO" and _can_undo())
 		)
 		if key in ["PASS", "TAKE", "UNDO"]:
+			show_now = show_now and not dragging
 			_show_action(button, show_now)
 		else:
 			button.visible = show_now
@@ -578,7 +596,9 @@ func _sync_buttons() -> void:
 			rect = Design.LIVE_CONTROLS[key]
 		if key in ["PASS", "TAKE", "DEAL", "BACK_SETUP"]:
 			rect.size.y = Design.action_height(self)
-		if key in ["CHAT", "DEAL", "BACK_SETUP", "PASS", "TAKE"]:
+		if key in ["PASS", "TAKE"]:
+			rect.position = _action_center(rect.size.y) - rect.size / 2.0
+		elif key in ["CHAT", "DEAL", "BACK_SETUP"]:
 			rect.position.y += extra_height
 		elif key == "UNDO":
 			rect.position.y += extra_height * 0.55
@@ -815,6 +835,8 @@ func _online_request_failed(code: String) -> void:
 func _apply_online_snapshot(view: Dictionary) -> void:
 	if not state is OnlineMatch:
 		return
+	if lobby.visible or _waiting_at_table():
+		dialog.dismiss()
 	lobby.hide()
 	var match_state := state as OnlineMatch
 	var was_your_turn := _your_turn()
@@ -1193,9 +1215,9 @@ func _hand_scale() -> float:
 	return lerpf(Design.HAND_SCALE + minf(side_space / 540.0, 0.10), Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size()) if hand_offsets.is_empty() else hand_span))
 
 func _input(event: InputEvent) -> void:
-	if back_at_result and not dialog.visible and event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_back_from_result()
+		_handle_back()
 		return
 	if dialog.visible:
 		return
@@ -1205,10 +1227,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if chat.visible or lobby.visible:
-		return
-	if event.is_action_pressed("ui_cancel") and state.phase != Phase.READY:
-		get_viewport().set_input_as_handled()
-		match_menu.open(self)
 		return
 	if event is InputEventMouseButton and event.pressed and buttons.CHAT.visible and buttons.CHAT.get_rect().has_point(to_local(event.position)):
 		return
@@ -1235,13 +1253,14 @@ func _input(event: InputEvent) -> void:
 				hint_override = ""
 		elif not held.is_empty():
 			pointer = to_local(event.position)
+			var was_dragging := dragging
 			_release_pointer()
 			held = ""
 			scanning = false
 			dragging = false
 			clock_layer.queue_redraw()
 			_update_hand_spacing(match_menu.now())
-			if _can_undo():
+			if was_dragging or _can_undo():
 				_sync_buttons()
 	elif event is InputEventMouseMotion and not held.is_empty():
 		pointer = to_local(event.position)
@@ -1254,7 +1273,8 @@ func _input(event: InputEvent) -> void:
 			scanning = false
 			dragging = true
 			lobby.feedback.play(lobby.feedback.slide)
-			_show_action(buttons.UNDO, false)
+			for key in ["UNDO", "PASS", "TAKE"]:
+				_show_action(buttons[key], false)
 			clock_layer.queue_redraw()
 
 func _scan_hand() -> void:
@@ -1582,7 +1602,7 @@ func _practice_played(phase: int) -> void:
 		state.pending_hand_index = -1
 		_sync_buttons()
 		return
-	if game.turn_phase() != Phase.RIVAL:
+	if game.turn_phase() != Phase.RIVAL or game.should_close_round():
 		state.pending_hand_index = -1
 		_sync_match_turn()
 		return
@@ -1634,7 +1654,7 @@ func _finish_practice_round(seat: int) -> void:
 
 func _sync_match_turn() -> void:
 	var match_state := state as Podkidnoy
-	if match_state.can_pass_round(match_state.attacker) and match_state.cards_at(match_state.attacker).is_empty():
+	if match_state.should_close_round():
 		_finish_practice_round(match_state.attacker)
 	if selected not in state.hand or match_state.turn_phase() == Phase.COMPLETE:
 		selected = ""
@@ -1988,10 +2008,13 @@ func _draw_profile_clock(yours: bool) -> void:
 	if yours and _your_turn():
 		if dragging or buttons.UNDO.visible or not online_status.is_empty():
 			return
-		var timer := _phase_at() + Vector2(77, 0)
-		if seconds <= 5:
-			clock_layer.draw_circle(timer, 18, Design.RED_CARD, true, -1, true)
-		_clock_label(str(seconds), timer + Vector2(0, 5), 15, Color(Color.WHITE, phase_mix))
+		var timer: Vector2 = LAYOUT.phase + Vector2(0, extra_height * 0.48)
+		for button in [buttons.PASS, buttons.TAKE]:
+			if button.visible and button.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+				timer.y = button.get_rect().get_center().y
+				timer.x = button.get_rect().end.x + Design.ACTION_GAP + Design.TURN_TIMER_RADIUS
+				break
+		Terrace.turn_timer(self, timer, seconds)
 	else:
 		var at: Vector2 = LAYOUT.rival_profile
 		if state is OnlineMatch:
@@ -2113,14 +2136,20 @@ func _draw_stock() -> void:
 	else:
 		Deck.draw_stock(self, trump, at, Design.VELVET_STOCK_ANGLE, Design.VELVET_STOCK_SCALE)
 
+func _action_center(height: float) -> Vector2:
+	var center := Design.TURN_ACTION.get_center() + Vector2(0, extra_height * 0.48)
+	var count := _display_center().size()
+	if count > 6:
+		# Leave room below the last covered pair on shorter playfields.
+		var bottom := _table_position(7, count).y + Deck.SURFACE_BOUNDS.size.y * _played_card_scale(count) / 2
+		center.y = maxf(center.y, bottom + Design.ACTION_GAP + height / 2)
+	return center
+
 func _phase_at() -> Vector2:
 	return LAYOUT.phase + Vector2(0, extra_height * 0.48 + 12 * (1.0 - smoothstep(0.0, 1.0, phase_mix)))
 
 func _draw_center(cards: Array[String]) -> void:
 	var phase := state.phase
-	if phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]:
-		if not dragging and not buttons.UNDO.visible and online_status.is_empty():
-			Terrace.phase(self, _phase_at(), phase != Phase.ATTACK, turn_deadline > 0, phase_mix)
 	var result := online_status
 	if result.is_empty() and phase == Phase.COMPLETE:
 		result = "TIMEOUT" if timed_out else "DONE"
@@ -2150,7 +2179,10 @@ func _draw_hand() -> void:
 	var phase := state.phase
 	var card_count := state.hand.size()
 	if not hint_override.is_empty():
-		_label(tr(hint_override), LAYOUT.hint + Vector2(0, extra_height * 0.72), 14, PALETTE.ink, true)
+		var hint: Vector2 = LAYOUT.hint + Vector2(0, extra_height * 0.72)
+		if buttons.PASS.visible or buttons.TAKE.visible:
+			hint.y = LAYOUT.drop.position.y - Design.SHELL_SPACING
+		_label(tr(hint_override), hint, 14, PALETTE.ink, true)
 	for i in card_count:
 		var card := state.hand[i]
 		if card == selected or card == flying_card or online_flights.has(card):

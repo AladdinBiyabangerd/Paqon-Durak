@@ -73,6 +73,11 @@ func uncovered() -> int:
 func can_pass_round(seat: int) -> bool:
 	return winner == -1 and seat == attacker and not center.is_empty() and not defending()
 
+func should_close_round() -> bool:
+	if not can_pass_round(attacker):
+		return false
+	return cards_at(attacker).is_empty() or (not collecting and cards_at(1 - attacker).is_empty())
+
 func can_take_round(seat: int) -> bool:
 	return winner == -1 and defending() and seat == 1 - attacker
 

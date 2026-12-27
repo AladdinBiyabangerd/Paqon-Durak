@@ -40,6 +40,7 @@ enum Tab { PROFILE, OPEN, PRIVATE, CREATE }
 var preferences_path := PreferencesPath
 var tab := Tab.PROFILE
 var page := ""
+var _history: Array[Dictionary] = []
 var room_code := ""
 var vibration := true
 var feedback := preload("res://scripts/game_feedback.gd").new()
@@ -249,6 +250,7 @@ func identity_changed(nickname: String) -> void:
 		refresh_balance()
 
 func select_tab(next: int, fetch := true) -> void:
+	_history.clear()
 	settings_page.opened = false
 	_checking_reward = false
 	tab = next
@@ -282,6 +284,7 @@ func show_room(view: Dictionary) -> void:
 	show()
 
 func show_cup(view: Dictionary, waiting := "") -> void:
+	_history.clear()
 	cup.event = view
 	tab = Tab.PROFILE
 	page = "tournament"
@@ -1006,10 +1009,40 @@ func _build_reward(panel: Container) -> void:
 	if not rewards.status.is_empty():
 		_label(panel, tr(rewards.status), Design.SHELL_META_SIZE, Palette.deep)
 
-func _unhandled_input(event: InputEvent) -> void:
-	if settings_page.opened and is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+func handle_back() -> bool:
+	if settings_page.opened:
 		settings_page.close()
-		get_viewport().set_input_as_handled()
+	elif not _waiting.is_empty():
+		return false
+	elif _show_invites:
+		_toggle_invites()
+	elif page == "design" and not pages.confirming.is_empty():
+		pages._tab(self, pages.section)
+	elif tab == Tab.OPEN and not _expanded_filter.is_empty():
+		_expanded_filter = ""
+		_render(false)
+	elif tab == Tab.OPEN and _show_filters:
+		_show_filters = false
+		_render(false)
+	elif tab == Tab.CREATE and _advanced_table:
+		_toggle_advanced()
+	elif not _history.is_empty():
+		var previous: Dictionary = _history.pop_back()
+		if previous.settings:
+			page = previous.page
+			tab = previous.tab
+			_render_nav()
+			settings_page.open()
+		elif previous.page.is_empty():
+			select_tab(previous.tab)
+		else:
+			_show_page(previous.page, previous.section, false)
+		_scroll.set_deferred("scroll_vertical", previous.scroll)
+	elif not page.is_empty() or (tab != Tab.PROFILE and (tab != Tab.PRIVATE or _room.is_empty())):
+		select_tab(Tab.PROFILE, false)
+	else:
+		return false
+	return true
 
 func _build_settings() -> void:
 	settings_page.open()
@@ -1103,7 +1136,12 @@ func _online_options() -> Dictionary:
 		options.deck = 36
 	return options
 
-func _show_page(next: String, shop_section := "vip") -> void:
+func _show_page(next: String, shop_section := "vip", remember := true) -> void:
+	if next.is_empty():
+		_history.clear()
+	elif remember and page != next:
+		_history.append({"tab": tab, "page": page, "section": pages.section,
+			"settings": settings_page.opened, "scroll": _scroll.scroll_vertical})
 	settings_page.opened = false
 	if next == "tournament":
 		cup.event = {}

@@ -12,7 +12,6 @@ const ACCOUNT = preload("res://assets/craft/you.svg")
 const RULES = preload("res://assets/craft/rules.svg")
 const EXIT = preload("res://assets/craft/exit.svg")
 
-var restore_back := false
 var closing := false
 var center := CenterContainer.new()
 var actions: BoxContainer
@@ -74,8 +73,6 @@ func present(title: String, message: String, emblem: Texture2D, stacked := false
 	actions.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	column.add_child(actions)
 	actions.minimum_size_changed.connect(_fit)
-	restore_back = get_tree().quit_on_go_back
-	get_tree().quit_on_go_back = false
 	show()
 	Motion.enter(panel)
 
@@ -136,8 +133,6 @@ func _link_focus() -> void:
 
 func dismiss() -> void:
 	var was_visible := visible
-	if was_visible:
-		get_tree().quit_on_go_back = restore_back
 	closing = false
 	_panel = null
 	_scroll = null
@@ -163,9 +158,8 @@ func _complete(callback: Callable) -> void:
 	if callback.is_valid():
 		callback.call()
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible:
-		_finish(cancel_action)
+func cancel() -> void:
+	_finish(cancel_action)
 
 func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):

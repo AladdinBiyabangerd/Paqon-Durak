@@ -58,6 +58,9 @@ TRANSFER_MODE,Çevirməli · Perevodnoy,Transfer · Perevodnoy,Переводн�
 PAY_FEE_SHORT,Payla · %d,Deal · %d,Раздать · %d,Dağıt · %d
 TRANSFER_SHORT,Çevirməli,Transfer,Переводной,Aktarmalı
 EXIT,Çıxış,Leave,Выйти,Çık
+APP_EXIT_BODY,Oyundan çıxmaq istəyirsən?,Quit the game?,Выйти из игры?,Oyundan çıkmak istiyor musun?
+WAIT_EXIT_BODY,Masadan ayrılmaq istəyirsən?,Leave the table?,Покинуть стол?,Masadan ayrılmak istiyor musun?
+QUEUE_EXIT_BODY,Turnir növbəsindən çıxmaq istəyirsən?,Leave the tournament queue?,Покинуть очередь на турнир?,Turnuva sırasından çıkmak istiyor musun?
 SOUND,Səs,Sound,Звук,Ses
 SOUND_ON,Səs açıqdır,Sound on,Звук включён,Ses açık
 SOUND_OFF,Səs bağlıdır,Sound off,Звук выключен,Ses kapalı
@@ -202,10 +205,10 @@ SHELL_ROOM_PREVIEW,Nümunə masa,Sample table,Пример стола,Örnek mas
 SHELL_BALANCE_PENDING,Fiş balansı hələ təsdiqlənməyib,Chip balance pending,Баланс ещё не подтверждён,Fiş bakiyesi bekleniyor
 CHAT_HELLO,"Salam, camaat!","Hey, folks!",Всем привет!,Selam millet!
 CHAT_LUCK,Əlin gətirsin!,Good luck!,Удачной раздачи!,Şansın bol olsun!
-CHAT_NICE,"Oho, nə gedişdi!",What a play!,Вот это ход!,"Vay be, iyi oynadın!"
+CHAT_NICE,"Ay da, kozırın varmış!",What a play!,Вот это ход!,"Vay be, iyi oynadın!"
 CHAT_THANKS,Çox sağ ol!,Thanks!,Спасибо!,Eyvallah!
 CHAT_CONGRATS,Halal olsun!,Well deserved!,Заслуженно!,Helal olsun!
-CHAT_AGAIN,Bir əl də vuraq?,One more hand?,Ещё по одной?,Bir el daha?
+CHAT_AGAIN,Bir əl də oynayaq?,One more hand?,Ещё по одной?,Bir el daha?
 CHAT_GOOD,Bu əl ləzzət elədi!,That was a fun one!,Вот это заруба!,Bu el çok iyiydi!
 CHAT_BYE,"Hələlik, görüşərik!",Catch you later!,До встречи!,"Hadi, görüşürüz!"
 CHAT_MUTE,Söhbəti söndür,Mute chat,Выключить чат,Sohbeti kapat
@@ -392,16 +395,16 @@ END_DISCONNECT,Bağlantı kəsildi.,Connection lost.,Связь оборвала
 CHAT_HELLO2,"Nə var, nə yox?",What’s up?,Как оно?,Ne haber?
 CHAT_HELLO3,"Salam, necəsiz?","Hey, how’s it going?","Здорово, народ!","Selam, nasılsınız?"
 CHAT_LUCK2,Uğurlar!,Let’s make it a good one!,Ни пуха!,Hadi rastgele!
-CHAT_LUCK3,Bol kozırın olsun!,Hope you get some trumps!,Пусть карта идёт!,Kozun bol olsun!
-CHAT_NICE2,"Bunu hardan çıxartdın?",Didn’t see that coming!,А вот это красиво!,Bunu beklemiyordum!
+CHAT_LUCK3,Kartın yaxşı gəlsin!,Hope you get some trumps!,Пусть карта идёт!,Kozun bol olsun!
+CHAT_NICE2,"Ay da, kozır bunda imiş!",Didn’t see that coming!,А вот это красиво!,Bunu beklemiyordum!
 CHAT_NICE3,Sən də az deyilsən ha!,"You’re good, I’ll give you that!",Ай да ход!,İyi kapattın be!
 CHAT_THANKS2,Var ol!,Cheers!,Спасибо тебе!,Sağ ol!
 CHAT_THANKS3,Ay sağ ol!,Appreciate it!,От души!,Çok sağ ol!
-CHAT_CONGRATS2,Əhsən sənə!,Hats off to you!,Сильно!,Tebrikler!
-CHAT_CONGRATS3,"Afərin, sözüm yoxdu!",Gotta hand it to you!,"Мощно, слов нет!","Helal, ne diyeyim!"
+CHAT_CONGRATS2,Yaxşı tutdun məni!,Hats off to you!,Сильно!,Tebrikler!
+CHAT_CONGRATS3,"Qəşəng oynadın!",Gotta hand it to you!,"Мощно, слов нет!","Helal, ne diyeyim!"
 CHAT_AGAIN2,"Hara gedirsən, bir əl də!",Don’t go yet. One more?,"Погоди, ещё одну!","Dur, bir el daha!"
-CHAT_AGAIN3,"Hə, təzədən paylayaq?",Deal again?,"Ну что, сдаём ещё?",Bir daha dağıtalım mı?
-CHAT_GOOD2,Əməlli oyun oldu ha!,Now that was a game!,Вот это сыграли!,Ne oyundu be!
+CHAT_AGAIN3,"Bir də oynayaq?",Deal again?,"Ну что, сдаём ещё?",Bir daha dağıtalım mı?
+CHAT_GOOD2,Oyun dediyin belə olar!,Now that was a game!,Вот это сыграли!,Ne oyundu be!
 CHAT_GOOD3,Çoxdan belə oynamırdım!,Best game in ages!,Давно так не играли!,Özlemişim böyle oyunu!
 CHAT_BYE2,"Mən qaçdım, sağ olun!",I’m off. See ya!,"Всё, мне пора!","Ben kaçtım, görüşürüz!"
 CHAT_BYE3,Qaldı gələn dəfəyə!,Till next time!,До следующей партии!,Bir dahakine artık!

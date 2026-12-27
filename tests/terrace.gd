@@ -55,6 +55,7 @@ func _ready() -> void:
 			if player is AudioStreamPlayer and player.playing:
 				await player.finished
 	else:
+		await _check_back()
 		await _check_lobby()
 		await _check_designs()
 		await _check_tables()
@@ -64,6 +65,56 @@ func _ready() -> void:
 		push_error(message)
 	print("Terrace layout ", get_viewport().get_visible_rect().size, " failures: ", failures.size())
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _back() -> void:
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+
+func _check_back() -> void:
+	if get_tree().quit_on_go_back:
+		failures.append("Android Back still quits automatically")
+	for tab in [Lobby.Tab.OPEN, Lobby.Tab.PRIVATE, Lobby.Tab.CREATE]:
+		ui.select_tab(tab, false)
+		_back()
+		if ui.tab != Lobby.Tab.PROFILE or board.dialog.visible:
+			failures.append("Back did not return home from tab %d" % tab)
+	ui._show_page("ranking")
+	ui._show_page("design")
+	_back()
+	if ui.page != "ranking":
+		failures.append("Shop lost its previous page")
+	_back()
+	_back()
+	if not board.dialog.visible or board.dialog.message_label.text != tr("APP_EXIT_BODY"):
+		failures.append("Missing exit confirmation")
+	_back()
+	await get_tree().create_timer(0.3).timeout
+	if board.dialog.visible or get_tree().quit_on_go_back:
+		failures.append("Back did not safely cancel exit")
+	ui.show_waiting("ONLINE_RECONNECTING")
+	_back()
+	if not board.dialog.visible or ui._waiting.is_empty():
+		failures.append("Waiting room was left without confirmation")
+	else:
+		board.dialog.actions.get_child(1).pressed.emit()
+		await get_tree().create_timer(0.3).timeout
+		if not ui._waiting.is_empty():
+			failures.append("Confirmed room exit did not return to lobby")
+	await _check_match_back()
+
+func _check_match_back() -> void:
+	board._start_preview("attack")
+	board.chat.open()
+	_back()
+	if board.chat.visible or board.dialog.visible:
+		failures.append("Back must only close the chat")
+	_back()
+	if not board.dialog.visible or not get_tree().paused:
+		failures.append("Back did not pause practice")
+	_back()
+	await get_tree().create_timer(0.3).timeout
+	if board.dialog.visible or get_tree().paused or ui.visible:
+		failures.append("Back did not resume practice")
+	board._reset()
 
 func _check_lobby() -> void:
 	ui.select_tab(Lobby.Tab.PROFILE, false)
@@ -130,13 +181,13 @@ func _check_lobby() -> void:
 	await _capture("settings-bottom")
 	ui._body.find_child("SET_DELETE",true,false).pressed.emit()
 	await _capture("settings-delete")
-	ui.settings_page.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_back()
+	await get_tree().create_timer(0.3).timeout
 	if ui.settings_page.dialog.visible or not ui.settings_page.opened:
 		failures.append("Back did not cancel deletion")
 	if not GuestIdentity.android_available():
 		await _check_google_settings()
-	ui.settings_page.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
-	# close() is deferred and a screenshot can resume after the idle queue flush.
+	_back()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if ui.settings_page.opened or not ui._body.has_node("CasualDeck"):
@@ -381,15 +432,18 @@ func _check_fast_play() -> void:
 		board._play_selected()
 	if game.center != ["6♥", "", "6♣", "", "6♦"] or game.can_play("7♠"):
 		failures.append("Fast throw or round limit")
-	await get_tree().create_timer(2.0).timeout
-	if game.center != ["6♥", "7♥", "6♣", "7♣", "6♦", "7♦"] or not board._can_pass():
-		failures.append("Bot failed to cover consecutive attacks")
 	game.stock.assign(["J♠", "K♥", "Q♣", "10♥", "9♣", "A♠"])
-	board._pass_attack()
+	var deadline := Time.get_ticks_msec() + 3000
+	while not game.center.is_empty() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	if game.discard != ["6♥", "7♥", "6♣", "7♣", "6♦", "7♦"] or board._can_pass():
+		failures.append("Last of three covers did not close the round automatically")
 	if not ui.reduced_motion and not board.online_flights.get("6♥", {}).has("sweep"):
 		failures.append("Missing discard sweep")
 	if not ui.reduced_motion and (not board.online_flights.has("J♠") or not board.online_flights.has("@1:0")):
 		failures.append("Missing refill animation")
+		board._reset(false)
+		return
 	elif not ui.reduced_motion and board.online_flights["9♣"].end - board.online_flights["J♠"].start > 700:
 		failures.append("Refill used opening timing")
 	if game.hand != ["9♣", "Q♣", "10♥", "K♥", "7♠", "J♠"]:
@@ -713,8 +767,66 @@ func _check_rematch() -> void:
 		failures.append("Back did not release the seat and return to lobby")
 	board._reset(false)
 
+func _check_last_cover() -> void:
+	var previous = board.state
+	for outcome in ["bot", "player", "draw", "refill", "pass"]:
+		board._reset(false)
+		var game := preload("res://scripts/podkidnoy.gd").new()
+		board.state = game
+		game.trump = "6♥"
+		game.center.assign(["Q♦"])
+		game.hand.assign(["8♥"])
+		game.opponent.assign(["K♦"])
+		game.round_limit = 1
+		game.phase = Match.Phase.RIVAL
+		if outcome == "player":
+			game.attacker = game.BOT
+			game.hand.assign(["K♦"])
+			game.opponent.assign(["8♥"])
+			game.phase = Match.Phase.DEFEND
+			board.selected = "K♦"
+			board._play_selected()
+		else:
+			if outcome == "draw":
+				game.hand.clear()
+			elif outcome == "refill":
+				game.stock.assign(["6♣","7♣","8♣","9♣","10♣","J♣"])
+			elif outcome == "pass":
+				game.opponent.append("9♣")
+				game.round_limit = 2
+			board._run_bot_turn()
+		if outcome == "pass":
+			if not board._can_pass() or game.center.size() != 2:
+				failures.append("Ordinary cover skipped pass")
+		elif outcome == "refill":
+			if game.winner != -1 or not game.center.is_empty() or game.opponent != ["J♣"] or game.hand.size() != 6:
+				failures.append("Last cover did not refill both hands")
+		elif game.winner != {"bot": game.BOT, "player": game.PLAYER, "draw": game.DRAW}[outcome] or board.buttons.PASS.visible or board.turn_deadline != 0:
+			failures.append("Last cover still waited for pass: " + outcome)
+	board._reset(false)
+	board.state = previous
+
+func _check_turn_actions() -> void:
+	for mode in ["attack", "defend", "full"]:
+		board._reset(false)
+		board._start_preview(mode)
+		var action: Button = board.buttons.TAKE if mode == "defend" else board.buttons.PASS
+		var rect := action.get_rect()
+		if not action.visible or rect.get_center().x != board.Design.LAYOUT.phase.x:
+			failures.append("Turn action not centered: " + mode)
+		if rect.end.y >= board._hand_pose(0, board.state.hand[0]).origin.y - board.Deck.SIZE.y * board._hand_scale() / 2:
+			failures.append("Turn action overlaps hand: " + mode)
+		var last: int = board.state.center.size() - 1
+		if rect.position.y < board._table_position(last).y + board.Deck.SIZE.y * board._played_card_scale() / 2:
+			failures.append("Turn action overlaps played cards: " + mode)
+		if mode == "full" and not action.disabled:
+			failures.append("Disabled pass became interactive")
+	board._reset(false)
+
 func _check_tables() -> void:
 	ui.hide()
+	_check_last_cover()
+	_check_turn_actions()
 	await _check_rematch()
 	await _check_opening()
 	await _check_online_motion()

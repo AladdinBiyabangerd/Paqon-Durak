@@ -67,11 +67,6 @@ func open() -> void:
 	else:
 		choices[0].grab_focus()
 
-func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		hide()
-
 func _grid(parent: Control, count: int) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = count
