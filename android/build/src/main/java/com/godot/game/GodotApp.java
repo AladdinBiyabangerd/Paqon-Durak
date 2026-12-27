@@ -82,12 +82,19 @@ public class GodotApp extends GodotActivity {
 	public void onCreate(Bundle savedInstanceState) {
 		SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
 		EdgeToEdge.enable(this);
+		az.paqon.durak.identity.PaqonMessagingService.acceptIntent(getIntent());
 		super.onCreate(savedInstanceState);
 
 		Godot godot = getGodot();
 		if (godot != null && godot.getDisableGodotSplash()) {
 			splashScreen.setKeepOnScreenCondition(() -> godot.getRunStatus() != Godot.RunStatus.STARTED);
 		}
+	}
+
+	@Override
+	public void onNewIntent(android.content.Intent intent) {
+		az.paqon.durak.identity.PaqonMessagingService.acceptIntent(intent);
+		super.onNewIntent(intent);
 	}
 
 	@Override

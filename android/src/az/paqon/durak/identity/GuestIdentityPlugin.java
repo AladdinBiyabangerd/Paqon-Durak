@@ -39,6 +39,31 @@ import java.util.Map;
 import java.util.Set;
 
 public final class GuestIdentityPlugin extends GodotPlugin {
+    @Override
+    public void onMainResume() {
+        PaqonMessagingService.foreground = true;
+    }
+
+    @Override
+    public void onMainPause() {
+        PaqonMessagingService.foreground = false;
+    }
+
+    @UsedByGodot
+    public void enableInvites() {
+        runOnUiThread(() -> PaqonMessagingService.setup(getActivity()));
+    }
+
+    @UsedByGodot
+    public String deviceToken() {
+        return PaqonMessagingService.token;
+    }
+
+    @UsedByGodot
+    public String consumeInvite() {
+        return PaqonMessagingService.consume();
+    }
+
     private static final int PICK_PHOTO = 4291;
 
     @UsedByGodot

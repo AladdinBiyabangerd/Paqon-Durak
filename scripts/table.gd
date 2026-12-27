@@ -54,6 +54,7 @@ var dialog := preload("res://scenes/ui/components/GameDialog.gd").new()
 var back_at_result := false
 var previous_back_quit := true
 var replay_button := ActionButton.new()
+var seat_controls := preload("res://scenes/ui/components/TableWaiting.gd").new()
 var result_modal := ModalShell.new()
 var cup_round := 0
 var lobby_api := OnlineConnection.new()
@@ -143,7 +144,7 @@ func _ready() -> void:
 		hint_override = "ONLINE_BAD_MOVE")
 	online.rematch_received.connect(_show_rematch)
 	online.tournament_received.connect(_tournament_event)
-	online.lobby_received.connect(_show_private_lobby)
+	online.lobby_received.connect(_show_waiting_table)
 	online.request_failed.connect(_online_request_failed)
 	for option in ENTRY_FEES:
 		_add_button(option, _select_rule.bind(option))
@@ -179,6 +180,8 @@ func _ready() -> void:
 	replay_button.pressed.connect(_confirm_replay)
 	add_child(result_modal)
 	add_child(dialog)
+	add_child(seat_controls)
+	lobby.members.invitation.connect(_receive_invite)
 	result_modal.z_index = 20
 	result_modal.coin_landed.connect(func(): lobby.feedback.play(lobby.feedback.chips))
 	result_modal.replay_requested.connect(_deal_or_restart)
@@ -460,9 +463,6 @@ func _sync_replay() -> void:
 		result_modal.replay.disabled = online.pending
 		return
 	if not game.rematch_ready:
-		replay_button.set_content(tr("REPLAY"), ModalShell.PLAY_ICON)
-		replay_button.size = result_modal.replay.size
-		replay_button.position = result_modal.position + result_modal.replay.position
 		replay_button.disabled = online.pending
 		replay_button.show()
 
@@ -492,6 +492,7 @@ func _show_rematch(view: Dictionary) -> void:
 	var game := state as OnlineMatch
 	var previous := game.seats
 	game.apply_rematch(view)
+	seat_controls.receive(view)
 	for player in game.seats:
 		var seat := int(player.seat)
 		if player.role == "empty":
@@ -546,6 +547,7 @@ func _sync_buttons() -> void:
 	elif not _waiting_at_table():
 		result_modal.dismiss()
 	_sync_replay()
+	seat_controls.sync()
 	_result_back_enabled(not lobby.visible and (completed or _waiting_at_table()))
 	var result_controls_visible := completed and not watching
 	buttons.BACK_SETUP.visible = result_controls_visible and not result_modal.visible
@@ -771,7 +773,26 @@ func _receive_portrait(view: Dictionary) -> void:
 		seat_faces[seat] = lobby.portrait.remote(view)
 		queue_redraw()
 
-func _show_private_lobby(view: Dictionary) -> void:
+func _receive_invite(id: String, sender: String) -> void:
+	if online.active or not lobby.visible or dialog.visible or GuestIdentity.changing:
+		return
+	if sender.is_empty():
+		lobby._send("invite", id)
+		return
+	dialog.present(tr("ROOM_INVITE"), tr("INVITE_BODY") % sender, lobby._glyph(lobby.Glyph.PEOPLE))
+	dialog.add_action(tr("CANCEL"), dialog.BACK)
+	dialog.add_action(tr("LOBBY_JOIN"), ModalShell.PLAY_ICON, lobby._send.bind("invite", id), true)
+
+func _show_waiting_table(view: Dictionary) -> void:
+	if view.has("ready"):
+		view.initial = true
+		view.seats = []
+		for i in view.occupied.size():
+			var role := "ready" if view.ready[i] else "waiting"
+			view.seats.append({"seat":i, "role":role if view.occupied[i] else "empty",
+				"nickname":view.nicknames[i], "card_count":0})
+		_show_rematch(view)
+		return
 	for seat in view.occupied.size():
 		if not view.occupied[seat]:
 			seat_faces.erase(seat)
@@ -786,8 +807,10 @@ func _online_request_failed(code: String) -> void:
 	if code == "entry_unavailable" and online.active and lobby.visible:
 		lobby.show_error("LOBBY_ENTRY_UNAVAILABLE")
 		return
+	var invited := online._kind == "invite"
 	_reset()
-	lobby.show_error("LOBBY_ENTRY_UNAVAILABLE" if code == "entry_unavailable" else "LOBBY_ROOM_UNAVAILABLE")
+	lobby.show_error({"entry_unavailable":"LOBBY_ENTRY_UNAVAILABLE", "confirmation_timeout":"SEAT_TIMEOUT",
+		"update_required":"SEAT_UPDATE"}.get(code, "SEAT_CLOSED" if invited else "LOBBY_ROOM_UNAVAILABLE"))
 
 func _apply_online_snapshot(view: Dictionary) -> void:
 	if not state is OnlineMatch:
@@ -1810,7 +1833,6 @@ func _draw_velvet() -> void:
 	var edge := Design.HEIGHT + extra_height - 94
 	draw_rect(Rect2(-side_space, edge, hand_width, 94), Design.VELVET_TABLE_SURFACE)
 	draw_line(Vector2(-side_space, edge), Vector2(Design.WIDTH + side_space, edge), Design.PAPER_EDGE, 3.0)
-	MemberStyle.table(self)
 	var badge := Design.TOP_BET
 	draw_style_box(Craft.panel(false), badge)
 	var center := badge.get_center()
@@ -1867,8 +1889,11 @@ func _online_seat_origin(seat: int) -> Vector2:
 	var match_state := state as OnlineMatch
 	if seat < 0 or match_state.seats.is_empty():
 		return LAYOUT.rival_cards
-	return Terrace.seat_origin(seat, match_state.seat, match_state.seats.size(),
+	var at := Terrace.seat_origin(seat, match_state.seat, match_state.seats.size(),
 		hand_width, Design.HEIGHT + extra_height)
+	if _waiting_at_table() and seat != match_state.seat and match_state.seats.size() > 2:
+		at.y = Design.ONLINE_SEAT_ROWS[int(at.y > Design.ONLINE_SEAT_ROWS[0])]
+	return at
 
 func _clock_seconds(deadline: int) -> int:
 	var remaining := maxi(0, deadline - match_menu.now())
@@ -1899,7 +1924,9 @@ func _draw_online_seat(view: Dictionary) -> void:
 	if role == "finished":
 		label = tr("ONLINE_FINISHED")
 	if role == "empty":
-		label = tr("REPLAY_OPEN" if _waiting_at_table() else "LOBBY_EMPTY")
+		if _waiting_at_table() and not result_modal.visible:
+			return
+		label = tr("LOBBY_EMPTY")
 	Terrace.seat(self, at, portrait, label, _visible_count(seat, int(view.card_count)), active,
 		role, local, rivals <= 3, seat_faces.get(seat), view.get("bot", false))
 
@@ -2196,13 +2223,13 @@ func _run_checks() -> void:
 			return
 		dialog.actions.get_child(0).pressed.emit()
 		if dialog.closing:
-			await dialog.visibility_changed
+			await dialog.dismissed
 		if not _expect(not dialog.visible and not lobby.visible, "Cancel must stay at the table"):
 			return
 		_show_rules()
 		dialog.actions.get_child(0).pressed.emit()
 		if dialog.closing:
-			await dialog.visibility_changed
+			await dialog.dismissed
 		if not _expect(not dialog.visible, "Close rules"):
 			return
 	_check_deal_sizes()
@@ -2308,8 +2335,10 @@ func _verify_match_controls() -> bool:
 	var stake := LobbyShell.BetStepper.new()
 	add_child(stake)
 	stake.set_state(0, 1000)
-	stake.plus.pressed.emit()
-	stake.plus.pressed.emit()
+	for expected in [100, 500, 1000]:
+		stake.plus.pressed.emit()
+		if not _expect(stake.value == expected, "Small table tiers"):
+			return false
 	var limit_ok := stake.value == 1000 and stake.plus.disabled
 	stake.set_state(1000000, 10000000)
 	stake.plus.pressed.emit()

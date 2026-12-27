@@ -18,9 +18,13 @@ func build(ui) -> void:
 			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
 		return
 	var prize = ui.Sections.banner(ui, "CUP_PRIZE", "", ui.Art.CROWN)
-	ui._stat(prize, tr("DIAMOND_COUNT") % ui._amount(int(rules.prize)), ui.Glyph.ALMAZ, ui.Palette.panel, ui.Palette.deep)
+	var payout = ui._line(prize)
+	payout.add_child(ui._icon(ui._glyph(ui.Glyph.ALMAZ), ui.Palette.panel))
+	var amount = ui._label(payout, tr("DIAMOND_COUNT") % ui._amount(int(rules.prize)),
+		Design.SHELL_TITLE_SIZE, ui.Palette.deep, ui._bold)
+	amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var stages = ui._card(ui._body)
-	ui._emblem_title(stages, tr("CUP_RULES"), ui.Glyph.CARDS, ui.Palette.tint)
+	ui._label(stages, tr("CUP_RULES"), Design.SHELL_BODY_SIZE, ui.Palette.brand, ui._bold).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stages(ui, stages, int(event.get("round", 0)))
 	if not ui._waiting.is_empty():
 		if state == "queue":
@@ -43,22 +47,33 @@ func build(ui) -> void:
 	if not rules.active:
 		ui._label(info, tr("CUP_ENTRY") % entry, Design.SHELL_BODY_SIZE, ui.Palette.ink, ui._bold)
 	if not rules.active and ui._diamond_balance < int(rules.entry):
+		var missing := int(rules.entry) - int(ui._diamond_balance)
+		ui._label(info, tr("CUP_MISSING") % missing, Design.SHELL_META_SIZE, ui.Palette.deep)
+		if ui._profile.get("first_daily_diamond", false) and not ui._profile.get("daily_claimed", false):
+			_action(ui, tr("FIRST_BONUS") % int(ui._profile.daily_chips), ui.Glyph.ALMAZ, ui._request_data.bind("bonus"))
+			return
 		_action(ui, tr("CUP_BUY"), ui.Glyph.ALMAZ, ui._show_page.bind("design", "diamonds"))
 	else:
 		var title := tr("CUP_RETURN") if rules.active else tr("CUP_JOIN") % entry
 		_action(ui, title, ui.Glyph.PLAY, _join.bind(ui, rules))
 
 func _stages(ui, panel, current: int) -> void:
+	var line = ui._line(panel)
 	for index in ROUNDS.size():
-		var row = ui._line(panel)
+		var step := VBoxContainer.new()
+		step.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if index == 0:
+			step.size_flags_stretch_ratio = 1.35
+		line.add_child(step)
 		var active := index + 1 == current
 		var ink: Color = ui.Palette.deep if active else ui.Palette.muted
+		var row = ui._line(step)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		ui._stat(row, str(8 >> index), ui.Glyph.PEOPLE, ui.Palette.tint, ink)
-		var title = ui._label(row, tr(ROUNDS[index]), Design.SHELL_BODY_SIZE, ink, ui._bold if active else null)
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if active:
-			row.add_child(ui._icon(ui._glyph(ui.Glyph.PLAY), ui.Palette.panel))
+			row.add_child(ui._icon(ui._glyph(ui.Glyph.PLAY), ui.Palette.panel, ui.LobbyTheme.SMALL_ICON))
+		var title = ui._label(step, tr(ROUNDS[index]), Design.SHELL_BODY_SIZE, ink, ui._bold if active else null)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _status(ui, state: String) -> void:
 	var text := tr(ui._waiting) if state == "connecting" else tr("CUP_" + state.to_upper())

@@ -42,11 +42,3 @@ static func ornament(canvas: CanvasItem, center: Vector2, radius: float, item: S
 	canvas.draw_polyline(points, Design.PAPER, 1.5, true)
 	canvas.draw_circle(center, radius * 0.36, Design.CARD_BACK_SHADE, true, -1, true)
 	canvas.draw_circle(center, radius * 0.20, Design.PAPER_EDGE, true, -1, true)
-
-static func table(canvas: CanvasItem) -> void:
-	var item := choice("table")
-	if item.is_empty():
-		return
-	for i in 16:
-		var pos := Design.VELVET_TABLE_CENTER + Vector2.RIGHT.rotated(i * TAU / 16) * Design.VELVET_TABLE_RADII * 0.88
-		ornament(canvas, pos, 8, item)

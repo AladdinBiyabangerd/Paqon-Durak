@@ -19,11 +19,19 @@ func _ready() -> void:
 	var game := Game.instantiate()
 	add_child(game)
 	ui = game.board.lobby
+	if "--catalog" in OS.get_cmdline_user_args():
+		for connection in ui.data_requested.get_connections():
+			ui.data_requested.disconnect(connection.callable)
+		await get_tree().process_frame
+		await get_tree().process_frame
 	for lang in Lobby.LANGUAGES:
 		TranslationServer.set_locale(lang)
 		ui._update_header()
 		ui._render_nav()
 		ui.select_tab(Lobby.Tab.PROFILE, false)
+		if "--catalog" in OS.get_cmdline_user_args():
+			await _catalog()
+			continue
 		if "--diamonds" in OS.get_cmdline_user_args():
 			await _diamonds(game.board)
 			continue
@@ -61,8 +69,99 @@ func _ready() -> void:
 	print("Screens: ", checks, " resolution: ", get_window().size, " issues: ", failures.size())
 	get_tree().quit(0 if failures.is_empty() else 1)
 
+func _catalog_fixture() -> void:
+	var prices := {"weekly":"1,69", "monthly":"4,29", "quarterly":"11,99", "yearly":"39,99",
+		"chips_5000":"1,69", "chips_25000":"6,79", "chips_100000":"19,99",
+		"diamonds_55":"1,69", "diamonds_165":"4,29", "diamonds_560":"13,59",
+		"diamonds_1900":"42,49", "diamonds_6800":"135,99", "scene_venesiya":"3,49", "back_venesiya":"2,49"}
+	var shop := {"code":"PQ7K4M2R8X3A", "items":{}, "owned":["scene_goygol","back_seki","frame_goygol"],
+		"equipped":{"scene":"scene_goygol","back":"back_seki","frame":"frame_goygol"}}
+	var costs := {"scene":[15000,25000,35000,0], "back":[12000,18000,25000,0], "frame":[5000,10000,15000,25000]}
+	for slot in costs:
+		var cities := ["goygol","seki","istanbul","venesiya"]
+		for i in cities.size():
+			shop.items[slot + "_" + cities[i]] = {"slot":slot, "cost":costs[slot][i], "vip":false}
+	for slot in ["frame","back"]:
+		shop.items[slot + "_royal"] = {"slot":slot, "cost":0, "vip":true}
+	shop.items.frame_star = {"slot":"frame", "cost":300, "vip":false}
+	var products := {"paqon_vip":true}
+	for key in prices:
+		ui.members.prices[key] = prices[key] + " ₼"
+		if key.contains("_"):
+			products[key] = int(key.get_slice("_", 1))
+	ui._nickname = "Aysel"
+	ui.accept_data({"balance":35000, "diamonds":55, "chips_per_diamond":50, "shop":shop,
+		"products":products, "tournament":{"entry":10, "size":8, "fee":8, "prize":72, "active":false}})
+
+func _catalog() -> void:
+	_catalog_fixture()
+	GuestIdentity.provider = "google"
+	ui.pages.slot = "scene"
+	ui.page = "design"
+	for section in ["vip", "chips", "diamonds", "style"]:
+		ui.pages._tab(ui, section)
+		await _inspect(section)
+		if section == "diamonds":
+			if ui._body.find_child("diamonds_55", true, false).disabled:
+				failures.append("Available pack disabled")
+			if ui._body.find_child("Exchange", true, false):
+				failures.append("Exchange must only be available under chips")
+		if section == "chips":
+			ui._body.find_child("Exchange", true, false).pressed.emit()
+			await _inspect("exchange")
+			if ui.members.api.active or ui._body.find_child("chips_5000", true, false):
+				failures.append("Exchange must show only the confirmation panel")
+			ui.pages._choose(ui, 5)
+			var caption: String = ui._body.find_child("Exchange", true, false).accessibility_name
+			if not caption.contains("250") or ui.members.api.active:
+				failures.append("Exchange total incorrect")
+			ui._body.get_child(-1).pressed.emit()
+			if ui.pages.section != "chips" or not ui._body.find_child("chips_5000", true, false) or ui.members.api.active:
+				failures.append("Cancel must return to chip packs without spending diamonds")
+	ui._body.find_child("Category_back", true, false).pressed.emit()
+	await _inspect("back")
+	ui._body.find_child("Category_frame", true, false).pressed.emit()
+	await _inspect("frame")
+	ui._body.find_child("frame_seki", true, false).pressed.emit()
+	await _inspect("confirm-style")
+	if not ui._body.find_child("frame_seki", true, false).accessibility_name.contains(tr("STYLE_CONFIRM")):
+		failures.append("Purchase confirmation not visible")
+	ui._body.find_child("Category_scene", true, false).pressed.emit()
+	if not ui.pages.confirming.is_empty() or ui.members.api.active:
+		failures.append("Category change retained or submitted a purchase")
+	GuestIdentity.provider = ""
+	ui.pages._tab(ui, "diamonds")
+	await _inspect("guest")
+	if not ui._body.find_child("diamonds_55", true, false).disabled:
+		failures.append("Guest checkout enabled")
+	await _social_and_tables()
+
+func _social_and_tables() -> void:
+	ui.members.friends = [{"code":"AZ7K9B4X6L2P","nickname":"Murad","state":"received","room":""},
+		{"code":"TK8F5S7N3M6Z","nickname":"Elçin","state":"friend","room":"A7K9B4"}]
+	for page in ["friends", "tournament", "rules"]:
+		ui.page = page
+		ui._render_nav()
+		ui._render()
+		await _inspect(page)
+	ui._settings.merge({"entry":1000, "players":4, "deck":36, "speed":"normal", "mode":"podkidnoy", "throw":"all"}, true)
+	ui._room_type = "public_create"
+	ui.select_tab(Lobby.Tab.CREATE, false)
+	await _inspect("create")
+	var original: Dictionary = ui._online_options()
+	ui._body.find_child("AdvancedTable", true, false).pressed.emit()
+	await _inspect("advanced-table")
+	if not ui._advanced_table or ui._online_options() != original:
+		failures.append("Expanding settings changed table options")
+	ui._body.find_child("AdvancedTable", true, false).pressed.emit()
+	if ui._advanced_table or ui._online_options() != original:
+		failures.append("Collapsing settings changed table options")
+	ui._show_filters = true
+	ui.select_tab(Lobby.Tab.OPEN, false)
+	await _inspect("filters")
+
 func _diamonds(board) -> void:
-	var profile := {"balance": 1250000, "diamonds": 12550, "chips_per_diamond": 1000,
+	var profile := {"balance": 1250000, "diamonds": 12550, "chips_per_diamond": 50,
 		"tournament": {"entry": 10, "size": 8, "fee": 8, "prize": 72, "active": false},
 		"products": {}, "vip": true, "vip_until": 3600, "server_time": 0}
 	ui._nickname = "Paqon_PX78RGMC"
@@ -84,6 +183,16 @@ func _diamonds(board) -> void:
 	board._tournament_event({"state": "champion", "round": 3, "prize": 72})
 	ui.accept_data(profile)
 	await _inspect("champion")
+	profile.diamonds = 9
+	profile.daily_chips = 100
+	profile.first_daily_diamond = true
+	profile.daily_claimed = false
+	ui._show_page("tournament")
+	ui.accept_data(profile)
+	await _inspect("first-bonus")
+	if ui._footer.get_node("TournamentAction").accessibility_name != tr("FIRST_BONUS") % 100:
+		failures.append("First daily bonus unavailable before first tournament")
+	profile.first_daily_diamond = false
 	profile.diamonds = 0
 	ui._show_page("tournament")
 	ui.accept_data(profile)
@@ -91,8 +200,17 @@ func _diamonds(board) -> void:
 	if ui.pages.section != "diamonds":
 		failures.append("Insufficient funds must lead to diamonds")
 	profile.diamonds = 12550
+	var amounts := [55, 165, 560, 1900, 6800]
+	var prices := ["1,69", "4,29", "13,59", "42,49", "135,99"]
+	for i in amounts.size():
+		var key := "diamonds_" + str(amounts[i])
+		profile.products[key] = amounts[i]
+		ui.members.prices[key] = prices[i] + " ₼"
 	ui.accept_data(profile)
 	await _inspect("diamonds")
+	ui._scroll.scroll_vertical = 9999
+	await _inspect("diamond-packs")
+	ui.pages._tab(ui, "chips")
 	ui._body.find_child("Exchange", true, false).pressed.emit()
 	await _inspect("confirm")
 	if ui.pages.confirming != "exchange" or ui.members.api.active:

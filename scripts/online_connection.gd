@@ -139,12 +139,12 @@ func _process(_delta: float) -> void:
 	if not _socket_started and _connect_until == 0:
 		return
 	socket.poll()
+	while socket.get_available_packet_count() > 0 and active:
+		var value: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
+		if value is Dictionary:
+			_handle_message(value)
 	match socket.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
-			while socket.get_available_packet_count() > 0 and active:
-				var value: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
-				if value is Dictionary:
-					_handle_message(value)
 			if active and _socket_started:
 				_poll_health(now)
 		WebSocketPeer.STATE_CLOSED:
@@ -193,7 +193,9 @@ func _handle_message(value: Dictionary) -> void:
 			pending = false
 			rematch_received.emit(value)
 		"lobby":
-			pending = timing.command_sent >= 0
+			_resume_id = str(value.get("match_id", ""))
+			timing.clear_command()
+			pending = false
 			lobby_received.emit(value)
 		"waiting":
 			status_changed.emit("ONLINE_WAITING")
@@ -280,7 +282,7 @@ func _open(endpoint: String, token: String) -> void:
 		var headers := socket.handshake_headers
 		headers.append("X-Paqon-Thumbnail: " + thumbnail)
 		socket.handshake_headers = headers
-	var query := "?portraits=1&heartbeat=1&rematch=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
+	var query := "?confirm=1&portraits=1&heartbeat=1&rematch=1&deck=%d&speed=%s" % [_options.deck, _options.speed]
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]
@@ -291,6 +293,9 @@ func _open(endpoint: String, token: String) -> void:
 		query += "&new=1"
 	elif not _resume_id.is_empty():
 		query += "&resume=" + _resume_id.uri_encode()
+	# Older servers auto-deal on join. Never fall back to that protocol for a paid seat.
+	if _kind not in ["watch", "tournament"]:
+		endpoint += "/ready"
 	if socket.connect_to_url(endpoint + query) != OK:
 		_retry()
 	else:

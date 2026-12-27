@@ -69,6 +69,8 @@ func _on_identity_result(account_uid: String, account_name: String, account_prov
 	uid = account_uid
 	nickname = account_name
 	provider = account_provider
+	if _android and _android.has_method("enableInvites"):
+		_android.enableInvites()
 	ready_for_online_play.emit(uid, nickname)
 
 func pick_photo() -> void:
@@ -131,3 +133,9 @@ func app_version() -> String:
 		return _android.appVersion()
 	var version := str(ProjectSettings.get_setting("application/config/version",""))
 	return "1.0" if version.is_empty() else version
+
+func invite_token() -> String:
+	return _android.deviceToken() if _android and _android.has_method("deviceToken") else ""
+
+func consume_invite() -> String:
+	return _android.consumeInvite() if _android and _android.has_method("consumeInvite") else ""

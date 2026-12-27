@@ -1,5 +1,6 @@
 extends RefCounted
 
+const AvatarRim = preload("res://scenes/ui/components/AvatarFrame.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const P = ThemeKit.Palette
@@ -84,6 +85,7 @@ func build() -> void:
 	cover.add_child(frame)
 	preview = ui._icon(ui.portrait.texture(draft),P.panel,120)
 	frame.add_child(preview)
+	AvatarRim.attach(preview, 60)
 	title = ui._single_line(cover,_name(),P.brand)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

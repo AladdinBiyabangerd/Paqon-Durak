@@ -2,10 +2,16 @@ extends Node
 
 signal changed
 signal refresh_profile
+signal invitation(id: String, sender: String)
 const Connection = preload("res://scripts/online_connection.gd")
 const Style = preload("res://scripts/member_style.gd")
 var api := Connection.new()
 var billing := Connection.new()
+var devices := Connection.new()
+var registered_token := ""
+var pending_token := ""
+var next_check := 0
+var retry_device := 0
 var plugin: Object
 var prices := {}
 var friends := []
@@ -24,6 +30,9 @@ var exchange_item := ""
 func _ready() -> void:
 	add_child(api)
 	add_child(billing)
+	add_child(devices)
+	devices.economy_received.connect(func(_data: Dictionary): registered_token = pending_token)
+	devices.economy_failed.connect(func(_error_key: String): retry_device = Time.get_ticks_msec() + 30000)
 	api.economy_received.connect(_response)
 	api.economy_failed.connect(_error)
 	billing.economy_received.connect(_billing_response)
@@ -38,6 +47,9 @@ func _ready() -> void:
 func reset() -> void:
 	api.stop()
 	billing.stop()
+	devices.stop()
+	registered_token = ""
+	retry_device = 0
 	orders.clear()
 	exchange_ids.clear()
 	friends.clear()
@@ -93,6 +105,8 @@ func _response(data: Dictionary) -> void:
 
 func _error(key: String) -> void:
 	status = "FRIEND_MISSING" if action == "search" else key
+	if action == "invite" and key == "ECONOMY_UNAVAILABLE":
+		status = "SEAT_RETRY"
 	found = ""
 	changed.emit()
 
@@ -149,3 +163,18 @@ func _billing_failed(_key: String) -> void:
 	status = "SHOP_UNAVAILABLE"
 	changed.emit()
 	_next()
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	if now < next_check or not GuestIdentity.android_available():
+		return
+	next_check = now + 500
+	if GuestIdentity.changing or GuestIdentity.uid.is_empty() or GuestIdentity.uid != account_uid:
+		return
+	var token := GuestIdentity.invite_token()
+	if not devices.active and not token.is_empty() and token != registered_token and now >= retry_device:
+		pending_token = token
+		devices.start("community", {"action":"device", "code":token})
+	var invite := GuestIdentity.consume_invite().split("|", true, 1)
+	if invite[0].length() == 36:
+		invitation.emit(invite[0], invite[1] if invite.size() > 1 else "")

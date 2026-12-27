@@ -147,6 +147,7 @@ OFFLINE_ENTRY,Yerli oyun haqqı,Local entry fee,Взнос за местную �
 ECONOMY_TITLE,Bonuslar,Bonuses,Бонусы,Bonuslar
 ECONOMY_BALANCE,%d fiş,%d chips,Фишки · %d,%d fiş
 ECONOMY_CLAIMED,Bugünkü bonus alınıb,Daily bonus collected,Бонус получен,Günlük bonus alındı
+FIRST_BONUS,Bonus · %d fiş + 1 Almaz,Bonus · %d chips + 1 diamond,Бонус · %d фиш. + 1 алм.,Bonus · %d fiş + 1 Elmas
 ECONOMY_BONUS,Gündəlik bonus · +%d fiş,Daily bonus · +%d chips,Бонус дня · +%d фиш.,Günlük bonus · +%d fiş
 ECONOMY_WEEKLY,Həftəlik,Weekly,За неделю,Haftalık
 ECONOMY_OVERALL,Ümumi,All time,За всё время,Genel
@@ -163,7 +164,7 @@ SHELL_GUEST,Qonaq,Guest,Гость,Misafir
 SHELL_QUICK,Sürətli oyun,Quick play,Быстрая игра,Hızlı oyun
 SHELL_QUICK_INFO,2 oyunçu · Giriş pulsuz,2 players · Free entry,2 игрока · Бесплатно,2 oyuncu · Ücretsiz
 SHELL_FRIENDS,Dostlar,Friends,Друзья,Dostlar
-SHELL_DESIGN,Mağaza və VIP,Shop & VIP,Магазин и VIP,Mağaza ve VIP
+SHELL_DESIGN,Mağaza,Shop,Магазин,Mağaza
 SHELL_ACTIVE_THEME,Aktiv masa görünüşü,Current table,Текущий стол,Etkin masa
 SHELL_ACTIVE_DECK,Aktiv kart dizaynı,Current deck,Текущая колода,Etkin deste
 SHELL_DECK_NAME,Şəbəkəli kartlar,Shabaka cards,Карты «Шебеке»,Şebekeli kartlar
@@ -184,6 +185,7 @@ SHELL_COPIED,Kod kopyalandı,Code copied,Скопировано,Kod kopyalandı
 SHELL_ROOM_TYPE,Otaq tipi,Room type,Тип комнаты,Oda türü
 SHELL_TRAINING_SHORT,Pulsuz məşq,Practice,Тренировка,Pratik
 TABLE_FEE,Bankdan 10% komissiya,10% fee on the pot,Комиссия 10% от банка,Toplamdan %10 komisyon
+BET_SUGGESTED,Tövsiyə · %s,Recommended · %s,Рекомендуем · %s,Önerilen · %s
 SHELL_BET,Giriş haqqı,Entry fee,Взнос,Giriş ücreti
 SHELL_PLAYERS,Oyunçu sayı,Players,Игроки,Oyuncular
 SHELL_START,Oyunu başlat,Start game,Начать игру,Oyunu başlat
@@ -231,11 +233,11 @@ SHOP_UNAVAILABLE,Google Play alışını yoxlamaq mümkün olmadı. Yenidən cə
 SHOP_LOGIN_HINT,Alış üçün Google hesabına daxil ol.,Sign in with Google to buy.,Для покупки войди через Google.,Satın almak için Google ile giriş yap.
 RANK_START,İlk qələbəni sən yazdır!,Grab that first win!,Кто первым возьмёт партию?,İlk galibiyet senin olsun!
 FRIEND_FIRST,Dostunun kodunu yuxarıda yaz.,Enter a friend’s code above.,Введи код друга выше.,Yukarıya arkadaşının kodunu yaz.
-SHOP_PRICE_HINT,Qiymətlər Google Play-ə qoşulduqda görünəcək.,Prices will appear when Google Play connects.,Цены появятся при подключении к Google Play.,Google Play’e bağlanınca fiyatlar görünür.
+SHOP_PRICE_HINT,Qiymətlər üçün Google Play-ə qoşul.,Connect to Google Play for prices.,Для цен подключись к Google Play.,Fiyatlar için Google Play’e bağlan.
 SHOP_COUNT,%s fiş,%s chips,%s фиш.,%s fiş
 VIP_TITLE,Paqon VIP,Paqon VIP,Paqon VIP,Paqon VIP
 VIP_PERKS,Gündə 500 fiş · 2× reklam mükafatı · özəl dizaynlar və emojilər,500 chips daily · 2× ad rewards · Exclusive styles and emoji,500 фишек в день · 2× награды за рекламу · Особые стили и эмодзи,Günde 500 fiş · 2× reklam ödülü · Özel tasarımlar ve emojiler
-VIP_RENEWS,Abunəlik ləğv edilənədək seçilmiş dövrün sonunda avtomatik yenilənir. Google Play-də istənilən vaxt ləğv edə bilərsiniz.,Your subscription renews automatically at the end of each period until canceled. Cancel anytime in Google Play.,Подписка продлевается автоматически в конце каждого периода до отмены. Отменить её можно в Google Play в любое время.,Abonelik iptal edilene kadar her dönem sonunda otomatik yenilenir. Google Play’de istediğiniz zaman iptal edebilirsiniz.
+VIP_RENEWS,Hər dövr avtomatik yenilənir. Abunəliyi Google Play-də istənilən vaxt ləğv et.,Renews automatically each period. Cancel anytime in Google Play.,Автопродление в конце каждого периода. Отмена в Google Play в любое время.,Her dönem otomatik yenilenir. Google Play’de dilediğin zaman iptal et.
 VIP_ACTIVE,VIP %02d.%02d.%04d tarixinədək aktivdir.,VIP active until %02d.%02d.%04d.,VIP до %02d.%02d.%04d.,VIP %02d.%02d.%04d tarihine kadar etkin.
 VIP_MANAGE,Abunəliyi idarə et,Manage plan,Подписка,Aboneliği yönet
 VIP_WEEKLY,Həftəlik,Weekly,Неделя,Haftalık
@@ -252,19 +254,24 @@ STYLE_VENESIYA,Venesiya,Venice,Венеция,Venedik
 STYLE_FREE,Pulsuz,Free,Бесплатно,Ücretsiz
 STYLE_ACTIVE,Seçilib,Selected,Выбрано,Seçili
 STYLE_BACK,Kart arxalığı,Card back,Рубашка карт,Kart arkası
-STYLE_TABLE,Masa naxışı,Table pattern,Узор стола,Masa deseni
 STYLE_FRAME,Avatar çərçivəsi,Avatar frame,Рамка аватара,Avatar çerçevesi
 STYLE_STAR,Səkkizguşə,Eight-point star,Звезда,Sekiz köşe
 STYLE_ROYAL,Saray,Palace,Дворец,Saray
 STYLE_USE,Seç,Equip,Выбрать,Kullan
-STYLE_RESET,Standarta qayıt,Reset,Сбросить,Sıfırla
+STYLE_RESET,Sıfırla,Reset,Сбросить,Sıfırla
 STYLE_CONFIRM,Alışı təsdiqlə,Confirm purchase,Купить,Satın al
 MEMBER_WAIT,Gözləyin…,Please wait…,Подождите…,Bekleyin…
-FRIEND_HINT,12 simvolluq dost kodu,12-character friend code,Код друга из 12 символов,12 karakterli arkadaş kodu
-FRIEND_SEARCH,Kodla axtar,Find by code,Найти по коду,Kodla ara
+FRIEND_HINT,Dost kodu · 12 simvol,12-character code,Код друга · 12 знаков,12 karakterli kod
+FRIEND_SEARCH,Axtar,Search,Найти,Ara
 FRIEND_CODE,Kodum · %s,My code · %s,Мой код · %s,Kodum · %s
 FRIEND_INVITE,Dostunu dəvət et,Invite a friend,Пригласить друга,Arkadaş davet et
-FRIEND_INVITED,Dəvət göndərildi. 5 dəqiqə etibarlıdır.,Invite sent. Valid for 5 minutes.,Приглашение отправлено на 5 минут.,Davet gönderildi. 5 dakika geçerli.
+FRIEND_INVITED,Dəvət göndərildi. 60 saniyə qüvvədədir.,Invite sent. Valid for 60 seconds.,Приглашение отправлено на 60 секунд.,Davet gönderildi. 60 saniye geçerli.
+INVITE_BODY,%s səni oyuna dəvət edir.,%s invited you to play.,%s приглашает вас в игру.,%s seni oyuna davet ediyor.
+SEAT_CONFIRM,Təsdiq et · %d san,Confirm · %d s,Подтвердить · %d с,Onayla · %d sn
+SEAT_TIMEOUT,Vaxt bitdi. Yeriniz boşaldıldı.,Time is up. Your seat was released.,Время вышло. Место освобождено.,Süre doldu. Yeriniz boşaltıldı.
+SEAT_WAIT,Təsdiq gözlənilir,Awaiting confirmation,Ждём подтверждения,Onay bekleniyor
+SEAT_UPDATE,Oyuna qoşulmaq üçün tətbiqi yeniləyin.,Update the app to join.,Обновите приложение для входа в игру.,Katılmak için uygulamayı güncelleyin.
+SEAT_CLOSED,Dəvətin vaxtı bitib və ya masa dolub.,Invite expired or table full.,Приглашение истекло или стол занят.,Davetin süresi doldu veya masa dolu.
 FRIEND_MISSING,Kodu və bağlantını yoxlayın.,Check the code and your connection.,Проверьте код и подключение.,Kodu ve bağlantıyı kontrol edin.
 FRIEND_ADD,Sorğu göndər · %s,Send request · %s,Добавить · %s,İstek yolla · %s
 FRIEND_REFRESH,Siyahını yenilə,Refresh list,Обновить список,Listeyi yenile
@@ -401,19 +408,21 @@ CHAT_BYE3,Qaldı gələn dəfəyə!,Till next time!,До следующей па
 SHOP_DIAMONDS,Almaz,Diamonds,Алмазы,Elmas
 DIAMOND_COUNT,%s Almaz,%s diamonds,%s алм.,%s Elmas
 DIAMOND_PACKS,Almaz paketləri,Diamond packs,Наборы алмазов,Elmas paketleri
-DIAMOND_EXCHANGE,Fişə dəyiş,Exchange for chips,Обмен на фишки,Fişe çevir
+DIAMOND_EXCHANGE,Almazla fiş al,Buy chips with diamonds,Купить фишки за алмазы,Elmasla fiş al
 DIAMOND_CONFIRM,%s → %s · Təsdiqlə,%s → %s · Confirm,%s → %s · Подтвердить,%s → %s · Onayla
 DIAMOND_RATE,1 Almaz = %s fiş. Geri dəyişmək olmur.,1 diamond = %s chips. Exchanges are final.,1 алмаз = %s фишек. Обмен необратим.,1 Elmas = %s fiş. Geri çevrilemez.
 DIAMOND_DONE,Fişlər balansa əlavə olundu.,Chips added to your balance.,Фишки зачислены.,Fişler bakiyene eklendi.
 CUP_TITLE,Turnir,Tournament,Турнир,Turnuva
 CUP_RULES,8 oyunçu · 1×1 · 36 kart · Normal,8 players · 1v1 · 36 cards · Normal,8 игроков · 1×1 · 36 карт · Обычная скорость,8 oyuncu · 1×1 · 36 kart · Normal
-CUP_FEE,Sistem payı 10%% (%s). Qalib qalan məbləği alır.,The winner takes the pool after a 10%% fee (%s).,Победитель получает банк за вычетом 10%% (%s).,Sistem payı %%10 (%s). Kalan ödülü kazanan alır.
-CUP_ENTRY,8 oyunçu toplananda balansından %s çıxılacaq.,%s will be charged when all 8 players join.,При сборе 8 игроков спишется %s.,8 oyuncu katıldığında %s düşülecek.
+CUP_FEE,Komissiya · bankın 10%%-i (%s),Fee · 10%% of the pot (%s),Комиссия 10%% от банка · %s,Komisyon · havuzun %%10’u (%s)
+CUP_ENTRY,8 nəfər toplananda %s çıxılır.,%s charged when all 8 join.,При сборе 8 игроков спишется %s.,8 kişi olunca %s düşülür.
 CUP_PRIZE,Çempionun mükafatı,Champion’s prize,Приз чемпиона,Şampiyon ödülü
 CUP_ROUND_1,Dörddəbir final,Quarterfinal,Четвертьфинал,Çeyrek final
 CUP_ROUND_2,Yarımfinal,Semifinal,Полуфинал,Yarı final
 CUP_ROUND_3,Final,Final,Финал,Final
 CUP_JOIN,Qoşul · %s,Join · %s,Войти · %s,Katıl · %s
+CUP_MISSING,%d Almaz çatmır,Missing diamonds · %d,Не хватает алмазов · %d,%d Elmas eksik
+PACK_ENTRIES,%d turnir girişi,Entries · %d,Входов · %d,%d turnuva girişi
 CUP_BUY,Almaz al,Get diamonds,Купить алмазы,Elmas al
 CUP_QUEUE,Oyunçular gözlənilir · %d/8,Waiting for players · %d/8,Ждём игроков · %d/8,Oyuncular bekleniyor · %d/8
 CUP_STARTING,Rəqiblər seçilir…,Drawing opponents…,Подбираем соперников…,Rakipler seçiliyor…
@@ -424,3 +433,19 @@ CUP_UNAVAILABLE,Turnir baş tutmadı. Balansını yenilə.,Tournament unavailabl
 CUP_REFUNDED,Turnir dayandı. Giriş haqqı geri qaytarıldı.,Tournament cancelled. Entry refunded.,Турнир отменён. Взнос возвращён.,Turnuva iptal edildi. Giriş ücreti iade edildi.
 CUP_DRAW,Heç-heçə · Ödənişsiz təkrar oyun,Draw · Free replay,Ничья · Бесплатный повтор,Berabere · Ücretsiz tekrar
 CUP_RETURN,Turnirə qayıt,Return to tournament,Вернуться в турнир,Turnuvaya dön
+VIP_DAILY,Gündə 500 fiş,500 chips daily,500 фишек в день,Günde 500 fiş
+VIP_REWARD,2× reklam bonusu,2× ad rewards,2× за рекламу,2× reklam ödülü
+VIP_STYLE,Özəl dizayn və emojilər,VIP styles and emoji,VIP-стили и эмодзи,Özel tasarım ve emoji
+GALLERY_SCENE,Masa,Table,Стол,Masa
+GALLERY_BACK,Kart,Cards,Карты,Kart
+GALLERY_FRAME,Çərçivə,Frames,Рамки,Çerçeve
+FIND_ANY,Fərq etmir,Any rule,Любое,Fark etmez
+TABLE_MORE,Əlavə ayarlar,More settings,Ещё настройки,Ek ayarlar
+TABLE_LESS,Ayarları gizlət,Hide settings,Скрыть настройки,Ayarları gizle
+RULES_LEAD,İstənilən kartla başla. Sonra yalnız masadakı dəyərlərdən ata bilərsən.,Start with any card. Then match a rank on the table.,"Начни с любой карты. Затем добавляй карты того же достоинства, что на столе.",İstediğin kartla başla. Sonra masadaki değerlerden birini at.
+RULES_MATCH,Üstə ata bilərsən,You can add,Можно подкинуть,Ekleyebilirsin
+RULES_COVER,Eyni mastdan böyük kartla və ya kozırla vur. Kozırı yalnız daha böyük kozır vurur.,Play a higher card of the same suit or a trump. Only a higher trump beats a trump.,Крой старшей картой той же масти или козырем. Козырь бьёт только старший козырь.,Aynı türden büyük kartla veya kozla kapat. Kozu yalnızca daha büyük koz yener.
+SEAT_INVITE,Dəvət et,Invite,Позвать,Davet et
+SEAT_RETRY,Dəvət göndərilmədi. 30 saniyə sonra yenidən cəhd et.,Could not invite. Try again in 30 seconds.,Не удалось пригласить. Повторите через 30 секунд.,Davet gönderilemedi. 30 saniye sonra tekrar dene.
+SEAT_CHOOSE,Dəvət etmək üçün dost seç.,Choose a friend to invite.,Выберите друга для приглашения.,Davet etmek için arkadaş seç.
+SEAT_MORE,Digər dostlar,More friends,Другие друзья,Diğer arkadaşlar

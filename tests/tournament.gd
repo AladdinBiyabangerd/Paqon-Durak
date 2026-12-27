@@ -21,14 +21,14 @@ func _ready() -> void:
 	board = game.board
 	ui = board.lobby
 	await get_tree().process_frame
-	while ui._diamond_balance != 55:
+	while ui._diamond_balance != 64:
 		await get_tree().process_frame
-	ui._show_page("design", "diamonds")
+	ui._show_page("design", "chips")
 	while ui._loading:
 		await get_tree().process_frame
 	for i in 2:
 		ui._body.find_child("Exchange", true, false).pressed.emit()
-	while ui._diamond_balance != 54 or ui._chip_balance != 2000:
+	while ui._diamond_balance != 63 or ui._chip_balance != 1050:
 		await get_tree().process_frame
 	ui._show_page("tournament")
 	while ui._loading:
@@ -42,7 +42,7 @@ func _ready() -> void:
 	ui._show_page("tournament")
 	while ui._loading:
 		await get_tree().process_frame
-	if ui._diamond_balance != 54:
+	if ui._diamond_balance != 63:
 		_fail("queue cancellation charged entry")
 		return
 	ui._footer.get_node("TournamentAction").pressed.emit()
@@ -63,9 +63,9 @@ func _ready() -> void:
 		_fail("reconnected to another match")
 		return
 	await _finish_rounds()
-	while ui._diamond_balance != 116:
+	while ui._diamond_balance != 125:
 		await get_tree().process_frame
-	if rounds != [1, 2, 3] or board.online.active or ui._chip_balance != 2000:
+	if rounds != [1, 2, 3] or board.online.active or ui._chip_balance != 1050:
 		_fail("incorrect bracket or payout")
 		return
 	# Allow the final deal and turn cues to drain before the headless driver exits.

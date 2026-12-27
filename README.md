@@ -84,13 +84,13 @@ Modern Baku Terrace masasında bir oyunçu və bir yerli bot üçün tam oflayn 
 - **Mərhələ 2 tamamlanıb.** Pulsuz məşqdə botla 1v1: Podkidnoy/Perevodnoy, 24/36/52 kart, 18/12 saniyəlik növbə. Bot müdafiə, ötürmə, götürmə sonrası əlavə hücum və pas qərarlarını eyni qayda mühərriki ilə edir. Heç-heçə və nəticə pəncərəsi dəstəklənir.
 - **Mərhələ 3 tamamlanıb.** Açıq masa axtarışı və serverin idarə etdiyi onlayn 1v1 matç canlı AppBackend-də işləyir. Firebase girişini, matça yenidən qoşulmanı və nəticənin PostgreSQL-də saxlanmasını əhatə edir.
 - **Mərhələ 4 tamamlanıb.** 2, 3, 4, 5 və 6 nəfərlik masalar, «qonşular / tümü» seçimləri və «Özəl oyun». Özəl masa otaq kodu ilə açılır. Masada kart animasiyaları, yer üzrə rol nişanları və tamaşaçı görünüşü var. Çoxoyunçulu masada 24 kartla ilkin 6 kartlıq paylamadan sonra kozır üçün kart qalmalıdır, buna görə 24 kart seçimi 2 və 3 nəfərlik masalarla məhdudlaşır.
-- **Mərhələ 5.** Virtual giriş fişi pillələri 100, 1 000, 10 000, 100 000, 1 000 000 və 10 000 000. Onlayn masada giriş haqqı oyun başlayanda serverdə tutulur. Məğlub olan oyunçu istisna olmaqla, insan oyunçular bankı bölüşür. Heç-heçədə giriş haqqı geri qaytarılır. Aşkarlanmış bağlantı itkisindən sonra altı saniyə ərzində qayıtmayan oyunçu məğlub sayılır.
+- **Mərhələ 5.** Masa pillələri 0, 100, 500, 1 000, 2 500, 5 000, 10 000, 25 000, 50 000, 100 000, 1 000 000 və 10 000 000 Fişdir. Tövsiyə edilən giriş haqqı balansın beşdə birindən çox olmayan ən yüksək aktiv pillədir. Onlayn masada giriş haqqı oyun başlayanda serverdə tutulur. Məğlub olan oyunçu istisna olmaqla, insan oyunçular 10% sistem payından qalan bankı bölüşür. Heç-heçədə giriş haqqı geri qaytarılır. Aşkarlanmış bağlantı itkisindən sonra altı saniyə ərzində qayıtmayan oyunçu məğlub sayılır.
 
 Yekun qaydalar: «Pas keç» aktivdir; «Bərabərlik» aktivdir; «Hileli» silinib və oyun yalnız ədalətli Podkidnoy/Perevodnoy qaydaları ilə işləyir. «Qonşular»da yalnız müdafiəçinin sol/sağ qonşuları əlavə kart ata bilər; «Hamı»da bütün aktiv oyunçular ata bilər. Masa və Açıq filtri bu qaydanı açıq göstərir və server matç ərzində seçimi tətbiq edir. «Sürətli oyun» bu filtrləri nəzərə almır: balansı çatan, yeri olan istənilən açıq masaya ən az boş yerlə üstünlük verərək qoşulur; uyğun masa yoxdursa, pulsuz 2 nəfərlik standart otaq yaradır.
 
 ### Mərhələ 5 · Fiş balansı və reytinq
 
-**Profil → Fiş və reytinq** server balansını göstərir. İlk təsdiqlənmiş onlayn girişdə hesaba bir dəfə 1 000 virtual fiş verilir. Gündəlik bonus 100 fişdir və UTC təqvim günü üzrə bir dəfə götürülə bilər. Fişlər nağdlaşdırılmır.
+**Profil → Fiş və reytinq** server balansını göstərir. İlk təsdiqlənmiş onlayn girişdə hesaba bir dəfə 1 000 virtual fiş və 9 Almaz verilir. İlk gündəlik bonus əlavə 1 Almaz verir. Gündəlik bonus 100 fişdir və UTC təqvim günü üzrə bir dəfə götürülə bilər. Fişlər nağdlaşdırılmır.
 
 Açıq insan masasında serverin qalib kimi qeyd etdiyi oyunçu bir qələbə qazanır. Heç-heçə, özəl masa və botlu matç reytinqə daxil edilmir. Həftə bazar ertəsi UTC vaxtı ilə başlayır. Hər siyahı ilk 10 yeri göstərir. **Pulsuz məşq** internet və balans tələb etmədən yerli botla matç açır.
 
@@ -107,7 +107,7 @@ Açıq masaların siyahısı AppBackend-in `GET /v1/apps/pagon/game/tables` mar�
 
 ## Mərhələ 6 · Mağaza, VIP və dostlar
 
-**Profil → Mağaza və VIP** bölməsində Google hesabı ilə alış, alınmış məhsulların yenidən yoxlanması və Google Play abunəliyinin idarəsi var. VIP aktiv olduğu müddətdə gündəlik bonus 500 fişdir, könüllü reklamın mükafatı ikiqatdır. Kart, masa, avatar və çat üçün əlavə seçimlər açılır. Matçlar arasında reklam göstərilmir.
+**Profil → Mağaza və VIP** bölməsində Google hesabı ilə alış, alınmış məhsulların yenidən yoxlanması və Google Play abunəliyinin idarəsi var. Könüllü reklam hər baxışa 500 Fiş verir, gündə iki baxış mümkündür. VIP üçün gündəlik bonus 500 Fiş, reklam mükafatı 1 000 Fişdir. Mağazada masa fonu, kart arxalığı və altı avatar çərçivəsi seçmək olar. Matçlar arasında reklam göstərilmir.
 
 **Profil → Dostlar** bölməsində öz 12 simvolluq kodunu kopyala və ya başqa oyunçunu kodla tap. Sorğu qəbul ediləndən sonra özəl masanı yaradan oyunçu dostunu dəvət edə bilər. Dost siyahısını yeniləyib dəvətə qoşulmaq üçün 5 dəqiqə var. Masa artıq başlayıbsa və ya dolubsa qoşulmaq olmur.
 
@@ -115,13 +115,13 @@ Açıq masaların siyahısı AppBackend-in `GET /v1/apps/pagon/game/tables` mar�
 
 **Ana → Turnir** bölməsində səkkiz oyunçu toplananda hər hesabdan 10 Almaz bir əməliyyatda tutulur. Növbədən çıxış serverdə təsdiqlənərsə giriş haqqı tutulmur. Dörddəbir final, yarımfinal və final 1×1, 36 kart və normal sürətlə keçirilir. Heç-heçədə eyni cütlük əlavə ödənişsiz yenidən oynayır. Çempion 72 Almaz qazanır, sistem payı 8 Almazdır.
 
-**Mağaza → Almaz** bölməsində tam balans görünür. Almaz Google Play alışından və turnir qələbəsindən gəlir. Təsdiqdən sonra hər Almaz üçün 1 000 Fiş verilir. Fişdən Almaz almaq olmur. Adi masalar Fişlə işləyir.
+**Mağaza → Almaz** bölməsində Almaz paketləri var. Başlanğıc bonuslarından sonra Almaz Google Play alışından və turnir qələbəsindən gəlir. **Mağaza → Fiş → Almazla fiş al** bölməsində məbləği seçib təsdiqlədikdə hər Almaz üçün 50 fiş verilir. Fişdən Almaz almaq olmur. Adi masalar Fişlə işləyir.
 
 Turnir növbəsi və canlı masalar eyni AppBackend prosesində saxlanır. Nəticələr, giriş haqları və mükafat PostgreSQL-də saxlanır. Proses dayanarsa, 5 dəqiqəlik müddəti bitmiş və qalibi təsdiqlənməmiş turnirlərin giriş haqları bərpa prosesi ilə qaytarılır.
 
 ### Buraxılış konfiqurasiyası
 
-- Almaz üçün `040_pagon_diamonds.sql` və həm serverdə, həm Google Play-də `diamonds_55`, `diamonds_165`, `diamonds_560`, `diamonds_1900`, `diamonds_6800` birdəfəlik məhsulları lazımdır. Lokal inteqrasiya sınağı üçün Godot icra faylını `PATH`-ə əlavə edin. AppBackend-də `PAGON_GODOT_PROJECT` oyun qovluğuna, `TEST_DATABASE_URL` isə 127.0.0.1 üzərində adı `_test` ilə bitən ayrıca PostgreSQL bazasına işarə etdikdə `go test -race -count=1 ./internal/platform -run TestIntegrationPagonGodotTournament` işləyir.
+- Almaz üçün `040_pagon_diamonds.sql`, `041_pagon_economy.sql` və həm serverdə, həm Google Play-də `diamonds_55`, `diamonds_165`, `diamonds_560`, `diamonds_1900`, `diamonds_6800` birdəfəlik məhsulları lazımdır. Lokal inteqrasiya sınağı üçün Godot icra faylını `PATH`-ə əlavə edin. AppBackend-də `PAGON_GODOT_PROJECT` oyun qovluğuna, `TEST_DATABASE_URL` isə 127.0.0.1 üzərində adı `_test` ilə bitən ayrıca PostgreSQL bazasına işarə etdikdə `go test -race -count=1 ./internal/platform -run TestIntegrationPagonGodotTournament` işləyir.
 - AppBackend üçün `037_pagon_social.sql` miqrasiyası, `config/apps.example.json` faylındakı `pagon` məhsulları və yalnız serverdə saxlanan `PAGON_GOOGLE_PLAY_CREDENTIALS` lazımdır. Mövcud tətbiq konfiqurasiyasına bu sahələri əlavə edin. Nümunə faylında tətbiq deaktivdir.
 - Play Console-da `az.paqon.durak` üçün `paqon_vip` abunəliyini və dörd avtomatik yenilənən baza planını aktivləşdirin. `weekly` həftəlik, `monthly` aylıq, `quarterly` üç aylıq, `yearly` illikdir. Qiymətlər Google Play-dən gəlir.
 - Birdəfəlik fiş məhsulları `chips_5000`, `chips_25000` və `chips_100000` kodları ilə yaradılır. Hər alış bir paket üçündür. Çoxsaylı alış miqdarını aktivləşdirməyin.

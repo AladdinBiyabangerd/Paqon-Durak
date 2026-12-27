@@ -1,10 +1,10 @@
 extends RefCounted
 
+const Tile = preload("res://scenes/ui/components/ShopTile.gd")
 const Sections = preload("res://scenes/ui/components/LobbySections.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const Style = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
-const CardBack = preload("res://assets/craft/sebekeli-back.svg")
 const PLANS := ["weekly", "monthly", "quarterly", "yearly"]
 const GEMS := ["diamonds_55", "diamonds_165", "diamonds_560", "diamonds_1900", "diamonds_6800"]
 const PACKS := ["chips_5000", "chips_25000", "chips_100000"]
@@ -12,8 +12,11 @@ const MANAGE := "https://play.google.com/store/account/subscriptions?sku=paqon_v
 var section := "vip"
 var confirming := ""
 var exchange_amount := 1
+var slot := "scene"
 
 func store(ui) -> void:
+	ui._body.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	ui._section_header(tr("SHELL_DESIGN"), ui._glyph(ui.Glyph.CROWN))
 	var tabs = ui._line(ui._body)
 	for key in ["vip", "chips", "diamonds", "style"]:
 		var icon = {"vip": ui.Glyph.CROWN, "chips": ui.Glyph.COIN, "diamonds": ui.Glyph.ALMAZ, "style": ui.Glyph.CARDS}[key]
@@ -26,55 +29,63 @@ func store(ui) -> void:
 	if section == "style":
 		_cosmetics(ui)
 		return
-	var panel: VBoxContainer
+	if section == "chips" and confirming == "exchange":
+		_exchange_panel(ui)
+		return
 	if section == "vip":
-		Sections.banner(ui, "VIP_TITLE", "VIP_PERKS", Art.CROWN)
-		panel = ui._card(ui._body)
-		if Style.vip():
-			var date := Time.get_date_dict_from_unix_time(int(ui._profile.vip_until))
-			ui._label(panel, tr("VIP_ACTIVE") % [date.day, date.month, date.year])
-		else:
-			ui._label(panel, tr("VIP_RENEWS"), Design.SHELL_META_SIZE, ui.Palette.deep)
-	elif section == "diamonds":
-		if ui._diamond_balance >= 0:
-			_exchange_panel(ui)
-		panel = ui._card(ui._body)
-		ui._emblem_title(panel, tr("DIAMOND_PACKS"), ui.Glyph.ALMAZ, ui.Palette.tint)
-	else:
-		panel = ui._card(ui._body)
-		if ui._chip_balance >= 0:
-			ui._label(panel, tr("SHOP_COUNT") % ui._amount(ui._chip_balance), Design.SHELL_SECTION_SIZE, ui.Palette.brand, ui._bold)
-		ui._emblem_title(panel, tr("SHOP_PACKS"), ui.Glyph.COIN, ui.Palette.gold_tint)
+		_vip(ui)
 	if section != "vip" or not Style.vip():
-		_products(ui, panel)
+		_products(ui)
 	if section == "vip":
-		var actions = ui._body
-		ui._selector(actions, tr("VIP_MANAGE"), ui.Glyph.GEAR, false, _manage.bind(ui))
-		ui._selector(actions, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+		ui._selector(ui._body, tr("VIP_MANAGE"), ui.Glyph.GEAR, false, _manage.bind(ui))
+	ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+
+func _vip(ui) -> void:
+	var panel = ui._card(ui._body)
+	panel.get_parent().add_theme_stylebox_override("panel", ui.LobbyTheme.gradient_box(
+		ui.Palette.brand, ui.Palette.deep, ui.LobbyTheme.CARD_RADIUS, Design.LOBBY_PADDING, false, true))
+	var row = ui._line(panel)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(column)
+	ui._label(column, tr("VIP_TITLE"), Design.SHELL_TITLE_SIZE, ui.Palette.panel, ui._bold)
+	for perk in [["VIP_DAILY", ui.Glyph.COIN], ["VIP_REWARD", ui.Glyph.BOLT], ["VIP_STYLE", ui.Glyph.CARDS]]:
+		var line = ui._line(column)
+		var texture = ui._glyph(perk[1])
+		if perk[1] != ui.Glyph.COIN:
+			texture = ui.IconContrast.tinted(texture, ui.Palette.on_hero)
+		line.add_child(ui._icon(texture, ui.Palette.panel, ui.LobbyTheme.SMALL_ICON))
+		var label = ui._label(line, tr(perk[0]), Design.SHELL_META_SIZE, ui.Palette.panel)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(Art.illustration(Art.CROWN, Design.SHELL_TILE_HEIGHT))
+	if Style.vip():
+		var date := Time.get_date_dict_from_unix_time(int(ui._profile.vip_until))
+		ui._label(panel, tr("VIP_ACTIVE") % [date.day, date.month, date.year], Design.SHELL_BODY_SIZE, ui.Palette.panel)
 	else:
-		ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+		ui._label(ui._body, tr("VIP_RENEWS"))
 
 func _exchange_panel(ui) -> void:
 	var panel = ui._card(ui._body)
 	var rate := int(ui._profile.get("chips_per_diamond", 0))
 	ui._emblem_title(panel, tr("DIAMOND_COUNT") % ui._amount(ui._diamond_balance), ui.Glyph.ALMAZ, ui.Palette.tint)
 	if rate <= 0:
+		ui._selector(panel, tr("CANCEL"), ui.Glyph.BACK, false, _tab.bind(ui, section))
 		return
 	ui._label(panel, tr("DIAMOND_RATE") % ui._amount(rate), Design.SHELL_META_SIZE, ui.Palette.muted)
 	var row = ui._line(panel)
 	for amount in [1, 5, 10, 50]:
 		var choice = ui._selector(row, str(amount), ui.Glyph.ALMAZ, amount == exchange_amount, _choose.bind(ui, amount))
 		choice.disabled = ui.members.api.active or amount > ui._diamond_balance
-	var title := tr("DIAMOND_EXCHANGE")
-	if confirming == "exchange":
-		title = tr("DIAMOND_CONFIRM") % [tr("DIAMOND_COUNT") % str(exchange_amount), tr("SHOP_COUNT") % ui._amount(exchange_amount * rate)]
-	var button = ui._selector(panel, title, ui.Glyph.TRANSFER, confirming == "exchange", _exchange.bind(ui))
+	var give := tr("DIAMOND_COUNT") % str(exchange_amount)
+	var receive := tr("SHOP_COUNT") % ui._amount(exchange_amount * rate)
+	var title := tr("DIAMOND_CONFIRM") % [give, receive]
+	var button = ui._selector(panel, title, ui.Glyph.TRANSFER, true, _exchange.bind(ui))
 	button.name = "Exchange"
 	button.disabled = ui.members.api.active or exchange_amount > ui._diamond_balance or ui._loading
+	ui._selector(ui._body, tr("CANCEL"), ui.Glyph.BACK, false, _tab.bind(ui, section))
 
 func _choose(ui, amount: int) -> void:
 	exchange_amount = amount
-	confirming = ""
 	ui._render(false)
 
 func _exchange(ui) -> void:
@@ -82,8 +93,9 @@ func _exchange(ui) -> void:
 		confirming = ""
 		ui.members.exchange(exchange_amount)
 	else:
+		exchange_amount = 1
 		confirming = "exchange"
-		ui._render(false)
+		ui._render()
 
 func _tab(ui, key: String) -> void:
 	section = key
@@ -101,35 +113,36 @@ func _manage(ui) -> void:
 		ui.members.status = "SHOP_UNAVAILABLE"
 		ui._render(false)
 
-func _products(ui, panel) -> void:
+func _products(ui) -> void:
 	var service = ui.members
 	if GuestIdentity.provider != "google":
-		ui._selector(panel, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, false, ui.account_requested.emit)
-	var catalog: Dictionary = ui._profile.get("products", {})
-	var grid := GridContainer.new()
-	grid.columns = 2 if section == "vip" else 1
-	grid.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
-	grid.add_theme_constant_override("v_separation", Design.LOBBY_GAP)
-	panel.add_child(grid)
+		ui._selector(ui._body, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, true, ui.account_requested.emit)
 	var items := PLANS if section == "vip" else (GEMS if section == "diamonds" else PACKS)
-	var count_key := "DIAMOND_COUNT" if section == "diamonds" else "SHOP_COUNT"
-	for key in items:
-		var plan: bool = key in PLANS
-		var title := tr("VIP_" + key.to_upper()) if plan else tr(count_key) % ui._amount(int(catalog.get(key, key.get_slice("_", 1))))
-		var ready: bool = catalog.has("paqon_vip" if plan else key) and service.prices.has(key)
-		if ready:
-			title += "  ·  " + str(service.prices[key])
-		var icon = ui.Glyph.CROWN if plan else (ui.Glyph.ALMAZ if section == "diamonds" else ui.Glyph.COIN)
-		var button = ui._selector(grid, title, icon, false, service.buy.bind(key))
-		if title.length() > 15:
-			grid.columns = 1
-		button.disabled = not ready or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
-	if service.is_checking_out or service.billing.active:
+	var parent = Tile.grid(ui._body) if section == "vip" else ui._body
+	var pending: bool = service.is_checking_out or service.billing.active
+	var missing := false
+	for index in items.size():
+		var key: String = items[index]
+		var price := _price(ui, key)
+		missing = missing or price.is_empty()
+		var amount := 0 if section == "vip" else int(ui._profile.get("products", {}).get(key, key.get_slice("_", 1)))
+		var title := tr("VIP_" + key.to_upper()) if section == "vip" else (
+			tr("DIAMOND_COUNT" if section == "diamonds" else "SHOP_COUNT") % ui._amount(amount))
+		Tile.product(ui, parent, key, title, price, "", index,
+			not price.is_empty() and not pending and GuestIdentity.provider == "google")
+	if pending and service.status != "SHOP_PENDING":
 		ui._status_card(tr("SHOP_PENDING"), ui.Glyph.CLOCK)
-	elif not items.any(func(id): return service.prices.has(id) and catalog.has("paqon_vip" if section == "vip" else id)):
-		ui._label(panel, tr("SHOP_PRICE_HINT"), Design.SHELL_META_SIZE)
-	elif GuestIdentity.provider != "google":
-		ui._label(panel, tr("SHOP_LOGIN_HINT"), Design.SHELL_META_SIZE)
+	elif missing and not pending and not ui._loading:
+		ui._label(ui._body, tr("SHOP_PRICE_HINT"))
+	if section == "chips" and ui._diamond_balance >= 0 and int(ui._profile.get("chips_per_diamond", 0)) > 0:
+		var button = ui._selector(ui._body, tr("DIAMOND_EXCHANGE"), ui.Glyph.ALMAZ, false, _exchange.bind(ui))
+		button.name = "Exchange"
+		button.disabled = ui.members.api.active or ui._diamond_balance < 1 or ui._loading
+
+func _price(ui, key: String) -> String:
+	if not ui._profile.get("products", {}).has("paqon_vip" if key in PLANS else key):
+		return ""
+	return str(ui.members.prices.get(key, ""))
 
 func _message(ui) -> void:
 	var key: String = ui.members.status if ui._data_error.is_empty() else ui._data_error
@@ -145,95 +158,60 @@ func _cosmetics(ui) -> void:
 		return
 	if GuestIdentity.provider != "google":
 		ui._selector(ui._body, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, false, ui.account_requested.emit)
-	for slot in ["scene", "back", "table", "frame"]:
-		var panel = ui._card(ui._body)
-		var glyph = {"scene": ui.Glyph.CARDS, "back": ui.Glyph.CARDS, "table": ui.Glyph.CARDS, "frame": ui.Glyph.AVATAR}[slot]
-		ui._emblem_title(panel, tr("STYLE_" + slot.to_upper()), glyph, ui.Palette.tint)
-		if slot in ["scene", "back"]:
-			_default(ui, panel, slot, glyph)
-			for city in ["goygol", "seki", "istanbul", "venesiya"]:
-				var id: String = slot + "_" + city
-				if shop.items.has(id):
-					_item(ui, panel, id, shop, glyph)
-		for name in ["star", "royal"]:
-			var key: String = slot + "_" + name
-			if shop.items.has(key):
-				_item(ui, panel, key, shop, glyph)
-
-func _default(ui, panel, slot: String, glyph: int) -> void:
+	var tabs = ui._line(ui._body)
+	for type in ["scene", "back", "frame"]:
+		var glyph = {"scene":ui.Glyph.GLOBE, "back":ui.Glyph.CARDS, "frame":ui.Glyph.AVATAR}[type]
+		var tab = ui._selector(tabs, tr("GALLERY_" + type.to_upper()), glyph, slot == type, _category.bind(ui, type))
+		tab.name = "Category_" + type
+	var grid := Tile.grid(ui._body)
 	var current := Style.choice(slot)
-	var title := tr("STYLE_BAKI" if slot == "scene" else "STYLE_INDIGO")
-	title += " · " + tr("STYLE_FREE")
-	var row = _art_row(ui, panel, slot)
-	var button = ui._selector(row, title, glyph, current.is_empty(), _equip.bind(ui, "reset", current))
-	button.disabled = ui.members.api.active or current.is_empty()
+	if slot != "frame":
+		var title := tr("STYLE_BAKI" if slot == "scene" else "STYLE_INDIGO")
+		Tile.style(ui, grid, slot, title, tr("STYLE_ACTIVE" if current.is_empty() else "STYLE_FREE"),
+			ui.Glyph.CARDS, _equip.bind(ui, "reset", current), current.is_empty(), ui.members.api.active or current.is_empty())
+	for suffix in ["goygol", "seki", "istanbul", "venesiya", "star", "royal"]:
+		var key: String = slot + "_" + suffix
+		if shop.items.has(key):
+			_item(ui, grid, key, shop)
 
-func _paid(ui, panel, key: String, title: String) -> void:
-	var service = ui.members
-	var ready: bool = ui._profile.get("products", {}).has(key) and service.prices.has(key)
-	title += " · " + str(service.prices[key] if ready else "Google Play")
-	var row = _art_row(ui, panel, key)
-	var button = ui._selector(row, title, ui.Glyph.LOCK, false, service.buy.bind(key))
-	button.disabled = not ready or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
+func _category(ui, value: String) -> void:
+	slot = value
+	confirming = ""
+	ui._render()
 
-func _item(ui, panel, key: String, shop: Dictionary, glyph: int) -> void:
+func _item(ui, grid: Container, key: String, shop: Dictionary) -> void:
 	var item: Dictionary = shop.items[key]
-	var title := tr("STYLE_ROYAL" if item.vip else "STYLE_STAR")
-	if Style.DESIGNS.has(key):
-		title = tr("STYLE_" + key.get_slice("_", 1).to_upper())
-		if int(item.cost) == 0 and not shop.owned.has(key):
-			_paid(ui, panel, key, title)
-			return
+	var title := tr("STYLE_" + key.get_slice("_", 1).to_upper())
+	var owned: bool = shop.owned.has(key)
 	var active := Style.choice(item.slot) == key
+	var service = ui.members
+	var icon = ui.Glyph.AVATAR if slot == "frame" else ui.Glyph.CARDS
+	var disabled: bool = service.api.active
 	var action := "reset" if active else "equip"
-	var locked: bool = item.vip and not Style.vip()
-	if locked:
-		title += " · VIP"
-	elif not item.vip and not shop.owned.has(key):
+	var label := tr("STYLE_RESET" if active else "STYLE_USE")
+	if active and slot != "frame":
+		label = tr("STYLE_ACTIVE")
+		disabled = true
+	elif item.vip and not Style.vip():
+		label = "VIP"
+		icon = ui.Glyph.LOCK
+		disabled = true
+	elif not item.vip and not owned:
+		if int(item.cost) == 0:
+			var price := _price(ui, key)
+			disabled = price.is_empty() or service.billing.active or service.is_checking_out or GuestIdentity.provider != "google"
+			Tile.style(ui, grid, key, title, "Google Play" if price.is_empty() else price, ui.Glyph.LOCK if disabled else icon,
+				service.buy.bind(key), false, disabled)
+			return
+		icon = ui.Glyph.COIN
 		action = "buy" if confirming == key else "confirm"
+		label = tr("SHOP_COUNT") % ui._amount(int(item.cost))
 		if action == "buy":
-			title = tr("STYLE_CONFIRM")
-		title += " · " + tr("SHOP_COUNT") % ui._amount(int(item.cost))
-	else:
-		title += " · " + tr("STYLE_ACTIVE" if active and Style.DESIGNS.has(key) else ("STYLE_RESET" if active else "STYLE_USE"))
-	var row = _art_row(ui, panel, key)
-	var button = ui._selector(row, title, ui.Glyph.LOCK if locked else glyph, active, _equip.bind(ui, action, key))
-	button.disabled = (active and Style.DESIGNS.has(key)) or locked or ui.members.api.active or (action in ["buy", "confirm"] and ui._chip_balance < int(item.cost))
-
-func _art_row(ui, panel, key: String) -> HBoxContainer:
-	var row = ui._line(panel)
-	var preview := Control.new()
-	preview.custom_minimum_size = Vector2.ONE * Design.LOBBY_CONTROL_HEIGHT
-	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	preview.draw.connect(_preview.bind(preview, key))
-	row.add_child(preview)
-	return row
-
-func _preview(view: Control, key: String) -> void:
-	var center := view.size * 0.5
-	match key.get_slice("_", 0):
-		"scene":
-			var texture: Texture2D = Style.DESIGNS.get(key, Art.TABLE)
-			var side := minf(view.size.x, view.size.y)
-			view.draw_texture_rect_region(texture, Rect2(center - Vector2.ONE * side / 2, Vector2.ONE * side),
-				Rect2(Vector2.ZERO, Vector2.ONE * texture.get_width()))
-		"back":
-			view.draw_texture_rect(Style.DESIGNS.get(key, CardBack), Rect2(center - Vector2(17, 24), Vector2(34, 48)), false)
-			if key in ["back_star", "back_royal"]:
-				Style.ornament(view, center, 9, key)
-		"table":
-			view.draw_set_transform(center, 0, Vector2(1, 0.8))
-			view.draw_circle(Vector2.ZERO, 27, Design.VELVET_TABLE_WOOD, true, -1, true)
-			view.draw_circle(Vector2.ZERO, 25, Design.PAPER_EDGE, true, -1, true)
-			view.draw_circle(Vector2.ZERO, 23, Design.VELVET_TABLE_SURFACE, true, -1, true)
-			for i in 12:
-				Style.ornament(view, Vector2.RIGHT.rotated(i * TAU / 12) * 19, 3.5, key)
-			view.draw_set_transform(Vector2.ZERO)
-		"frame":
-			view.draw_texture_rect(Art.portrait(0), Rect2(center - Vector2.ONE * 21, Vector2.ONE * 42), false)
-			var rim := Design.PAPER_EDGE if key.ends_with("_royal") else Design.CARD_BACK_SHADE
-			view.draw_arc(center, 21, 0, TAU, 48, rim, 2.5, true)
-			Style.ornament(view, center + Vector2.UP * 21, 7, key)
+			label = tr("STYLE_CONFIRM") + " · " + label
+		if ui._chip_balance < int(item.cost):
+			disabled = true
+			icon = ui.Glyph.LOCK
+	Tile.style(ui, grid, key, title, label, icon, _equip.bind(ui, action, key), active or confirming == key, disabled)
 
 func _equip(ui, action: String, item: String) -> void:
 	if action == "confirm":
@@ -245,11 +223,14 @@ func _equip(ui, action: String, item: String) -> void:
 
 func friends(ui, inviting := false) -> void:
 	var service = ui.members
+	if not inviting:
+		ui._section_header(tr("SHELL_FRIENDS"), ui._glyph(ui.Glyph.PEOPLE))
 	var panel = ui._card(ui._body)
+	var bar = panel if inviting else ui._line(panel)
 	if not inviting:
 		var code := str(ui._profile.get("shop", {}).get("code", ""))
 		if not code.is_empty():
-			ui._selector(panel, tr("FRIEND_CODE") % code, ui.Glyph.COPY, false, _copy.bind(ui, code))
+			ui._selector(bar, tr("FRIEND_CODE") % code, ui.Glyph.COPY, false, _copy.bind(ui, code))
 		var field := LineEdit.new()
 		field.placeholder_text = tr("FRIEND_HINT")
 		field.max_length = 12
@@ -258,12 +239,18 @@ func friends(ui, inviting := false) -> void:
 		field.text_changed.connect(func(value: String): service.search = value.strip_edges().to_upper())
 		field.text_submitted.connect(func(_value: String): _search(ui))
 		ui.bind_keyboard(field)
-		panel.add_child(field)
-		ui._selector(panel, tr("FRIEND_SEARCH"), ui.Glyph.SEARCH, false, _search.bind(ui))
+		var search = ui._line(panel)
+		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		field.size_flags_stretch_ratio = 2.0
+		field.accessibility_name = tr("FRIEND_HINT")
+		search.add_child(field)
+		ui._selector(search, tr("FRIEND_SEARCH"), ui.Glyph.SEARCH, true, _search.bind(ui))
 		if not service.found.is_empty():
 			ui._selector(panel, tr("FRIEND_ADD") % service.found, ui.Glyph.PEOPLE, false, service.request.bind("request", service.found))
-	var bar = panel if inviting else ui._section_header(tr("GAME_FRIENDS"), ui._glyph(ui.Glyph.PEOPLE))
-	var refresh = ui._button(bar, tr("FRIEND_REFRESH") if inviting else "", service.request.bind("list"))
+	var full_refresh: bool = inviting or bar.get_child_count() == 0
+	var refresh = ui._button(bar, tr("FRIEND_REFRESH") if full_refresh else "", service.request.bind("list"))
+	if full_refresh:
+		refresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	refresh.accessibility_name = tr("FRIEND_REFRESH")
 	refresh.tooltip_text = tr("FRIEND_REFRESH")
 	refresh.custom_minimum_size = Vector2.ONE * ui.LobbyTheme.BADGE_SIZE
@@ -278,7 +265,7 @@ func friends(ui, inviting := false) -> void:
 				var friend = ui._single_line(line, _friend_name(person), ui.Palette.brand)
 				friend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				friend.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-				ui._selector(line, tr("FRIEND_SEND"), ui.Glyph.PEOPLE, false, service.request.bind("invite", person.code, "", ui.room_code))
+				ui._selector(line, tr("FRIEND_SEND"), ui.Glyph.PEOPLE, false, service.request.bind("invite", person.code, "", ui._room.get("match_id", ui.room_code)))
 		else:
 			_person(ui, person)
 	if inviting and available == 0 and not service.api.active:
@@ -321,9 +308,9 @@ func _person(ui, person: Dictionary) -> void:
 	title.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
 	title.add_theme_font_override("font", ui._bold)
 	ui._label(details, status if has_name else str(person.code), Design.SHELL_META_SIZE)
-	var actions = panel
+	var actions = ui._line(panel) if person.state == "received" or not person.room.is_empty() else panel
 	if person.state == "received":
-		ui._selector(actions, tr("FRIEND_ACCEPT"), ui.Glyph.PEOPLE, false, ui.members.request.bind("accept", person.code))
+		ui._selector(actions, tr("FRIEND_ACCEPT"), ui.Glyph.PEOPLE, true, ui.members.request.bind("accept", person.code))
 	if not person.room.is_empty():
-		ui._selector(actions, tr("LOBBY_JOIN") + " · " + person.room, ui.Glyph.KEY, false, ui._send.bind("join", person.room))
+		ui._selector(panel if person.state == "received" else actions, tr("LOBBY_JOIN"), ui.Glyph.ENTER, true, ui._send.bind("invite", person.room))
 	ui._selector(actions, tr("FRIEND_DECLINE" if person.state == "received" else "FRIEND_REMOVE"), ui.Glyph.REMOVE, false, ui.members.request.bind("remove", person.code))

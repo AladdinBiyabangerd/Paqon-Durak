@@ -91,6 +91,12 @@ func _play() -> void:
 	get_tree().create_timer(12.0).timeout.connect(_fail.bind("loopback timeout"))
 	for i in 2:
 		OS.set_environment("PAQON_TEST_BEARER", ["one", "two"][i])
+		clients[i].lobby_received.connect(func(view: Dictionary):
+			if view.ready[view.seat] or clients[i].has_meta("confirmed"):
+				return
+			if view.confirm_ms <= 0 or view.confirm_ms > 10000 or not clients[i].confirm_replay(view.match_id):
+				_fail("initial seat confirmation")
+			clients[i].set_meta("confirmed", true))
 		clients[i].start("public", OPTIONS)
 	while snapshots.min() == 0 or clients[0].timing.next_ping == 0 or clients[0].timing.ping_sent >= 0:
 		await get_tree().process_frame

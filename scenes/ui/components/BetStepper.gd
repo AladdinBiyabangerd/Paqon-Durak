@@ -6,7 +6,8 @@ const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Pill = preload("res://scenes/ui/components/IconChoicePill.gd")
 const COIN = preload("res://assets/craft/chip.svg")
-const TIERS := [0, 100, 1000, 10000, 100000, 1000000, 10000000]
+const TIERS := [0, 100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 1000000, 10000000]
+var tiers: Array = TIERS
 
 var value := 0
 var available_balance := -1
@@ -45,15 +46,23 @@ func _add_amount() -> void:
 	amount_label.add_theme_font_override("font", LobbyTheme.embolden(ThemeDB.fallback_font))
 	row.add_child(amount_label)
 
-func set_state(next_value: int, balance: int) -> void:
-	value = next_value if next_value in TIERS else 0
+static func recommended(balance: int, options: Array = TIERS) -> int:
+	var amount := 0
+	for fee in options:
+		if fee * 5 <= balance:
+			amount = fee
+	return amount
+
+func set_state(next_value: int, balance: int, options: Array = TIERS) -> void:
+	tiers = options
+	value = next_value if next_value in tiers else 0
 	available_balance = balance
 	update_value()
 
 func _step(direction: int) -> void:
-	var index := TIERS.find(value)
-	var next_index := clampi(index + direction, 0, TIERS.size() - 1)
-	var next_value: int = TIERS[next_index]
+	var index := tiers.find(value)
+	var next_index := clampi(index + direction, 0, tiers.size() - 1)
+	var next_value: int = tiers[next_index]
 	if direction > 0 and available_balance >= 0 and next_value > available_balance:
 		return
 	if next_value != value:
@@ -67,8 +76,8 @@ func update_value() -> void:
 	amount_label.text = tr("SHOP_COUNT") % _amount(value)
 	amount_label.accessibility_name = tr("SHELL_BET") + " · " + amount_label.text
 	minus.disabled = value == 0
-	var index := TIERS.find(value)
-	plus.disabled = index >= TIERS.size() - 1 or (available_balance >= 0 and TIERS[index + 1] > available_balance)
+	var index := tiers.find(value)
+	plus.disabled = index >= tiers.size() - 1 or (available_balance >= 0 and tiers[index + 1] > available_balance)
 	minus.surface.queue_redraw()
 	plus.surface.queue_redraw()
 

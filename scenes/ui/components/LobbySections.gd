@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Deck = preload("res://scripts/deck.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
@@ -36,15 +37,38 @@ static func spotlight(ui, picture: int, limit: int) -> void:
 
 static func rules(ui) -> void:
 	banner(ui, "GAME_RULE_GOAL", "GAME_RULE_INTRO", Art.BOOK)
-	for pair in [["ATTACK", ui.Glyph.THROW], ["DEFEND", ui.Glyph.CARDS],
-			["PASS", ui.Glyph.EXIT], ["TAKE", ui.Glyph.ADJACENT]]:
-		var row := ui._line(ui._card(ui._body)) as HBoxContainer
-		ui._badge(row, ui._glyph(pair[1]), Palette.tint)
+	ui._body.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	for pair in [["ATTACK", ui.Glyph.THROW, "RULES_LEAD"], ["DEFEND", ui.Glyph.CARDS, "RULES_COVER"],
+			["PASS", ui.Glyph.EXIT, "GAME_RULE_PASS"], ["TAKE", ui.Glyph.ADJACENT, "GAME_RULE_TAKE"]]:
+		var panel := ui._card(ui._body) as VBoxContainer
+		var row := ui._line(panel) as HBoxContainer
+		ui._badge(row, ui._glyph(pair[1]), Palette.tint, ThemeKit.SMALL_ICON, Design.ACTION_PADDING * 2)
 		var body := VBoxContainer.new()
 		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(body)
 		ui._label(body, ui.tr(pair[0]), Design.SHELL_BODY_SIZE, Palette.brand, ui._bold)
-		ui._label(body, ui.tr("GAME_RULE_" + pair[0]), Design.SHELL_BODY_SIZE)
+		ui._label(body, ui.tr(pair[2]), Design.SHELL_BODY_SIZE)
+		if pair[0] == "ATTACK":
+			var example := ui._line(panel) as HBoxContainer
+			example.alignment = BoxContainer.ALIGNMENT_CENTER
+			_example(example, ["7♠", "9♠"])
+			var hint := ui._label(example, ui.tr("RULES_MATCH"), Design.SHELL_META_SIZE, Palette.deep, ui._bold) as Label
+			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_example(example, ["7♦", "9♣"])
+
+static func _example(row: Container, values: Array) -> void:
+	var area := Control.new()
+	area.custom_minimum_size = Vector2(Design.SHELL_TILE_HEIGHT, Design.TOUCH)
+	row.add_child(area)
+	var cards := Node2D.new()
+	area.add_child(cards)
+	area.resized.connect(cards.queue_redraw)
+	cards.draw.connect(func():
+		for index in values.size():
+			var offset := Vector2((index - 0.5) * Design.ACTION_PADDING * 2, 0)
+			Deck.draw_card(cards, values[index], area.size / 2 + offset, 0, 0.62))
 
 static func seats(ui, room: Dictionary) -> int:
 	var count := 0

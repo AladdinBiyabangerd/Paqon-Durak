@@ -68,8 +68,6 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 		board._label(label, at + Vector2(19, 5), 13, Tone.ink, true)
 		return
 	board.draw_texture_rect(face if face else Art.portrait(index), Rect2(center - Vector2.ONE * 20, Vector2.ONE * 40), false)
-	if local:
-		Frame.decorate(board, center, 20)
 	if role == "ready":
 		var mark := center + Vector2(15, 13)
 		board.draw_circle(mark, 12, Design.PAPER, true, -1, true)
@@ -79,6 +77,8 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 		var ring: Color = Tone.muted if role == "passed" else (Tone.accent if role == "defender" else Design.RED_CARD)
 		board.draw_arc(center, 22, 0, TAU, 48, Color.WHITE, 5, true)
 		board.draw_arc(center, 22, 0, TAU, 48, ring, 3, true)
+	if local:
+		Frame.decorate(board, center, 18 if role in ["attacker", "defender", "passed"] else 20)
 	var width := 47 if role in ["attacker", "defender"] else 70
 	var font: Font = board.font
 	var display_size := Design.SHELL_META_SIZE
@@ -152,8 +152,5 @@ static func rematch(board, game, at: Vector2) -> void:
 	board._label(text, at + Vector2(10, -14), 16 if not game.entry_failed else 14, Tone.ink, true)
 	var status: String = board.tr("REPLAY_COUNT") % [ready, game.seats.size()]
 	board._label(status, at + Vector2(-99, 26), 15, Tone.press, true)
-	board._label("%s %s" % [board.lobby._amount(game.entry), board.tr("LOBBY_CHIPS")], at + Vector2(89, 26), 15, Tone.ink, true)
-	for i in game.seats.size():
-		var offset: float = (i - (game.seats.size() - 1) * 0.5) * 15.0
-		var color: Color = Design.READY_GREEN if game.seats[i].role == "ready" else Tone.rim
-		board.draw_circle(at + Vector2(offset, 20), 5, color, true, -1, true)
+	var amount: String = "%s %s" % [board.lobby._amount(game.entry), board.tr("LOBBY_CHIPS")]
+	board._label(amount, at + Vector2(85, 26), Design.SHELL_META_SIZE, Tone.ink, true)

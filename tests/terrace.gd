@@ -34,7 +34,18 @@ func _ready() -> void:
 		"overall": [], "shop": {"code": "PQ7K4M2R8X3A"}})
 	ui.members.friends = [{"code": "AZ7K9B4X6L2P", "state": "received", "room": ""},
 		{"code": "TK8F5S7N3M6Z", "nickname": "Elçin", "state": "friend", "room": "A7K9B4"}]
-	if "--online-motion" in OS.get_cmdline_user_args():
+	if "--live-seats" in OS.get_cmdline_user_args() and OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:"):
+		await _live_seats()
+	elif "--seat-controls" in OS.get_cmdline_user_args():
+		await _check_seat_controls()
+	elif "--economy" in OS.get_cmdline_user_args():
+		TranslationServer.set_locale("az")
+		ui._room_type = "public_create"
+		ui.select_tab(Lobby.Tab.CREATE, false)
+		ui.accept_data({"balance": 25000, "entry_tiers": Lobby.Fees})
+		await _capture("tiers")
+		await _check_designs()
+	elif "--online-motion" in OS.get_cmdline_user_args():
 		await _check_online_motion()
 		_check_hand_order()
 		await _check_fast_play()
@@ -157,6 +168,8 @@ func _check_lobby() -> void:
 	await get_tree().process_frame
 	if ui._scroll.scroll_vertical != original:
 		failures.append("Keyboard did not restore scroll")
+	if Lobby.BetStepper.recommended(25000) != 5000 or Lobby.BetStepper.recommended(499) != 0:
+		failures.append("Table recommendation exceeded one fifth")
 	ui._settings.merge({"entry": 100, "players": 4, "deck": 36}, true)
 	ui._room_type = "public_create"
 	ui.select_tab(Lobby.Tab.CREATE, false)
@@ -232,11 +245,15 @@ func _check_google_settings() -> void:
 	ui._body.find_child("SET_LOGOUT",true,false).pressed.emit()
 	await _capture("settings-signout")
 	ui.settings_page.dialog.actions.get_child(0).pressed.emit()
+	if ui.settings_page.dialog.closing:
+		await ui.settings_page.dialog.dismissed
 	ui._body.find_child("SET_DELETE",true,false).pressed.emit()
 	await _capture("settings-confirm")
-	if ui.settings_page.dialog.actions.get_child_count() != 3:
+	if not ui.settings_page.dialog.actions.is_visible_in_tree() or ui.settings_page.dialog.actions.get_child_count() != 3:
 		failures.append("Account deletion confirmation incomplete")
 	ui.settings_page.dialog.actions.get_child(0).pressed.emit()
+	if ui.settings_page.dialog.closing:
+		await ui.settings_page.dialog.dismissed
 	if GuestIdentity.changing or GuestIdentity.uid != "settings-fixture":
 		failures.append("Cancel changed the signed-in account")
 	ui.members.plugin = null
@@ -290,23 +307,35 @@ func _check_portrait() -> void:
 
 func _check_designs() -> void:
 	var items := {}
-	var costs := {"scene": [15000, 25000, 35000, 0], "back": [12000, 18000, 25000, 0]}
+	var costs := {"scene": [15000, 25000, 35000, 0], "back": [12000, 18000, 25000, 0], "frame": [5000, 10000, 15000, 25000]}
 	var cities := ["goygol", "seki", "istanbul", "venesiya"]
 	for slot in costs:
 		for i in cities.size():
 			items[slot + "_" + cities[i]] = {"slot": slot, "cost": costs[slot][i], "vip": false}
-	for slot in ["table", "frame", "back"]:
+	items.frame_star = {"slot": "frame", "cost": 300, "vip": false}
+	for slot in ["frame", "back"]:
 		items[slot + "_royal"] = {"slot": slot, "cost": 0, "vip": true}
-	var shop := {"items": items, "owned": ["scene_goygol", "back_seki"],
-		"equipped": {"scene": "scene_goygol", "back": "back_seki"}}
+	var shop := {"items": items, "owned": ["scene_goygol", "back_seki", "frame_goygol"],
+		"equipped": {"scene": "scene_goygol", "back": "back_seki", "frame": "frame_goygol"}}
 	ui.select_tab(Lobby.Tab.PROFILE, false)
 	ui.page = "design"
 	ui.pages.section = "style"
 	ui.accept_data({"balance": 35000, "shop": shop})
 	await _capture("design-scenes")
 	await _check_swipe(ui._scroll.get_global_rect().get_center())
-	ui._scroll.scroll_vertical = 475
+	ui._body.find_child("Category_back", true, false).pressed.emit()
 	await _capture("design-backs")
+	ui._body.find_child("Category_frame", true, false).pressed.emit()
+	await _capture("design-frames")
+	for city in cities + ["star", "royal"]:
+		if not ui._body.find_child("frame_" + city, true, false):
+			failures.append("Missing frame " + city)
+	if ui._body.find_child("table_royal", true, false) or Lobby.Style.choice("frame") != "frame_goygol":
+		failures.append("Incorrect shop slots")
+	ui._body.find_child("frame_seki", true, false).pressed.emit()
+	if ui.pages.confirming != "frame_seki" or ui.members.api.active:
+		failures.append("Frame purchase skipped confirmation")
+	ui.pages.confirming = ""
 	if Lobby.Style.choice("back") != "back_seki":
 		failures.append("Equipped back missing")
 	board._start_preview("attack")
@@ -781,3 +810,110 @@ func _capture(key: String) -> void:
 	var error := get_viewport().get_texture().get_image().save_png(output.path_join(key + ".png"))
 	if error != OK:
 		failures.append("Could not save %s: %s" % [key, error_string(error)])
+
+func _check_seat_controls() -> void:
+	for lang in Lobby.LANGUAGES:
+		TranslationServer.set_locale(lang)
+		board._reset(false)
+		board.state = Match.new()
+		var view := {"options":{"players":4,"mode":"podkidnoy","entry":10000000,"deck":36,"speed":"normal","throw":"all"},
+			"match_id":"round","seat":1,"host":false,"room_code":"","confirm_ms":10000,
+			"occupied":[true,true,false,false],"ready":[true,false,false,false],
+			"nicknames":["Çox uzun ad Əli Şükürov","Siz","",""]}
+		board._show_waiting_table(view.duplicate(true))
+		await _capture(lang + "-confirm")
+		if ui.visible or not board.replay_button.visible or board.replay_button.disabled:
+			failures.append("missing table confirmation")
+		view.ready[1] = true
+		view.confirm_ms = 0
+		board._show_waiting_table(view.duplicate(true))
+		await _capture(lang + "-waiting")
+		if board.replay_button.visible or not board.seat_controls.seats[2].visible or board.seat_controls.seats[2].disabled:
+			failures.append("missing invite on vacancy")
+		board.seat_controls.picking = true
+		board.seat_controls._refresh_picker()
+		await get_tree().create_timer(0.3).timeout
+		await _capture(lang + "-friends")
+		board.dialog.dismiss()
+		view.room_code = "K72BA9"
+		view.host = true
+		board._show_waiting_table(view.duplicate(true))
+		await _capture(lang + "-private")
+		if not board.seat_controls.start.visible or not board.seat_controls.bots.visible:
+			failures.append("lost private host actions")
+		view.options.players = 6
+		view.occupied.append_array([false,false])
+		view.ready.append_array([false,false])
+		view.nicknames.append_array(["",""])
+		board._show_waiting_table(view.duplicate(true))
+		await _capture(lang + "-six")
+		for button in board.seat_controls.seats:
+			if button.visible and button.size.y * get_window().get_stretch_transform().get_scale().y < 47.99:
+				failures.append("small invite target")
+			if button.visible and button.get_rect().position.y < board.Design.TOP_BET.end.y + board.Design.ACTION_GAP:
+				failures.append("seat button overlaps header")
+	board._reset()
+
+func _live_seats() -> void:
+	TranslationServer.set_locale("az")
+	OS.set_environment("PAQON_TEST_BEARER", "one")
+	ui.select_tab(Lobby.Tab.PROFILE, false)
+	ui._body.find_child("QuickPlay", true, false).pressed.emit()
+	await board.online.lobby_received
+	var deadline := Time.get_ticks_msec() + 14000
+	while board.online.active and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	print("Seat expiration: ", ui._room_error, " socket active: ", board.online.active)
+	await _capture("live-expired")
+	if not ui.visible or ui._room_error != "SEAT_TIMEOUT" or board.online.active:
+		failures.append("timeout did not release seat: " + ui._room_error)
+		return
+	ui._body.find_child("QuickPlay", true, false).pressed.emit()
+	await board.online.lobby_received
+	await _capture("live-confirm")
+	if ui.visible or not board.replay_button.visible:
+		failures.append("Quick Play did not show table confirmation")
+		return
+	var first: String = board.replay_button.caption.text
+	await get_tree().create_timer(1.2).timeout
+	if board.replay_button.caption.text == first:
+		failures.append("timer not counting down")
+	board.replay_button.pressed.emit()
+	await board.online.lobby_received
+	await _capture("live-ready")
+	if not board.state.rematch_ready or board.seat_controls.seats[1].disabled:
+		failures.append("no active vacant seat")
+		return
+	board.seat_controls.seats[1].pressed.emit()
+	await ui.members.api.economy_received
+	await get_tree().create_timer(0.3).timeout
+	await _capture("live-list")
+	board.dialog.actions.get_child(0).pressed.emit()
+	await ui.members.api.economy_received
+	await get_tree().create_timer(0.3).timeout
+	await _capture("live-sent")
+	if ui.members.status != "FRIEND_INVITED":
+		failures.append("invite not sent")
+		return
+	OS.set_environment("PAQON_TEST_BEARER", "two")
+	var guest = Game.instantiate()
+	add_child(guest)
+	var receiver = guest.board
+	receiver.lobby.members.request("list")
+	await receiver.lobby.members.api.economy_received
+	var id: String = receiver.lobby.members.friends[0].room
+	receiver.lobby.members.invitation.emit(id, "")
+	await receiver.online.lobby_received
+	if receiver.state.rematch_id != board.state.rematch_id or receiver.state.rematch_ready:
+		failures.append("unexpected invite acceptance")
+		return
+	await _capture("live-guest")
+	receiver.replay_button.pressed.emit()
+	await receiver.online.snapshot_received
+	await get_tree().create_timer(0.85).timeout
+	await _capture("live-play")
+	if receiver.state.hand.size() != 6:
+		failures.append("no deal")
+	print("Quick Play invitation and independent acceptance verified")
+	receiver.online.stop()
+	board.online.stop()

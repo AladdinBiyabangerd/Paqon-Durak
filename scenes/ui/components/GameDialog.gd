@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+signal dismissed
+
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Action = preload("res://scenes/ui/components/GameActionButton.gd")
@@ -16,6 +18,8 @@ var center := CenterContainer.new()
 var actions: BoxContainer
 var cancel_action := Callable()
 var message_label: Label
+var _panel: PanelContainer
+var _scroll: ScrollContainer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -62,20 +66,25 @@ func present(title: String, message: String, emblem: Texture2D, stacked := false
 	column.add_child(scroll)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
-	var fit := func():
-		var available := get_viewport().get_visible_rect().size.y - 2 * Design.SHELL_SPACING
-		var chrome := panel.get_combined_minimum_size().y - scroll.custom_minimum_size.y
-		scroll.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(Design.TOUCH, available - chrome))
-	body.minimum_size_changed.connect(fit)
-	fit.call_deferred()
+	_panel = panel
+	_scroll = scroll
+	body.minimum_size_changed.connect(_fit)
+	_fit.call_deferred()
 	actions = VBoxContainer.new() if stacked else HBoxContainer.new()
 	actions.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	column.add_child(actions)
-	actions.minimum_size_changed.connect(fit)
+	actions.minimum_size_changed.connect(_fit)
 	restore_back = get_tree().quit_on_go_back
 	get_tree().quit_on_go_back = false
 	show()
 	Motion.enter(panel)
+
+func _fit() -> void:
+	if not is_inside_tree() or not _panel:
+		return
+	var available := get_viewport().get_visible_rect().size.y - 2 * Design.SHELL_SPACING
+	var chrome := _panel.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
+	_scroll.custom_minimum_size.y = minf(message_label.get_combined_minimum_size().y, maxf(Design.TOUCH, available - chrome))
 
 func _label(value: String, font_size: int) -> Label:
 	var label := Label.new()
@@ -126,15 +135,22 @@ func _link_focus() -> void:
 		enabled[0].grab_focus()
 
 func dismiss() -> void:
-	if visible:
+	var was_visible := visible
+	if was_visible:
 		get_tree().quit_on_go_back = restore_back
 	closing = false
+	_panel = null
+	_scroll = null
 	message_label = null
-	hide()
+	actions = null
 	cancel_action = Callable()
 	for child in center.get_children():
 		center.remove_child(child)
 		child.queue_free()
+	# Wait for CanvasLayer to finish hiding its children before reopening.
+	hide()
+	if was_visible:
+		dismissed.emit()
 
 func _finish(callback: Callable) -> void:
 	if closing or not visible:
