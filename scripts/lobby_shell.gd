@@ -7,6 +7,7 @@ signal account_requested
 signal data_requested(kind: String)
 signal room_left
 signal queue_cancelled
+signal cup_command(action: String, slots: Array)
 
 const Design = preload("res://scripts/table_theme.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
@@ -54,6 +55,7 @@ var _room := {}
 var _profile := {}
 const Style = preload("res://scripts/member_style.gd")
 var members := preload("res://scripts/member_service.gd").new()
+var cup_notice := ""
 var cup := preload("res://scenes/ui/components/TournamentPage.gd").new()
 var pages := preload("res://scenes/ui/components/MemberPages.gd").new()
 var rewards := preload("res://scripts/rewarded_ads.gd").new()
@@ -239,6 +241,7 @@ func identity_changed(nickname: String) -> void:
 		_checking_reward = false
 		members.reset()
 		rewards.reset()
+		cup_notice = ""
 		_profile.clear()
 		_entry_tiers = Fees
 		_chip_balance = -1
@@ -261,6 +264,7 @@ func identity_changed(nickname: String) -> void:
 		refresh_balance()
 
 func select_tab(next: int, fetch := true) -> void:
+	cup_notice = ""
 	_history.clear()
 	settings_page.opened = false
 	_checking_reward = false
@@ -591,7 +595,7 @@ func _render(reset_scroll := true) -> void:
 	_body.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_clear(_footer)
 	_footer.get_parent().hide()
-	var in_cup := page == "tournament" and not _waiting.is_empty()
+	var in_cup: bool = page == "tournament" and (not _waiting.is_empty() or cup.event.get("state") == "champion")
 	_header.get_parent().visible = not settings_page.opened and not in_cup
 	_nav.get_parent().visible = not in_cup
 	if settings_page.opened:
@@ -637,6 +641,8 @@ func _build_profile() -> void:
 			_section_header(tr("SHELL_RULES"), _glyph(Glyph.BOOK))
 			Sections.rules(self)
 		_:
+			if not cup_notice.is_empty():
+				_status_card(cup_notice, Glyph.RANK)
 			Home.build(self)
 
 func _build_open() -> void:
@@ -1052,6 +1058,8 @@ func _switch_language(code: String) -> void:
 	var saved := save_preferences()
 	if not saved:
 		TranslationServer.set_locale(previous)
+	else:
+		GuestIdentity.sync_notice_language()
 	_update_header()
 	_header.get_child(0).accessibility_name = tr("ACCOUNT")
 	_header.get_node("Settings").accessibility_name = tr("SHELL_SETTINGS")
@@ -1127,6 +1135,7 @@ func _online_options() -> Dictionary:
 	return options
 
 func _show_page(next: String, shop_section := "vip", remember := true) -> void:
+	cup_notice = ""
 	if next.is_empty():
 		_history.clear()
 	elif remember and page != next:

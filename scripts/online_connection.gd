@@ -25,6 +25,7 @@ var timing := preload("res://scripts/online_timing.gd").new()
 var socket := WebSocketPeer.new()
 var active := false
 var pending := false
+var _first_snapshot := true
 var _fresh := false
 var _resume_id := ""
 var _socket_started := false
@@ -50,6 +51,8 @@ func start(kind: String, options: Dictionary, temporary_photo := "") -> void:
 	active = true
 	_options = options.duplicate()
 	_kind = kind
+	if options.get("resume_only", false):
+		_resume_id = str(options.get("tournament_id" if kind == "tournament" else "match_id", ""))
 	_fresh = true
 	_attempts = 0
 	_connect_until = Time.get_ticks_msec() + CONNECT_TIMEOUT
@@ -106,6 +109,16 @@ func confirm_replay(id: String) -> bool:
 	pending = true
 	timing.track(Time.get_ticks_msec())
 	return true
+
+func cup_command(event: Dictionary, action: String, slots: Array) -> void:
+	if _kind != "tournament" or not active or pending:
+		return
+	var command := {"action":action, "slots":slots, "slot":int(event.slot), "revision":int(event.revision)}
+	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN or socket.send_text(JSON.stringify(command)) != OK:
+		_retry()
+		return
+	pending = true
+	timing.track(Time.get_ticks_msec())
 
 func cancel_queue() -> void:
 	if _kind != "tournament" or not active or pending:
@@ -170,13 +183,22 @@ func _handle_message(value: Dictionary) -> void:
 		"chat":
 			chat_received.emit(value)
 		"tournament":
+			# A count broadcast is not a cancellation acknowledgement.
+			if value.state == "queue" and pending and _options.get("cancel_queue", false):
+				return
+			value.received = now
 			_resume_id = str(value.tournament_id)
+			if value.state == "playing" or (value.state == "schedule" and value.window.joined[int(value.seat)]):
+				GuestIdentity.clear_table_notice(_resume_id)
 			timing.clear_command()
 			pending = false
 			tournament_received.emit(value)
 		"snapshot":
 			if _kind != "tournament":
 				_resume_id = str(value.get("match_id", ""))
+				if _first_snapshot:
+					GuestIdentity.clear_table_notice(_resume_id)
+					_first_snapshot = false
 			pending = not timing.acknowledge(now, int(value.revision))
 			snapshot_received.emit(value)
 		"rematch":
@@ -256,6 +278,7 @@ func _on_id_token(token: String) -> void:
 		_open(str(ProjectSettings.get_setting("paqon/backend_ws", ENDPOINT)), token)
 
 func _open(endpoint: String, token: String) -> void:
+	_first_snapshot = true
 	if _kind in HTTP_ACTIONS:
 		_connect_until = 0
 		var base := endpoint.replace("wss://", "https://").replace("ws://", "http://").get_base_dir()
@@ -271,7 +294,8 @@ func _open(endpoint: String, token: String) -> void:
 		return
 	socket = WebSocketPeer.new()
 	socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + token])
-	socket.inbound_buffer_size = 256 * 1024
+	# A bracket can carry up to 64 base64 portraits of up to 32 KiB each.
+	socket.inbound_buffer_size = (3072 if _kind == "tournament" else 256) * 1024
 	if not thumbnail.is_empty():
 		var headers := socket.handshake_headers
 		headers.append("X-Paqon-Thumbnail: " + thumbnail)
@@ -280,6 +304,8 @@ func _open(endpoint: String, token: String) -> void:
 	if _options.deck != 52 or _kind != "public":
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]
+	if _kind == "tournament":
+		query += "&schedule=1"
 	if _options.get("quick", false):
 		query += "&quick=1"
 	query += "&nickname=" + GuestIdentity.nickname.uri_encode()

@@ -1089,5 +1089,16 @@ func _live_seats() -> void:
 		failures.append("Missing report acknowledgment")
 	print("VIP profile, friend and report verified")
 	print("Quick Play invitation and independent acceptance verified")
+	var active_match: String = receiver.state.match_id
+	receiver.online.stop()
+	await get_tree().create_timer(0.2).timeout
+	receiver._open_notice("resume|" + active_match)
+	var resume_limit := Time.get_ticks_msec() + 3500
+	while receiver.online.active and receiver.online._first_snapshot and Time.get_ticks_msec() < resume_limit:
+		await get_tree().process_frame
+	if not receiver.online.active or receiver.online._first_snapshot or receiver.state.match_id != active_match:
+		failures.append("Notification did not resume the same match")
+	else:
+		print("Notification resumed the same table")
 	receiver.online.stop()
 	board.online.stop()

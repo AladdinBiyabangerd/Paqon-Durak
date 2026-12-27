@@ -141,8 +141,8 @@ ONLINE_THROWER,Kart əlavə edə bilər,Can add cards,Может подкину�
 ONLINE_FINISHED,Bitirib,Done,Вышел,Bitti
 ONLINE_WAITING_SEAT,Gözləyir,Waiting,Ожидает,Bekliyor
 ONLINE_BOT,Bot %d,Bot %d,Бот %d,Bot %d
-ONLINE_SPECTATOR,Tamaşaçı,Spectator,Зритель,İzleyici
 AUTO_RIVALS,Avtomatik rəqiblər qoşula bilər,Automated opponents may join,Возможны соперники-боты,Otomatik rakipler katılabilir
+ONLINE_SPECTATOR,Tamaşaçı,Spectator,Зритель,İzleyici
 ONLINE_WATCH_DONE,Oyun bitdi,Game over,Игра окончена,Oyun bitti
 ONLINE_WATCH_LOSER,Uduzan yer %d,Seat %d lost,Проиграл № %d,%d. yer kaybetti
 ONLINE_DISCONNECT,Bağlantı itkisi,Offline,Нет сети,Çevrimdışı
@@ -417,9 +417,9 @@ DIAMOND_CONFIRM,%s → %s · Təsdiqlə,%s → %s · Confirm,%s → %s · Под
 DIAMOND_RATE,1 Almaz = %s fiş. Geri dəyişmək olmur.,1 diamond = %s chips. Exchanges are final.,1 алмаз = %s фишек. Обмен необратим.,1 Elmas = %s fiş. Geri çevrilemez.
 DIAMOND_DONE,Fişlər balansa əlavə olundu.,Chips added to your balance.,Фишки зачислены.,Fişler bakiyene eklendi.
 CUP_TITLE,Turnir,Tournament,Турнир,Turnuva
-CUP_RULES,8 oyunçu · 1×1 · 36 kart · Normal,8 players · 1v1 · 36 cards · Normal,8 игроков · 1×1 · 36 карт · Обычная скорость,8 oyuncu · 1×1 · 36 kart · Normal
+CUP_RULES,%d oyunçu · 1×1 · 36 kart · Normal,%d players · 1v1 · 36 cards · Normal,%d игроков · 1×1 · 36 карт · Обычная скорость,%d oyuncu · 1×1 · 36 kart · Normal
 CUP_FEE,Komissiya · bankın 10%%-i (%s),Fee · 10%% of the pot (%s),Комиссия 10%% от банка · %s,Komisyon · havuzun %%10’u (%s)
-CUP_ENTRY,8 nəfər toplananda %s çıxılır.,%s charged when all 8 join.,При сборе 8 игроков спишется %s.,8 kişi olunca %s düşülür.
+CUP_ENTRY,Turnir dolanda %s çıxılır.,%s charged when full.,После набора спишется %s.,Dolunca %s düşülür.
 CUP_PRIZE,Çempionun mükafatı,Champion’s prize,Приз чемпиона,Şampiyon ödülü
 CUP_ROUND_1,Dörddəbir final,Quarterfinal,Четвертьфинал,Çeyrek final
 CUP_ROUND_2,Yarımfinal,Semifinal,Полуфинал,Yarı final
@@ -453,6 +453,37 @@ SEAT_INVITE,Dəvət et,Invite,Позвать,Davet et
 SEAT_RETRY,Dəvət göndərilmədi. 30 saniyə sonra yenidən cəhd et.,Could not invite. Try again in 30 seconds.,Не удалось пригласить. Повторите через 30 секунд.,Davet gönderilemedi. 30 saniye sonra tekrar dene.
 SEAT_CHOOSE,Dəvət etmək üçün dost seç.,Choose a friend to invite.,Выберите друга для приглашения.,Davet etmek için arkadaş seç.
 SEAT_MORE,Digər dostlar,More friends,Другие друзья,Diğer arkadaşlar
+CUP_TREE,Turnir ağacı,Tournament bracket,Сетка турнира,Turnuva ağacı
+CUP_WON,Çempionsan!,Champion!,Ты чемпион!,Şampiyonsun!
+CUP_HOME,Ana səhifə,Home,Главная,Ana sayfa
+CUP_AGAIN,Yenidən oyna · %s,Play again · %s,Ещё раз · %s,Tekrar oyna · %s
+CUP_QUARTER,1/4 final,Quarterfinal,1/4 финала,Çeyrek final
+CUP_OPPONENT,Rəqib gözlənilir,Waiting for opponent,Ожидание соперника,Rakip bekleniyor
+CUP_REWARD,Mükafat · %s,Prize · %s,Приз · %s,Ödül · %s
+CUP_COUNT,%d / %d oyunçu yığılıb · %d yer qalıb,%d / %d players · %d spots left,%d / %d игроков · осталось мест: %d,%d / %d oyuncu · %d yer kaldı
+CUP_PROPOSE,Vaxt təklif et,Propose a time,Предложить время,Saat öner
+CUP_COUNTER,Əks-təklif et,Counteroffer,Встречный вариант,Karşı teklif
+CUP_CHOOSE,1–3 vaxt seç,Select 1–3 times,Выберите 1–3 варианта,1–3 saat seç
+CUP_SEND,Təklifi göndər,Send offer,Отправить,Teklifi gönder
+CUP_PENDING,Rəqibin təsdiqi gözlənilir,Waiting for confirmation,Ждём подтверждения,Onay bekleniyor
+CUP_ACCEPT,Təsdiqlə · %s,Confirm · %s,Принять · %s,Onayla · %s
+CUP_LOCKED,Təsdiqləndi: %s,Confirmed: %s,Подтверждено: %s,Onaylandı: %s
+CUP_AUTO,Avtomatik təyin edildi: %s,Auto-scheduled: %s,Автоматически: %s,Otomatik: %s
+CUP_OPEN_AT,Mərhələ açılır · %s,Round opens · %s,Начало этапа · %s,Tur başlıyor · %s
+CUP_TIME,Mərhələ · %s – %s,Round · %s – %s,Этап · %s – %s,Tur · %s – %s
+CUP_DEFAULT,Avtomatik vaxt · %s,Default time · %s,По умолчанию · %s,Varsayılan · %s
+CUP_TABLE,Masaya qoşul,Join table,Сесть за стол,Masaya katıl
+CUP_GRACE,Qoşulma vaxtı qalır · %s,Time to join · %s,Время на вход · %s,Katılma süresi · %s
+CUP_COUNTDOWN,Başlamasına · %s,Starts in · %s,До начала · %s,Başlamasına · %s
+CUP_LEAVE,Turnirdən çıx,Forfeit,Сдаться,Çekil
+CUP_LEAVE_CONFIRM,Texniki məğlubiyyəti təsdiqlə,Confirm forfeit,Подтвердить поражение,Yenilgiyi onayla
+CUP_NEXT,İrəli,Next,Далее,İleri
+CUP_ROUND_GENERIC,%d-ci mərhələ,Round %d,Этап %d,Tur %d
+CUP_BYE,Rəqibsiz keçid,Bye,Без соперника,Bay geçiş
+CUP_JOINED,Masaya qoşuldun · Rəqib gözlənilir,Joined · Waiting for opponent,Вы за столом · Ждём соперника,Katıldın · Rakip bekleniyor
+CUP_RULE_INFO,Hər mərhələ üçün vaxtı rəqiblə razılaşdır. Masaya qoşulmaq üçün 15 dəqiqən var.,Agree on a time each round. Join within 15 minutes.,Согласуйте время каждого этапа. На вход даётся 15 минут.,Her tur için saat belirle. Masaya 15 dakika içinde katıl.
+CUP_NO_REFUND,Çıxsan məğlub sayılacaqsan. Giriş haqqı geri qaytarılmır.,Leaving counts as a loss. Your entry fee will not be refunded.,При выходе засчитывается поражение. Взнос не возвращается.,Çıkarsan yenilmiş sayılırsın. Giriş ücreti iade edilmez.
+CUP_TERMS,Turnir başlayandan sonra çıxsan giriş haqqı qaytarılmır.,No entry fee refund if you leave after the start.,После старта при выходе взнос не возвращается.,Turnuva başladıktan sonra çıkarsan giriş ücreti iade edilmez.
 PLAYER_VIEW,%s · Profil,%s · Profile,%s · Профиль,%s · Profil
 PLAYER_GAMES,Oyun,Games,Игры,Oyun
 PLAYER_WIN,Qələbə,Wins,Победы,Galibiyet
@@ -466,3 +497,17 @@ PLAYER_CONTENT,Uyğunsuz profil,Inappropriate profile,Недопустимый �
 PLAYER_REPORTED,Şikayət göndərildi,Report sent,Жалоба отправлена,Şikâyet gönderildi
 PLAYER_FAILURE,Göndərilmədi. Yenidən cəhd et.,Not sent. Try again.,Не отправлено. Повтори попытку.,Gönderilemedi. Tekrar dene.
 PLAYER_UNAVAILABLE,Profil əlçatan deyil,Profile unavailable,Профиль недоступен,Profile erişilemiyor
+UPDATE_CHECK,Yeniləmə yoxlanılır…,Checking for updates…,Проверяем обновления…,Güncelleme kontrol ediliyor…
+UPDATE_OFFER,Yeni versiya var,New version available,Доступна новая версия,Yeni sürüm var
+UPDATE_REQUIRED,Yeniləmə tələb olunur,Update required,Требуется обновление,Güncelleme gerekli
+UPDATE_INFO,Yeniliklər üçün oyunu Google Play-də yenilə.,Get the latest features on Google Play.,Обновите игру в Google Play для доступа к новым функциям.,Yenilikler için oyunu Google Play’de güncelle.
+UPDATE_BLOCKED,Oyuna davam etmək üçün Google Play-də son versiyanı quraşdır.,Install the latest version from Google Play to continue.,"Чтобы продолжить игру, установите последнюю версию из Google Play.",Devam etmek için Google Play’den son sürümü yükle.
+UPDATE_NOW,Yenilə,Update,Обновить,Güncelle
+UPDATE_LATER,Sonra,Later,Позже,Sonra
+UPDATE_ERROR,Google Play açılmadı. Mağazada Paqon Durak axtar.,Could not open Google Play. Search for Paqon Durak in the store.,Не удалось открыть Google Play. Найдите Paqon Durak в магазине.,Google Play açılamadı. Mağazada Paqon Durak’ı ara.
+CUP_JOINED,Qoşulmusan · %d/%d,Registered · %d/%d,Вы участвуете · %d/%d,Katıldın · %d/%d
+CUP_SIGNED_UP,Turnirə qoşuldun. %d oyunçu toplananda bildiriş alacaqsan.,You joined the tournament. We’ll notify you when all %d players join.,Вы в турнире. Уведомим вас при наборе %d игроков.,Turnuvaya katıldın. %d oyuncu tamamlandığında bildirim alacaksın.
+CUP_CANCEL,Qeydiyyatı ləğv et,Cancel registration,Отменить регистрацию,Kaydı iptal et
+CUP_STARTED,Turnir başladı,Tournament started,Турнир начался,Turnuva başladı
+CUP_SEE_TIME,Oyun vaxtını turnir cədvəlində yoxla.,Check your match time in the tournament schedule.,Проверьте время игры в расписании турнира.,Maç saatini turnuva takviminden kontrol et.
+CUP_LATER,Sonra,Later,Позже,Sonra

@@ -57,7 +57,13 @@ var initial_wait := false
 var replay_button := ActionButton.new()
 var seat_controls := preload("res://scenes/ui/components/TableWaiting.gd").new()
 var result_modal := ModalShell.new()
+var next_notice_check := 0
+var cup_alert := ""
+var cup_open := false
+var cup_announced := ""
+var cup_next_check := 0
 var cup_round := 0
+var cup_size := 8
 var lobby_api := OnlineConnection.new()
 var online_flights: Dictionary = {}
 var hand_offsets: Dictionary = {}
@@ -125,6 +131,7 @@ var clock_layer := Node2D.new()
 
 func _ready() -> void:
 	LobbyShell.load_language()
+	GuestIdentity.sync_notice_language()
 	var args := OS.get_cmdline_user_args()
 	scenario_mode = "--verify" in args or "--capture" in args
 	match_random.randomize()
@@ -189,10 +196,13 @@ func _ready() -> void:
 	result_modal.replay_requested.connect(_deal_or_restart)
 	lobby.requested.connect(_start_online)
 	lobby.room_left.connect(_reset)
-	lobby.queue_cancelled.connect(online.cancel_queue)
+	lobby.queue_cancelled.connect(_cancel_signup)
+	lobby.members.cup_notification.connect(_cup_notification)
+	lobby.cup_command.connect(func(action: String, slots: Array): online.cup_command(lobby.cup.event, action, slots))
 	lobby.account_requested.connect(_google_sign_in)
 	add_child(lobby_api)
 	lobby.data_requested.connect(func(kind: String): lobby_api.start(kind, {}))
+	lobby_api.economy_received.connect(_cup_profile)
 	lobby_api.economy_received.connect(lobby.accept_data)
 	lobby_api.economy_received.connect(func(view: Dictionary):
 		if view.has("balance"):
@@ -224,6 +234,7 @@ func _ready() -> void:
 		_run_checks.call_deferred()
 
 func _process(delta: float) -> void:
+	_check_cup_notice()
 	_smooth_table(delta)
 	_check_turn_deadline()
 	if dialog.visible and state is OnlineMatch:
@@ -447,8 +458,8 @@ func _handle_back() -> void:
 		if lobby.handle_back():
 			return
 		if lobby.page == "tournament" and not lobby._waiting.is_empty():
-			if lobby.cup.event.get("state") == "queue":
-				_confirm_back("QUEUE_EXIT_BODY", lobby.queue_cancelled.emit)
+			if lobby.cup.event.get("state") == "schedule":
+				_reset()
 		elif not lobby._room.is_empty() or not lobby._waiting.is_empty():
 			_confirm_back("WAIT_EXIT_BODY", _reset)
 		else:
@@ -777,8 +788,111 @@ func _start_online(kind: String, options: Dictionary) -> void:
 	lobby.show()
 	online.start(kind, options, lobby.portrait.thumbnail())
 
+func _cancel_signup() -> void:
+	var rules: Dictionary = lobby._profile.get("tournament", {})
+	if rules.get("queued", false) and not lobby._loading:
+		lobby.cup._join(lobby, rules, true)
+
+func _cup_notification(id: String, opened: bool) -> void:
+	if id.is_empty() or (id == cup_announced and not opened):
+		return
+	cup_alert = id
+	cup_open = opened
+	cup_next_check = 0
+
+func _cup_profile(view: Dictionary) -> void:
+	if not view.has("tournament"):
+		return
+	var previous: Dictionary = lobby._profile.get("tournament", {})
+	var rules: Dictionary = view.tournament
+	if previous.get("queued", false) and not rules.get("queued", false):
+		lobby.cup_notice = ""
+		if lobby.page.is_empty() and lobby.tab == LobbyShell.Tab.PROFILE:
+			lobby._render(false)
+		if rules.active and previous.get("tournament_id") == rules.get("tournament_id") and cup_alert.is_empty():
+			_cup_notification(str(rules.tournament_id), false)
+	if not cup_alert.is_empty() and rules.get("tournament_id", "") != cup_alert:
+		cup_alert = ""
+
+func _open_notice(route: String) -> void:
+	var target := route.get_slice("|", 1)
+	match route.get_slice("|", 0):
+		"friends":
+			lobby._show_page("friends")
+		"balance":
+			lobby._show_page("design", "diamonds")
+		"cup_open":
+			if target.length() == 36:
+				lobby._show_page("tournament")
+				_cup_notification(target, true)
+		"resume":
+			if target.length() == 32 and target.is_valid_hex_number():
+				var options := lobby._online_options()
+				options.resume_only = true
+				options.match_id = target
+				_start_online("public", options)
+
+func _check_cup_notice() -> void:
+	if not lobby.visible or online.active or dialog.visible or GuestIdentity.changing or lobby_api.active \
+			or not lobby._room.is_empty() or not lobby._waiting.is_empty() or lobby._loading:
+		return
+	if GuestIdentity.android_available() and not GuestIdentity.uid.is_empty() and Time.get_ticks_msec() >= next_notice_check:
+		next_notice_check = Time.get_ticks_msec() + 400
+		var route := GuestIdentity.consume_notice()
+		if not route.is_empty():
+			_open_notice(route)
+			return
+	var rules: Dictionary = lobby._profile.get("tournament", {})
+	if not cup_alert.is_empty() and rules.get("tournament_id", "") == cup_alert and not rules.get("queued", false):
+		cup_announced = cup_alert
+		cup_alert = ""
+		if cup_open:
+			lobby.cup._join(lobby, rules)
+		else:
+			dialog.present(tr("CUP_STARTED"), tr("CUP_SEE_TIME"), lobby._glyph(lobby.Glyph.RANK))
+			dialog.add_action(tr("CUP_LATER"), dialog.BACK)
+			dialog.add_action(tr("CUP_RETURN"), ModalShell.PLAY_ICON, lobby.cup._join.bind(lobby, rules), true)
+		return
+	if cup_alert.is_empty() and not rules.get("queued", false):
+		return
+	if cup_alert.is_empty() and (lobby.settings_page.opened or lobby.page not in ["", "tournament"] \
+			or lobby.tab != LobbyShell.Tab.PROFILE):
+		return
+	if Time.get_ticks_msec() >= cup_next_check:
+		cup_next_check = Time.get_ticks_msec() + 15000
+		lobby.data_requested.emit("profile")
+
 func _tournament_event(view: Dictionary) -> void:
+	if view.state == "queue":
+		if online._options.get("cancel_queue", false):
+			if online._options.get("cancel_sent", false):
+				_reset()
+				lobby.show_error("CUP_UNAVAILABLE")
+				return
+			online._options.cancel_sent = true
+			online.cancel_queue()
+			return
+		var total := int(view.get("required_players", 8))
+		var rules: Dictionary = lobby._profile.get("tournament", {}).duplicate()
+		rules.merge({"active": true, "queued": true, "count": view.count,
+			"tournament_id": view.get("tournament_id", ""), "required_players": total}, true)
+		lobby._profile.tournament = rules
+		cup_next_check = Time.get_ticks_msec() + 15000
+		_reset()
+		lobby.cup_notice = tr("CUP_SIGNED_UP") % total
+		lobby._render(false)
+		return
+	if view.state in ["starting", "schedule", "playing"]:
+		cup_announced = str(view.get("tournament_id", ""))
+		cup_alert = ""
+
+	if view.state in ["advanced","schedule"] and lobby.visible and lobby.cup.event.get("state") == view.state \
+			and view.get("tournament_id") == lobby.cup.event.get("tournament_id"):
+		lobby.cup.event = view
+		lobby._render(false)
+		return
 	if view.state == "cancelled":
+		lobby._profile.erase("tournament")
 		_reset()
 		return
 	if view.state in ["champion", "eliminated", "unavailable", "refunded"]:
@@ -786,12 +900,13 @@ func _tournament_event(view: Dictionary) -> void:
 		_reset()
 		lobby.show_cup(view)
 		return
-	if view.state in ["playing", "advanced", "draw"]:
+	if view.state in ["playing", "advanced", "draw", "schedule"]:
 		_reset(false, true)
 		state = OnlineMatch.new()
 		state.phase = Phase.RIVAL
 		deal_progress = 1.0
 		cup_round = int(view.round)
+		cup_size = int(view.get("required_players", 8))
 	if view.state == "playing":
 		props.reroll()
 		return
@@ -1887,7 +2002,7 @@ func _draw_velvet() -> void:
 	var symbol: Texture2D = Craft.ICONS.CHIP
 	if cup_round > 0:
 		symbol = lobby._glyph(lobby.Glyph.RANK)
-		table_title = tr("CUP_ROUND_%d" % cup_round)
+		table_title = lobby.cup.round_name(cup_size, cup_round)
 	elif free_practice:
 		symbol = lobby._glyph(lobby.Glyph.BOT)
 	elif not lobby.room_code.is_empty():
@@ -1895,7 +2010,7 @@ func _draw_velvet() -> void:
 	var label_width := font.get_string_size(table_title, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x
 	if label_width > badge.size.x - 42:
 		if cup_round > 0:
-			table_title = ["¼ " + tr("CUP_ROUND_3"), "½ " + tr("CUP_ROUND_3"), tr("CUP_ROUND_3")][cup_round - 1]
+			table_title = lobby.cup.round_name(cup_size, cup_round, true)
 		else:
 			table_title = tr("PRACTICE_SHORT") if free_practice else lobby._compact_amount(entry) + " " + tr("LOBBY_CHIPS")
 		label_width = font.get_string_size(table_title, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x
@@ -2066,7 +2181,7 @@ func _confirm_exit(on_cancel := Callable()) -> void:
 			or state.phase == Phase.COMPLETE)):
 		_reset()
 		return
-	dialog.present(tr("SURRENDER"), tr("SURRENDER_BODY"), dialog.EXIT)
+	dialog.present(tr("SURRENDER"), tr("CUP_NO_REFUND" if cup_round > 0 else "SURRENDER_BODY"), dialog.EXIT)
 	dialog.cancel_action = on_cancel
 	dialog.add_action(tr("CANCEL"), dialog.BACK, on_cancel)
 	dialog.add_action(tr("EXIT"), dialog.EXIT, _leave_table, true)
@@ -2101,6 +2216,9 @@ func _switch_account() -> void:
 	GuestIdentity.resolve_google_conflict(true)
 
 func _on_account_ready(_uid: String, account_name: String) -> void:
+	if lobby._profile_uid != _uid:
+		cup_alert = ""
+		cup_announced = ""
 	lobby.identity_changed(account_name)
 	if google_prompt_pending and GuestIdentity.provider == "google":
 		google_prompt_pending = false

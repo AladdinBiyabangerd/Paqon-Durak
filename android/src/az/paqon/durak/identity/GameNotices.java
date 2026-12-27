@@ -1,0 +1,102 @@
+package az.paqon.durak.identity;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+
+import androidx.core.app.NotificationCompat;
+
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+final class GameNotices {
+    private static final String PREFS = "paqon_notices";
+    private static final String FRIENDS = "paqon_friends";
+    private static final String TABLES = "paqon_tables";
+    private static final AtomicReference<String> opened = new AtomicReference<>();
+
+    static void setup(Context context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel(FRIENDS, "Dostlar", NotificationManager.IMPORTANCE_DEFAULT));
+            manager.createNotificationChannel(new NotificationChannel(TABLES, "Aktiv oyunlar", NotificationManager.IMPORTANCE_HIGH));
+        }
+    }
+
+    static void language(Context context, String language) {
+        context.getSharedPreferences(PREFS, 0).edit().putString("language", language).apply();
+    }
+
+    static void accept(Intent intent) {
+        String id = intent.getStringExtra(PREFS);
+        intent.removeExtra(PREFS);
+        if (id != null && id.matches("[0-9a-f-]{36}")) opened.set(id);
+    }
+
+    static String consume(Context context, String uid) {
+        String id = opened.getAndSet(null);
+        if (id == null) return "";
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        String key = "route_" + id;
+        String route = prefs.getString(key, "");
+        prefs.edit().remove(key).apply();
+        if (!uid.equals(prefs.getString("uid_" + id, "")) ||
+                prefs.getLong("end_" + id, 0) <= System.currentTimeMillis()) return "";
+        return route;
+    }
+
+    static void joined(Context context, String target) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        manager.cancel("paqon_tournaments" + target, 1);
+        manager.cancel(TABLES + target, 1);
+    }
+
+    static synchronized void show(Context context, Map<String,String> data, Intent open) {
+        String kind = data.get("type"), id = data.get("event_id"), target = data.get("target");
+        if (kind == null || target == null || id == null || !id.matches("[0-9a-f-]{36}")) return;
+        long expires, at;
+        try {
+            expires = Long.parseLong(data.get("expires"));
+            at = Long.parseLong(data.get("at"));
+        } catch (NumberFormatException invalid) {
+            android.util.Log.w("Paqon", "Invalid notification timestamp");
+            return;
+        }
+        long now = System.currentTimeMillis();
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        if (expires <= now || prefs.contains("end_" + id)) return;
+        String body = NoticeText.message(kind, prefs.getString("language", "az"), data.get("sender"), at);
+        if (body.isEmpty()) return;
+        boolean friend = kind.startsWith("friend_");
+        boolean reconnect = kind.equals("reconnect");
+        String channel = friend ? FRIENDS : reconnect ? TABLES : "paqon_tournaments";
+        String route = friend ? "friends|" : "cup_open|" + target;
+        if (kind.equals("cup_prize") || kind.equals("cup_refund")) route = "balance|";
+        if (reconnect && target.matches("[0-9a-f]{32}")) route = "resume|" + target;
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String key : prefs.getAll().keySet()) {
+            if (key.startsWith("end_") && prefs.getLong(key, 0) <= now) {
+                String old = key.substring(4);
+                edit.remove(key).remove("route_" + old).remove("uid_" + old);
+            }
+        }
+        edit.putLong("end_" + id, expires).putString("uid_" + id, data.get("recipient"))
+                .putString("route_" + id, route).apply();
+        open.setAction(PREFS + "." + id).putExtra(PREFS, id)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent action = PendingIntent.getActivity(context, id.hashCode(), open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
+                .setSmallIcon(context.getApplicationInfo().icon).setContentTitle("Paqon Durak")
+                .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(action)
+                .setTimeoutAfter(expires - now).setAutoCancel(true)
+                .setPriority(friend ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH);
+        String tag = friend || reconnect ? channel + target : channel + target + (kind.equals("cup_walkover") ? "_win" : "");
+        context.getSystemService(NotificationManager.class).notify(tag, 1, builder.build());
+    }
+}

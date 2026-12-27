@@ -64,6 +64,21 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         return PaqonMessagingService.consume();
     }
 
+    @UsedByGodot
+    public void notificationLanguage(String language) {
+        GameNotices.language(getActivity(), language);
+    }
+
+    @UsedByGodot
+    public String consumeNotice(String uid) {
+        return GameNotices.consume(getActivity(), uid);
+    }
+
+    @UsedByGodot
+    public void joinedTable(String target) {
+        GameNotices.joined(getActivity(), target);
+    }
+
     private static final int PICK_PHOTO = 4291;
 
     @UsedByGodot

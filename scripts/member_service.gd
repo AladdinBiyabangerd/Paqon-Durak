@@ -2,6 +2,7 @@ extends Node
 
 signal changed
 signal refresh_profile
+signal cup_notification(id: String, opened: bool)
 signal invitation(id: String, sender: String)
 const Connection = preload("res://scripts/online_connection.gd")
 const Style = preload("res://scripts/member_style.gd")
@@ -176,5 +177,7 @@ func _process(_delta: float) -> void:
 		pending_token = token
 		devices.start("community", {"action":"device", "code":token})
 	var invite := GuestIdentity.consume_invite().split("|", true, 1)
-	if invite[0].length() == 36:
+	if invite.size() == 2 and invite[0] in ["cup_open", "cup_started"] and invite[1].length() == 36:
+		cup_notification.emit(invite[1], invite[0] == "cup_open")
+	elif invite[0].length() == 36:
 		invitation.emit(invite[0], invite[1] if invite.size() > 1 else "")

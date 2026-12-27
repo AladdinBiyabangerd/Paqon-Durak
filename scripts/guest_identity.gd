@@ -70,6 +70,7 @@ func _on_identity_result(account_uid: String, account_name: String, account_prov
 	nickname = account_name
 	provider = account_provider
 	if _android and _android.has_method("enableInvites"):
+		sync_notice_language()
 		_android.enableInvites()
 	ready_for_online_play.emit(uid, nickname)
 
@@ -139,3 +140,16 @@ func invite_token() -> String:
 
 func consume_invite() -> String:
 	return _android.consumeInvite() if _android and _android.has_method("consumeInvite") else ""
+
+func sync_notice_language() -> void:
+	if _android and _android.has_method("notificationLanguage"):
+		_android.notificationLanguage(TranslationServer.get_locale().get_slice("_", 0))
+
+func consume_notice() -> String:
+	if _android and _android.has_method("consumeNotice") and not uid.is_empty():
+		return _android.consumeNotice(uid)
+	return ""
+
+func clear_table_notice(target: String) -> void:
+	if _android and _android.has_method("joinedTable") and not target.is_empty():
+		_android.joinedTable(target)

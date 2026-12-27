@@ -19,7 +19,7 @@ func _ready() -> void:
 	var game := Game.instantiate()
 	add_child(game)
 	ui = game.board.lobby
-	if "--catalog" in OS.get_cmdline_user_args():
+	if "--catalog" in OS.get_cmdline_user_args() or "--diamonds" in OS.get_cmdline_user_args():
 		for connection in ui.data_requested.get_connections():
 			ui.data_requested.disconnect(connection.callable)
 		await get_tree().process_frame
@@ -175,14 +175,33 @@ func _diamonds(board) -> void:
 	if ui._footer.get_node("TournamentAction").disabled:
 		failures.append("Entry should be available")
 	board._tournament_event({"state": "queue", "count": 6})
+	await _inspect("registered-home")
+	if not ui._waiting.is_empty() or not ui.page.is_empty():
+		failures.append("Tournament signup blocked the home screen")
+	ui._show_page("tournament")
+	ui.accept_data(ui._profile.duplicate(true))
 	await _inspect("queue")
-	board._tournament_event({"state": "advanced", "round": 2})
+	if ui._footer.get_node("TournamentAction").accessibility_name != tr("CUP_CANCEL"):
+		failures.append("Missing registration cancellation")
+	var players := []
+	for avatar in [0,1,2,3,4,5,1,4]:
+		players.append({"avatar":avatar})
+	board._tournament_event({"state": "advanced", "round": 2, "prize":72, "tournament_id":"layout",
+		"bracket":{"players":players, "self":0, "winners":[-1,-1,-1,-1,0,-1,5,7]}})
 	await _inspect("advanced")
+	if not ui._body.find_child("TournamentTree", true, false):
+		failures.append("Missing live tournament tree")
 	if ui._footer.get_parent().visible:
 		failures.append("Cannot cancel a funded tournament")
+	await _schedule(board)
 	board._tournament_event({"state": "champion", "round": 3, "prize": 72})
 	ui.accept_data(profile)
 	await _inspect("champion")
+	if not ui._body.find_child("Champion", true, false) or not ui._footer.has_node("CupHome"):
+		failures.append("Missing champion or exit action")
+	ui._footer.get_node("CupHome").pressed.emit()
+	if not ui.page.is_empty():
+		failures.append("Champion exit did not return home")
 	profile.diamonds = 9
 	profile.daily_chips = 100
 	profile.first_daily_diamond = true
@@ -258,7 +277,7 @@ func _inspect(page: String) -> void:
 		await get_tree().process_frame
 	var capture := OS.get_environment("PAQON_SCREENSHOTS")
 	if not capture.is_empty():
-		await get_tree().create_timer(0.32).timeout
+		await get_tree().create_timer(1.1 if page in ["champion", "advanced"] else 0.32).timeout
 		await RenderingServer.frame_post_draw
 		var file := "%s-%s-%s.png" % [get_window().size.x, TranslationServer.get_locale(), page]
 		if get_viewport().get_texture().get_image().save_png(capture.path_join(file)) != OK:
@@ -288,3 +307,52 @@ func _inspect(page: String) -> void:
 			var row: Control = button.caption.get_parent()
 			if row.size.x > button.size.x + 1 or row.size.y > button.size.y + 1:
 				failures.append("%s clipped %s %s / %s" % [key, button.caption.text, row.size, button.size])
+
+
+func _schedule(board) -> void:
+	var view: Dictionary = ui.cup.event.duplicate(true)
+	var now := 1800014400
+	view.bracket.winners[5] = 2
+	view.merge({"state":"schedule","slot":2,"seat":0,"revision":1,"now":now,"received":Time.get_ticks_msec(),
+		"required_players":8,"window":{"round_starts_at":now,"round_ends_at":now+86400,
+		"match_scheduled_at":0,"proposer":-1,"slots":[],"joined":[false,false]}},true)
+	board._tournament_event(view)
+	await _inspect("schedule")
+	ui.cup.schedule._mode(ui,"pick")
+	ui.cup.schedule._toggle(ui, now + 1800)
+	ui.cup.schedule._toggle(ui, now + 5400)
+	await _inspect("picker")
+	ui.cup.schedule._mode(ui,"")
+	view.window.proposer = 2
+	view.window.slots = [now+1800,now+3600]
+	view.revision = 2
+	board._tournament_event(view)
+	await _inspect("offers")
+	view.window.merge({"match_scheduled_at":now+1800,"grace_ends_at":now+2700,"automatic":false},true)
+	view.revision = 3
+	board._tournament_event(view)
+	await _inspect("locked")
+	ui.cup.schedule._mode(ui,"leave")
+	await _inspect("withdraw")
+	ui.cup.schedule._mode(ui,"")
+	view.now = now+1801
+	board._tournament_event(view)
+	await _inspect("grace")
+	if not ui._body.find_child("JoinTable",true,false):
+		failures.append("No table action during grace")
+
+	view.tournament_id = "twelve"
+	view.required_players = 12
+	view.prize = 108
+	view.slot = 4
+	view.seat = 1
+	view.window.round_starts_at = now + 86400
+	view.window.round_ends_at = now + 172800
+	view.window.match_scheduled_at = 0
+	view.window.slots = []
+	view.bracket = {"self":2,"leaves":[0,1,2,-2,3,4,5,-2,6,7,8,-2,9,10,11,-2],
+		"winners":[-1,-1,-1,-1,-1,-1,-1,-1,-1,2,-1,5,-1,8,-1,11],"players":[]}
+	for i in 12:
+		view.bracket.players.append({"avatar":i % 6})
+	board._tournament_event(view)
+	await _inspect("twelve")
