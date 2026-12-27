@@ -268,11 +268,20 @@ func _inspect(page: String) -> void:
 	var overflow: float = ui._content.get_combined_minimum_size().x - ui._scroll.size.x
 	if overflow > 0.5:
 		failures.append("%s horizontal overflow %.1f" % [key, overflow])
+	if page in ["home", "practice", "private", "public"] and get_window().size == Vector2i(320, 568):
+		var bottom: float = ui._body.get_child(-1).get_global_rect().end.y
+		if bottom > ui._scroll.get_global_rect().end.y + 1:
+			failures.append("%s last row extends below the scroll viewport" % key)
 	var scale := get_window().get_stretch_transform().get_scale()
 	for button in ui.find_children("*", "BaseButton", true, false):
 		if not button.is_visible_in_tree():
 			continue
 		var extent: Vector2 = button.size * scale
+		if button.name == "QuickPlay":
+			for state in ["normal", "hover", "pressed"]:
+				var style := button.get_theme_stylebox(state) as StyleBoxTexture
+				if not style or style.get_texture_margin(SIDE_TOP) + style.get_texture_margin(SIDE_BOTTOM) > button.size.y:
+					failures.append("%s QuickPlay corners overlap in %s" % [key, state])
 		if extent.x < 47.99 or extent.y < 47.99:
 			failures.append("%s small %s %s" % [key, button.name, extent])
 		if button is Lobby.IconChoicePill:

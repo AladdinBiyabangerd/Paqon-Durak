@@ -142,6 +142,7 @@ func _ready() -> void:
 	_nickname = GuestIdentity.nickname
 	resized.connect(_fit_width)
 	get_viewport().size_changed.connect(_fit_width)
+	get_viewport().size_changed.connect(_fit_touch_targets)
 	add_child(settings_page)
 	settings_page.setup(self)
 	_fit_width()
@@ -184,7 +185,7 @@ func _fit_keyboard(field: LineEdit, overlap: int) -> void:
 		return
 	var pos := _scroll.get_global_transform().affine_inverse() * field.global_position
 	var available := _scroll.size.y - overlap
-	var actions := Design.LOBBY_CONTROL_HEIGHT + Design.LOBBY_PADDING
+	var actions := maxi(Design.LOBBY_CONTROL_HEIGHT, ceili(LobbyTheme.touch_minimum(get_window()).y)) + Design.LOBBY_PADDING
 	var save := _body.find_child("SavePortrait", true, false) as Control
 	if save:
 		var button_at := _scroll.get_global_transform().affine_inverse() * save.global_position
@@ -537,7 +538,20 @@ func _render_nav() -> void:
 func _tap_feedback() -> void:
 	feedback.play(feedback.tap, 30 if vibration else 0)
 
+func _fit_touch_targets() -> void:
+	var minimum := LobbyTheme.touch_minimum(get_window())
+	# Keep authored sizes so returning from a short window restores the original layout.
+	var inputs := _layout.find_children("*", "BaseButton", true, false)
+	inputs.append_array(_layout.find_children("*", "LineEdit", true, false))
+	for control: Control in inputs:
+		var base: Vector2 = control.get_meta(&"lobby_minimum", control.custom_minimum_size)
+		var target := base.max(minimum)
+		if target != control.custom_minimum_size:
+			control.set_meta(&"lobby_minimum", base)
+			control.custom_minimum_size = target
+
 func _finish_scroll(offset: int) -> void:
+	_fit_touch_targets()
 	# A swipe can start on a button or on the panel that contains it.
 	for control: Control in _body.find_children("*", "Control", true, false):
 		if control.mouse_filter == Control.MOUSE_FILTER_STOP and not control is LineEdit:
@@ -814,7 +828,8 @@ func _start_private(bots: bool) -> void:
 	start_requested.emit(bots)
 
 func _build_configurator() -> void:
-	_body.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	var compact := LobbyTheme.touch_minimum(get_window()).y > Design.TOUCH
+	_body.add_theme_constant_override("separation", Design.ACTION_GAP if compact else Design.LOBBY_GAP)
 	_section_header(tr("PRACTICE" if _room_type == "practice" else "TABLE_NEW"), _glyph(Glyph.BOT if _room_type == "practice" else Glyph.CARDS))
 	var room_types := _line(_body)
 	_selector(room_types, tr("TABLE_PUBLIC"), Glyph.GLOBE, _room_type == "public_create", _change_room_type.bind("public_create"), true)
@@ -824,8 +839,14 @@ func _build_configurator() -> void:
 		var deck_preview := Home.new()
 		deck_preview.compact = true
 		_body.add_child(deck_preview)
+		if compact:
+			deck_preview.custom_minimum_size.y = Design.SHELL_TILE_HEIGHT
 	var form := _card(_body)
-	form.get_parent().get_theme_stylebox("panel").set_content_margin_all(Design.LOBBY_GAP)
+	var panel: StyleBox = form.get_parent().get_theme_stylebox("panel")
+	panel.set_content_margin_all(Design.LOBBY_GAP)
+	if compact:
+		panel.set_content_margin(SIDE_TOP, Design.ACTION_GAP)
+		panel.set_content_margin(SIDE_BOTTOM, Design.ACTION_GAP)
 	var local := _room_type == "practice"
 	if not local:
 		form.add_theme_constant_override("separation", Design.ACTION_GAP)
@@ -837,7 +858,8 @@ func _build_configurator() -> void:
 			_selector(players, str(count), Glyph.PEOPLE, _settings.players == count, _change.bind("players", count))
 	if local:
 		_speed_choices(form)
-	_label(form, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Palette.brand, _bold)
+	var mode_header: Container = _line(form) if compact and not local and not _advanced_table else form
+	_single_line(mode_header, tr("TABLE_MODE"), Palette.brand).add_theme_font_override("font", _bold)
 	var mode := _line(form)
 	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _settings.mode == "podkidnoy", _change.bind("mode", "podkidnoy"))
 	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _settings.mode == "perevodnoy", _change.bind("mode", "perevodnoy"))
@@ -850,7 +872,9 @@ func _build_configurator() -> void:
 		else:
 			var summary := "%s  ·  %s  ·  %s" % [tr("SHELL_SECONDS") % (12 if _settings.speed == "fast" else 18),
 				tr("SHELL_CARD_COUNT") % int(_online_options().deck), _throw_name(_settings.throw)]
-			_label(form, summary).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var details := _label(mode_header, summary)
+			details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			details.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if compact else HORIZONTAL_ALIGNMENT_CENTER
 	if local or _advanced_table:
 		_deck_choices(form, local)
 	_footer.get_parent().show()
@@ -1245,7 +1269,9 @@ func _section_header(title: String, icon: Texture2D, font: Font = null) -> HBoxC
 	var row := _line(_body)
 	row.custom_minimum_size.y = Design.SHELL_ICON_SIZE + Design.LOBBY_GAP
 	_badge(row, icon, Palette.tint, LobbyTheme.SMALL_ICON, 32, Palette.accent)
-	var label := _label(row, title, 26 if font else Design.SHELL_SECTION_SIZE, Palette.brand, font if font else _bold)
+	var compact := LobbyTheme.touch_minimum(get_window()).y > Design.TOUCH
+	var heading := Design.SHELL_TITLE_SIZE if compact else Design.SHELL_SECTION_SIZE
+	var label := _label(row, title, 26 if font else heading, Palette.brand, font if font else _bold)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return row

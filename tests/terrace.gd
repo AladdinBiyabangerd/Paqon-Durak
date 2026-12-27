@@ -97,8 +97,13 @@ func _check_lobby() -> void:
 	for key in ["SET_PRIVACY","SET_TERMS","SET_DELETE","SET_CONTACT","SET_VIP"]:
 		if not ui._body.find_child(key,true,false):
 			failures.append("Missing setting " + key)
-	if ui._pinned_code.get_child(0).size.y > 72:
+	var header: Control = ui._pinned_code.get_child(0)
+	var title := header.get_child(1) as Label
+	var touch_height := Lobby.LobbyTheme.touch_minimum(get_window()).y
+	if not title or title.get_line_count() != 1 or header.size.y > maxf(72, touch_height):
 		failures.append("Settings header wrapped")
+	if header.get_node("SettingsBack").size.y < touch_height:
+		failures.append("Settings back button below minimum touch height")
 	var vibration: bool = ui.vibration
 	await _check_swipe(ui._body.find_child("SHELL_VIBRATION", true, false).get_global_rect().get_center())
 	if ui.vibration != vibration:

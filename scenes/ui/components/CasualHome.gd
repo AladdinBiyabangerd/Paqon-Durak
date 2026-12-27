@@ -85,9 +85,11 @@ static func build(ui) -> void:
 	play.custom_minimum_size = Vector2(376, Design.action_height(ui))
 	Motion.pulse(play)
 	_caption(ui, play, Play, Palette.panel, 26 if ui._room.is_empty() else 21)
+	# The two fixed ends of the nine-patch must fit inside the button.
+	var radius := mini(ThemeKit.PLAY_RADIUS, floori(play.custom_minimum_size.y * 0.5))
 	for state in ["normal", "hover", "pressed"]:
 		play.add_theme_stylebox_override(state, ThemeKit.gradient_box(
-			Palette.accent if state != "pressed" else Palette.deep, Palette.deep, 34, 8, true))
+			Palette.accent if state != "pressed" else Palette.deep, Palette.deep, radius, 8, true))
 	if ui._room.is_empty():
 		var actions: HBoxContainer = ui._line(body)
 		var practice: Button = ui._selector(actions, ui.tr("PRACTICE"), ui.Glyph.BOT, false, ui._configure_practice)

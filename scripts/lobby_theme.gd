@@ -11,6 +11,8 @@ const Palette := {
 	"gold": Color("#F59E0B"), "shadow": Color("#0F172A0F"), "glow": Color("#4338CA33"),
 }
 const CARD_RADIUS := 18
+const PLAY_RADIUS := 34
+const MIN_TOUCH_DP := 48
 const CHIP_RADIUS := 28
 const CONTROL_RADIUS := 16
 const BADGE_SIZE := 65
@@ -53,6 +55,15 @@ static func backdrop() -> TextureRect:
 	return view
 
 static var gradients: Dictionary = {}
+
+static func touch_minimum(window: Window) -> Vector2:
+	var scale := window.get_stretch_transform().get_scale()
+	# A headless display has no physical pixels. Its scene is sized in canvas units.
+	if DisplayServer.get_name() == "headless":
+		scale = Vector2.ONE
+	if OS.has_feature("android"):
+		scale *= 160.0 / maxf(1.0, DisplayServer.screen_get_dpi())
+	return (Vector2.ONE * MIN_TOUCH_DP / scale.max(Vector2.ONE * 0.01)).ceil()
 
 static func gradient_box(start: Color, end: Color, radius: int, padding: int, glossy := false, soft := false) -> StyleBoxTexture:
 	var key := [start, end, radius, glossy, soft]
