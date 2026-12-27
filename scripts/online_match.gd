@@ -1,6 +1,7 @@
 extends "res://scripts/scenario.gd"
 
 var rematch_id := ""
+var auto_fill := false
 var entry_failed := false
 var rematch_ready := false
 var chat_enabled := false
@@ -71,8 +72,12 @@ func _refresh_moves() -> void:
 			return
 		moves.pop_front()
 
+func table_full() -> bool:
+	return not seats.is_empty() and not seats.any(func(player): return player.role == "empty")
+
 func apply_rematch(view: Dictionary) -> void:
 	rematch_id = view.match_id
+	auto_fill = view.get("auto_fill", false)
 	seat = int(view.seat)
 	seats = view.seats
 	entry = int(view.options.entry)

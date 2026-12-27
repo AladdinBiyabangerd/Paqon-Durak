@@ -142,6 +142,7 @@ ONLINE_FINISHED,Bitirib,Done,Вышел,Bitti
 ONLINE_WAITING_SEAT,Gözləyir,Waiting,Ожидает,Bekliyor
 ONLINE_BOT,Bot %d,Bot %d,Бот %d,Bot %d
 ONLINE_SPECTATOR,Tamaşaçı,Spectator,Зритель,İzleyici
+AUTO_RIVALS,Avtomatik rəqiblər qoşula bilər,Automated opponents may join,Возможны соперники-боты,Otomatik rakipler katılabilir
 ONLINE_WATCH_DONE,Oyun bitdi,Game over,Игра окончена,Oyun bitti
 ONLINE_WATCH_LOSER,Uduzan yer %d,Seat %d lost,Проиграл № %d,%d. yer kaybetti
 ONLINE_DISCONNECT,Bağlantı itkisi,Offline,Нет сети,Çevrimdışı
@@ -452,3 +453,16 @@ SEAT_INVITE,Dəvət et,Invite,Позвать,Davet et
 SEAT_RETRY,Dəvət göndərilmədi. 30 saniyə sonra yenidən cəhd et.,Could not invite. Try again in 30 seconds.,Не удалось пригласить. Повторите через 30 секунд.,Davet gönderilemedi. 30 saniye sonra tekrar dene.
 SEAT_CHOOSE,Dəvət etmək üçün dost seç.,Choose a friend to invite.,Выберите друга для приглашения.,Davet etmek için arkadaş seç.
 SEAT_MORE,Digər dostlar,More friends,Другие друзья,Diğer arkadaşlar
+PLAYER_VIEW,%s · Profil,%s · Profile,%s · Профиль,%s · Profil
+PLAYER_GAMES,Oyun,Games,Игры,Oyun
+PLAYER_WIN,Qələbə,Wins,Победы,Galibiyet
+PLAYER_CUPS,Kubok,Cups,Кубки,Kupa
+PLAYER_ADD,Dost əlavə et,Add friend,Добавить в друзья,Arkadaş ekle
+PLAYER_REPORT,Şikayət et,Report player,Пожаловаться,Şikâyet et
+PLAYER_REASON,%s barədə şikayətin səbəbini seç. Seçdiyin səbəb göndəriləcək.,Choose a reason to submit your report about %s.,Выбери причину жалобы на %s для отправки.,%s için şikâyet nedenini seç ve gönder.
+PLAYER_ABUSE,Təhqir,Abuse,Оскорбление,Hakaret
+PLAYER_CHEAT,Haqqsız oyun,Unfair play,Нечестная игра,Hile
+PLAYER_CONTENT,Uyğunsuz profil,Inappropriate profile,Недопустимый профиль,Uygunsuz profil
+PLAYER_REPORTED,Şikayət göndərildi,Report sent,Жалоба отправлена,Şikâyet gönderildi
+PLAYER_FAILURE,Göndərilmədi. Yenidən cəhd et.,Not sent. Try again.,Не отправлено. Повтори попытку.,Gönderilemedi. Tekrar dene.
+PLAYER_UNAVAILABLE,Profil əlçatan deyil,Profile unavailable,Профиль недоступен,Profile erişilemiyor

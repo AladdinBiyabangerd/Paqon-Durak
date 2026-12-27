@@ -22,6 +22,10 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		game.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		game.size = Vector2(648, 864) if "--tablet" in OS.get_cmdline_user_args() else Vector2(432, 960)
+		if "--seat-controls" in OS.get_cmdline_user_args():
+			# Use the simulated layout's pixels for touch sizing, not the headless dummy display.
+			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+			get_window().size = Vector2i(game.size)
 		print("Simulated layout ", game.size)
 	board = game.board
 	ui = board.lobby
@@ -34,7 +38,11 @@ func _ready() -> void:
 		"overall": [], "shop": {"code": "PQ7K4M2R8X3A"}})
 	ui.members.friends = [{"code": "AZ7K9B4X6L2P", "state": "received", "room": ""},
 		{"code": "TK8F5S7N3M6Z", "nickname": "Elçin", "state": "friend", "room": "A7K9B4"}]
-	if "--live-seats" in OS.get_cmdline_user_args() and OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:"):
+	if "--profiles" in OS.get_cmdline_user_args():
+		await preload("res://tests/player_profiles.gd").new().run(self)
+		if "--show-vip" in OS.get_cmdline_user_args():
+			return
+	elif "--live-seats" in OS.get_cmdline_user_args() and OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:"):
 		await _live_seats()
 	elif "--seat-controls" in OS.get_cmdline_user_args():
 		await _check_seat_controls()
@@ -243,6 +251,7 @@ func _check_lobby() -> void:
 	ui.room_code = "A7K9B4"
 	ui.select_tab(Lobby.Tab.PRIVATE, false)
 	await _capture("10-room")
+	_check_room_actions(ui._body)
 	ui._body.get_child(-1).pressed.emit()
 	await _capture("10-invites")
 	if not ui._pinned_code.visible or ui._pinned_code.position.y < 0 or ui._pinned_code.get_global_rect().end.y > ui._scroll.global_position.y + 1:
@@ -823,6 +832,29 @@ func _check_turn_actions() -> void:
 			failures.append("Disabled pass became interactive")
 	board._reset(false)
 
+func table_sample(total: int) -> Match:
+	var sample := Match.new()
+	sample.hand.assign(["6♣","9♠","7♥","Q♦","K♣","A♠"])
+	sample.center.assign(["6♥"])
+	sample.legal.assign(["7♥"])
+	sample.remote_stock = maxi(0, 36 - 6 * total - 4)
+	sample.remote_discard = 4
+	sample.trump = "♦" if total == 6 else "9♦"
+	sample.active_seat = 0
+	sample.phase = Match.Phase.DEFEND
+	sample.entry = 100
+	sample.chat_enabled = true
+	for i in total:
+		var attacker: bool = i == total - 1
+		sample.seats.append({"seat": i, "nickname": ["Siz","Aysel","Paqon_VQ15Z1A2","Murad","Əli","Nərgiz"][i], "role": "attacker" if attacker else ("defender" if i == 0 else "waiting"),
+			"passed": i == 1 and total > 2, "card_count": 5 if attacker else 6})
+	board.selected = ""
+	board.state = sample
+	board.deal_progress = 1.0
+	board.turn_deadline = Time.get_ticks_msec() + 18000
+	board._sync_buttons()
+	return sample
+
 func _check_tables() -> void:
 	ui.hide()
 	_check_last_cover()
@@ -838,26 +870,7 @@ func _check_tables() -> void:
 	for slot in [0, 2, 4]:
 		await _check_transfer_drop(slot)
 	for total in [2, 4, 6]:
-		var sample := Match.new()
-		sample.hand.assign(["6♣","9♠","7♥","Q♦","K♣","A♠"])
-		sample.center.assign(["6♥"])
-		sample.legal.assign(["7♥"])
-		sample.remote_stock = maxi(0, 36 - 6 * total - 4)
-		sample.remote_discard = 4
-		sample.trump = "♦" if total == 6 else "9♦"
-		sample.active_seat = 0
-		sample.phase = Match.Phase.DEFEND
-		sample.entry = 100
-		sample.chat_enabled = true
-		for i in total:
-			var attacker: bool = i == total - 1
-			sample.seats.append({"seat": i, "nickname": ["Siz","Aysel","Paqon_VQ15Z1A2","Murad","Əli","Nərgiz"][i], "role": "attacker" if attacker else ("defender" if i == 0 else "waiting"),
-				"passed": i == 1 and total > 2, "card_count": 5 if attacker else 6})
-		board.selected = ""
-		board.state = sample
-		board.deal_progress = 1.0
-		board.turn_deadline = Time.get_ticks_msec() + 18000
-		board._sync_buttons()
+		var sample := table_sample(total)
 		await _capture("11-table-%d" % total)
 		for i in total:
 			for j in i:
@@ -928,6 +941,15 @@ func _capture(key: String) -> void:
 	if error != OK:
 		failures.append("Could not save %s: %s" % [key, error_string(error)])
 
+func _check_room_actions(root: Node) -> void:
+	for button in root.find_children("*", "Button", true, false):
+		if not button.is_visible_in_tree():
+			continue
+		var label: String = button.label_az if button is Lobby.AdAction else button.text
+		for text in [label, button.accessibility_name]:
+			if text in [tr("LOBBY_BOTS"), tr("SHELL_START")] or text.begins_with(tr("LOBBY_COPY")):
+				failures.append("unexpected manual room action " + text)
+
 func _check_seat_controls() -> void:
 	for lang in Lobby.LANGUAGES:
 		TranslationServer.set_locale(lang)
@@ -939,6 +961,14 @@ func _check_seat_controls() -> void:
 			"nicknames":["Çox uzun ad Əli Şükürov","Siz","",""]}
 		board._show_waiting_table(view.duplicate(true))
 		await _capture(lang + "-confirm")
+		var invite = board.seat_controls.seats[2]
+		if board.replay_button.visible or board.seat_controls.expires != 0 or invite.disabled or invite.accessibility_name.is_empty():
+			failures.append("premature confirmation or inaccessible invitation")
+		var full := view.duplicate(true)
+		full.occupied = [true,true,true,true]
+		full.nicknames = ["Çox uzun ad Əli Şükürov","Siz","Nigar","Elçin"]
+		board._show_waiting_table(full)
+		await _capture(lang + "-full")
 		if ui.visible or not board.replay_button.visible or board.replay_button.disabled:
 			failures.append("missing table confirmation")
 		view.ready[1] = true
@@ -956,8 +986,9 @@ func _check_seat_controls() -> void:
 		view.host = true
 		board._show_waiting_table(view.duplicate(true))
 		await _capture(lang + "-private")
-		if not board.seat_controls.start.visible or not board.seat_controls.bots.visible:
-			failures.append("lost private host actions")
+		if board.replay_button.visible or not board.seat_controls.seats[2].visible:
+			failures.append("private table must wait for all four seats")
+		_check_room_actions(board)
 		view.options.players = 6
 		view.occupied.append_array([false,false])
 		view.ready.append_array([false,false])
@@ -977,15 +1008,10 @@ func _live_seats() -> void:
 	ui.select_tab(Lobby.Tab.PROFILE, false)
 	ui._body.find_child("QuickPlay", true, false).pressed.emit()
 	await board.online.lobby_received
-	var deadline := Time.get_ticks_msec() + 14000
-	while board.online.active and Time.get_ticks_msec() < deadline:
-		await get_tree().process_frame
-	print("Seat expiration: ", ui._room_error, " socket active: ", board.online.active)
-	await _capture("live-expired")
-	if not ui.visible or ui._room_error != "SEAT_TIMEOUT" or board.online.active:
-		failures.append("timeout did not release seat: " + ui._room_error)
+	if board.replay_button.visible:
+		failures.append("solo confirmation")
 		return
-	ui._body.find_child("QuickPlay", true, false).pressed.emit()
+	await _capture("live-solo")
 	await board.online.lobby_received
 	await _capture("live-confirm")
 	if ui.visible or not board.replay_button.visible:
@@ -995,10 +1021,18 @@ func _live_seats() -> void:
 	await get_tree().create_timer(1.2).timeout
 	if board.replay_button.caption.text == first:
 		failures.append("timer not counting down")
-	board.replay_button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 12000
+	while board.online.active and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	print("Seat expiration: ", ui._room_error, " socket active: ", board.online.active)
+	await _capture("live-expired")
+	if not ui.visible or ui._room_error != "SEAT_TIMEOUT" or board.online.active:
+		failures.append("timeout did not release seat: " + ui._room_error)
+		return
+	ui._body.find_child("QuickPlay", true, false).pressed.emit()
 	await board.online.lobby_received
 	await _capture("live-ready")
-	if not board.state.rematch_ready or board.seat_controls.seats[1].disabled:
+	if board.replay_button.visible or board.seat_controls.seats[1].disabled:
 		failures.append("no active vacant seat")
 		return
 	board.seat_controls.seats[1].pressed.emit()
@@ -1025,12 +1059,35 @@ func _live_seats() -> void:
 		failures.append("unexpected invite acceptance")
 		return
 	await _capture("live-guest")
+	if not board.replay_button.visible or not receiver.replay_button.visible:
+		failures.append("both players must confirm")
+		return
+	board.replay_button.pressed.emit()
+	await board.online.lobby_received
+	if not board.state.rematch_ready:
+		failures.append("missing host consent")
+		return
 	receiver.replay_button.pressed.emit()
 	await receiver.online.snapshot_received
 	await get_tree().create_timer(0.85).timeout
 	await _capture("live-play")
 	if receiver.state.hand.size() != 6:
 		failures.append("no deal")
+	var profiles = receiver.profiles
+	var opponent: int = 1 - receiver.state.seat
+	profiles.hits[opponent].pressed.emit()
+	if not profiles.panel.vip or profiles.panel.code.length() != 12:
+		failures.append("Missing VIP profile on real socket")
+		return
+	await profiles.api.economy_received
+	if not profiles.panel.friend.disabled or profiles.panel.friend.label_az != tr("FRIEND_FRIEND"):
+		failures.append("Existing friend not recognized")
+	profiles.panel.report.pressed.emit()
+	receiver.dialog.actions.get_child(1).pressed.emit()
+	await profiles.api.economy_received
+	if not profiles.panel.report.disabled or not profiles.panel.notice.visible:
+		failures.append("Missing report acknowledgment")
+	print("VIP profile, friend and report verified")
 	print("Quick Play invitation and independent acceptance verified")
 	receiver.online.stop()
 	board.online.stop()

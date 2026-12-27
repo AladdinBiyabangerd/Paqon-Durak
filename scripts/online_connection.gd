@@ -116,14 +116,6 @@ func cancel_queue() -> void:
 	pending = true
 	timing.track(Time.get_ticks_msec())
 
-func start_room(bots: bool) -> void:
-	if active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not pending:
-		pending = socket.send_text(JSON.stringify({"action": "start", "bots": bots})) == OK
-		if pending:
-			timing.track(Time.get_ticks_msec())
-		else:
-			_retry()
-
 func _process(_delta: float) -> void:
 	if not active:
 		return
@@ -269,6 +261,8 @@ func _open(endpoint: String, token: String) -> void:
 		var base := endpoint.replace("wss://", "https://").replace("ws://", "http://").get_base_dir()
 		var method := HTTPClient.METHOD_POST if _kind in ["bonus", "community", "portrait", "verify"] else HTTPClient.METHOD_GET
 		var url := base + "/" + _kind
+		if _kind == "tables":
+			url += "?autofill=1"
 		if _kind in ["identity", "verify"]:
 			url = base.get_base_dir() + ("/billing/identity" if _kind == "identity" else "/billing/google/verify")
 		var payload := JSON.stringify(_options) if _kind in ["verify", "community", "portrait"] else ""
@@ -296,6 +290,7 @@ func _open(endpoint: String, token: String) -> void:
 	# Older servers auto-deal on join. Never fall back to that protocol for a paid seat.
 	if _kind not in ["watch", "tournament"]:
 		endpoint += "/ready"
+		query += "&autofill=1"
 	if socket.connect_to_url(endpoint + query) != OK:
 		_retry()
 	else:

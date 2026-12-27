@@ -29,7 +29,10 @@ func _ready() -> void:
 		return
 	print("PAQON: heartbeat, stale snapshot and command timeout checks passed")
 	if OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:"):
-		_play.call_deferred()
+		if OS.get_environment("PAQON_TEST_AUTOFILL") == "1":
+			_auto_tables.call_deferred()
+		else:
+			_play.call_deferred()
 	else:
 		get_tree().quit()
 
@@ -92,6 +95,10 @@ func _play() -> void:
 	for i in 2:
 		OS.set_environment("PAQON_TEST_BEARER", ["one", "two"][i])
 		clients[i].lobby_received.connect(func(view: Dictionary):
+			if false in view.occupied:
+				if view.confirm_ms != 0:
+					_fail("timer before full table")
+				return
 			if view.ready[view.seat] or clients[i].has_meta("confirmed"):
 				return
 			if view.confirm_ms <= 0 or view.confirm_ms > 10000 or not clients[i].confirm_replay(view.match_id):
@@ -197,3 +204,57 @@ func _play() -> void:
 func _fail(reason: String) -> void:
 	push_error(reason)
 	get_tree().quit(1)
+
+func _auto_tables() -> void:
+	get_tree().create_timer(18.0).timeout.connect(_fail.bind("automatic table timeout"))
+	var client = clients[0]
+	OS.set_environment("PAQON_TEST_BEARER", "one")
+	client.start("tables", {})
+	var directory: Dictionary = await client.economy_received
+	if not directory.get("auto_fill", false) or directory.tables.size() != 9:
+		_fail("automatic directory")
+		return
+	var paid: Array = directory.tables.filter(func(t): return t.options.entry > 0)
+	if paid.is_empty():
+		_fail("missing paid tables")
+		return
+	var options: Dictionary = paid[0].options.duplicate()
+	options.code = paid[0].id
+	client.start("public_join", options)
+	var lobby: Dictionary = await client.lobby_received
+	while false in lobby.occupied:
+		if lobby.confirm_ms != 0:
+			_fail("timer before bot fill")
+			return
+		lobby = await client.lobby_received
+	if lobby.confirm_ms <= 0 or not lobby.get("auto_fill", false) or lobby.match_id != options.code or not client.confirm_replay(lobby.match_id):
+		_fail("paid confirmation")
+		return
+	var names := []
+	for round_index in 2:
+		var view: Dictionary = await client.snapshot_received
+		if view.seats.size() != options.players or view.entry != options.entry or faces[0].is_empty():
+			_fail("wrong seats, portraits or entry")
+			return
+		for player in view.seats:
+			if player.seat == view.seat:
+				continue
+			if not player.get("bot", false) or str(player.nickname).is_empty() or player.nickname in names:
+				_fail("missing or repeated automatic nickname")
+				return
+			names.append(player.nickname)
+		if not client.send_command(views[0], "leave"):
+			_fail("leave paid table")
+			return
+		var next: Dictionary = await client.rematch_received
+		if views[0].result != "loss" or not next.auto_fill:
+			_fail("paid settlement")
+			return
+		while round_index == 0 and next.seats.any(func(player): return player.role == "empty"):
+			next = await client.rematch_received
+		if round_index == 0 and (next.confirm_ms <= 0 or not client.confirm_replay(next.match_id)):
+			_fail("rematch consent")
+			return
+	client.stop()
+	print("PAQON: automatic paid table and rematch passed")
+	get_tree().quit()

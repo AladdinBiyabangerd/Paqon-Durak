@@ -2,7 +2,6 @@ extends PanelContainer
 
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 signal requested(kind: String, options: Dictionary)
-signal start_requested(fill_with_bots: bool)
 signal practice_requested(deck: int, speed: String, mode: String)
 signal account_requested
 signal data_requested(kind: String)
@@ -64,11 +63,12 @@ var _entry_tiers: Array = Fees
 var _chip_balance := -1
 var _diamond_balance := -1
 var _tables: Array = []
+var _auto_fill := false
+var _next_tables_ms := 0
 var _loading := false
 var _data_error := ""
 var _room_error := ""
 var _weekly := true
-var _copied := false
 var _show_invites := false
 var portrait := preload("res://scripts/player_portrait.gd").new()
 var profile_page := preload("res://scenes/ui/components/ProfilePage.gd").new()
@@ -100,7 +100,6 @@ var _gems := Label.new()
 var _name := Motion.TouchButton.new()
 var _join_code := ""
 var _code_error: Label
-var _starting_room := false
 var _waiting := ""
 
 func _ready() -> void:
@@ -153,7 +152,20 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		Motion.refresh_system()
 
+func _refresh_open_tables() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and _body.is_ancestor_of(focused):
+		return
+	if is_visible_in_tree() and not settings_page.opened \
+			and not _loading and _waiting.is_empty() and _expanded_filter.is_empty() \
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_next_tables_ms = Time.get_ticks_msec() + 5000
+		_loading = true
+		data_requested.emit("tables")
+
 func _process(_delta: float) -> void:
+	if _auto_fill and tab == Tab.OPEN and Time.get_ticks_msec() >= _next_tables_ms:
+		_refresh_open_tables()
 	if not OS.has_feature("mobile"):
 		return
 	var field := get_viewport().gui_get_focus_owner() as LineEdit
@@ -201,7 +213,6 @@ func open() -> void:
 	_show_invites = false
 	show()
 	_room.clear()
-	_starting_room = false
 	_waiting = ""
 	_room_error = ""
 	room_code = ""
@@ -268,12 +279,10 @@ func select_tab(next: int, fetch := true) -> void:
 
 func show_room(view: Dictionary) -> void:
 	_waiting = ""
-	_starting_room = false
 	var first_view := _room.is_empty() or room_code != str(view.room_code)
 	_room_error = ""
 	_room = view
 	if first_view:
-		_copied = false
 		_show_invites = false
 		room_code = str(view.room_code)
 		select_tab(Tab.PRIVATE, false)
@@ -304,7 +313,6 @@ func show_waiting(key: String) -> void:
 	_render(false)
 
 func show_error(key: String) -> void:
-	_starting_room = false
 	_room_error = key
 	_render(false)
 
@@ -320,6 +328,8 @@ func accept_data(view: Dictionary) -> void:
 		if _filters.entry not in _entry_tiers:
 			_filters.entry = -1
 	if view.has("tables"):
+		_auto_fill = view.get("auto_fill", false)
+		_next_tables_ms = Time.get_ticks_msec() + 5000
 		_tables = view.tables
 	else:
 		_diamond_balance = int(view.get("diamonds", -1))
@@ -652,6 +662,8 @@ func _build_open() -> void:
 		[-1] + _entry_tiers, [tr("SHELL_ANY")] + _fee_labels())
 	if _show_filters:
 		_extra_filters(filter_card)
+	if _auto_fill:
+		_label(filter_card, tr("AUTO_RIVALS"), Design.SHELL_META_SIZE, Palette.muted).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_table_list()
 
 func _extra_filters(filter_card: Container) -> void:
@@ -782,11 +794,6 @@ func _build_room() -> void:
 	code.add_theme_font_override("font", _bold)
 	code.add_theme_font_size_override("font_size", LobbyTheme.CODE_SIZE)
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var copy := _button(code_row, tr("SHELL_COPIED" if _copied else "LOBBY_COPY"), func():
-		DisplayServer.clipboard_set(room_code)
-		_copied = true
-		_render(false))
-	_set_icon(copy, _glyph(Glyph.COPY))
 	var options: Dictionary = _room.options
 	_label(panel, _match_summary(options))
 	if int(options.entry) > 0:
@@ -798,20 +805,9 @@ func _build_room() -> void:
 		pages.friends(self, true)
 		return
 	var occupied := Sections.seats(self, _room)
-	if _room.host:
-		if occupied < 2:
-			_label(_body, tr("SHELL_WAIT_FOR_PLAYER"), Design.SHELL_META_SIZE, Palette.muted)
-		var start := _button(_body, tr("SHELL_START"), _start_private.bind(false), true)
-		_set_icon(start, _glyph(Glyph.PLAY), LobbyTheme.SMALL_ICON, Palette.panel)
-		start.disabled = occupied < 2 or _starting_room
-	else:
-		_label(_body, tr("LOBBY_WAIT_HOST"))
+	if occupied < _room.occupied.size():
+		_label(_body, tr("REPLAY_WAIT"), Design.SHELL_META_SIZE, Palette.muted)
 	var actions := _line(_body)
-	if _room.host and occupied < _room.occupied.size():
-		var bots := _button(actions, tr("LOBBY_BOTS"), _start_private.bind(true))
-		_set_icon(bots, _glyph(Glyph.BOT))
-		bots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bots.disabled = occupied < 2 or _starting_room
 	var leave := _button(actions, tr("ROOM_EXIT"), func(): room_left.emit())
 	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_set_icon(leave, _glyph(Glyph.EXIT))
@@ -823,12 +819,6 @@ func _build_room() -> void:
 func _toggle_invites() -> void:
 	_show_invites = not _show_invites
 	_render()
-
-func _start_private(bots: bool) -> void:
-	_room_error = ""
-	_starting_room = true
-	_render(false)
-	start_requested.emit(bots)
 
 func _build_configurator() -> void:
 	var compact := LobbyTheme.touch_minimum(get_window()).y > Design.TOUCH

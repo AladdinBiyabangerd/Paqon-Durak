@@ -4,14 +4,9 @@ const Action = preload("res://scenes/ui/components/GameActionButton.gd")
 const Design = preload("res://scripts/table_theme.gd")
 var board
 var seats: Array[Button] = []
-var start := Action.new()
-var bots := Action.new()
-var copy := Action.new()
 var expires := 0
 var picking := false
 var offset := 0
-var initial_private := false
-var host := false
 var round_id := ""
 var sent_until := {}
 
@@ -21,9 +16,6 @@ func _ready() -> void:
 		var button := Action.new()
 		seats.append(button)
 		_add(button, _open_picker, true)
-	_add(start, _start.bind(false))
-	_add(bots, _start.bind(true), true)
-	_add(copy, _copy_code, true)
 	board.lobby.members.changed.connect(_refresh_picker)
 	board.dialog.dismissed.connect(func(): picking = false)
 
@@ -35,22 +27,13 @@ func _add(button: Button, action: Callable, secondary := false) -> void:
 	button.pressed.connect(action)
 	button.hide()
 
-func _start(fill: bool) -> void:
-	board.online.start_room(fill)
-	start.disabled = true
-	bots.disabled = true
-
-func _copy_code() -> void:
-	DisplayServer.clipboard_set(board.lobby.room_code)
-	copy.set_content(tr("SHELL_COPIED"), board.lobby._glyph(board.lobby.Glyph.COPY))
-
 func receive(view: Dictionary) -> void:
-	initial_private = view.get("initial", false) and not str(view.room_code).is_empty()
-	host = view.get("host", false)
 	if round_id != view.match_id:
 		sent_until.clear()
 	round_id = view.match_id
-	expires = Time.get_ticks_msec() + maxi(0, int(view.get("confirm_ms", 10000)) - roundi(board.online.timing.rtt_ms / 2.0))
+	expires = 0
+	if board.state.table_full():
+		expires = Time.get_ticks_msec() + maxi(0, int(view.get("confirm_ms", 10000)) - roundi(board.online.timing.rtt_ms / 2.0))
 
 func _touch_height() -> int:
 	var scale: float = board.get_window().get_stretch_transform().get_scale().x
@@ -61,18 +44,13 @@ func _touch_height() -> int:
 func sync() -> void:
 	for button in seats:
 		button.hide()
-	for button in [start, bots, copy]:
-		button.hide()
 	if not board._waiting_at_table() or board.lobby.visible or board.result_modal.visible:
 		_close_picker()
 		return
 	var game = board.state
 	var vacant := 0
-	var pending := false
 	var size := Vector2(Design.ONLINE_SEAT_SIZE.x, _touch_height())
 	for seat in game.seats:
-		if seat.role == "waiting":
-			pending = true
 		if seat.role != "empty":
 			continue
 		vacant += 1
@@ -81,45 +59,22 @@ func sync() -> void:
 		button.accessibility_name = tr("ROOM_INVITE") + " · " + (tr("LOBBY_SEAT") % (int(seat.seat) + 1))
 		button.size = size
 		button.position = board._online_seat_origin(int(seat.seat)) - size / 2
-		button.disabled = not game.rematch_ready
+		button.disabled = false
 		button.show()
-	if vacant == 0 or not game.rematch_ready:
+	if vacant == 0:
 		_close_picker()
-	_layout_actions(vacant, pending)
+	if vacant > 0 or game.rematch_ready:
+		return
+	_layout_confirmation()
 
-func _layout_actions(vacant: int, pending: bool) -> void:
-	var game = board.state
-	var ui = board.lobby
+func _layout_confirmation() -> void:
 	var height := maxi(Design.action_height(board), _touch_height())
 	var width := Design.RESULT_MODAL_SIZE.x
 	var bottom: float = Design.END_CONTROLS[0].get_center().y + board.extra_height
 	var primary := Vector2(Design.WIDTH / 2 - width / 2, bottom - height * 1.5 - Design.LOBBY_GAP)
-	if not game.rematch_ready:
-		board.replay_button.size = Vector2(width, height)
-		board.replay_button.position = primary
-		_tick()
-		return
-	if ui.room_code.is_empty():
-		return
-	copy.size = Vector2(width, height)
-	copy.position = primary
-	copy.set_content(tr("LOBBY_COPY") + " · " + ui.room_code, ui._glyph(ui.Glyph.COPY))
-	copy.show()
-	if not initial_private or not host or game.seats.size() - vacant < 2:
-		return
-	start.set_content(tr("SHELL_START"), ui._glyph(ui.Glyph.PLAY))
-	start.size = copy.size
-	start.position = primary
-	start.disabled = pending or board.online.pending
-	start.show()
-	copy.position.y -= height + Design.LOBBY_GAP
-	if vacant > 0:
-		bots.set_content(tr("LOBBY_BOTS"), ui._glyph(ui.Glyph.BOT))
-		bots.size = copy.size
-		bots.position = copy.position
-		bots.disabled = start.disabled
-		bots.show()
-		copy.position.y -= height + Design.LOBBY_GAP
+	board.replay_button.size = Vector2(width, height)
+	board.replay_button.position = primary
+	_tick()
 
 func _process(_delta: float) -> void:
 	if picking and not sent_until.is_empty():
@@ -127,7 +82,7 @@ func _process(_delta: float) -> void:
 			if sent_until[code] <= Time.get_ticks_msec():
 				sent_until.erase(code)
 				_refresh_picker()
-	if board._waiting_at_table() and not board.state.rematch_ready:
+	if board._waiting_at_table() and board.state.table_full() and not board.state.rematch_ready:
 		_tick()
 
 func _tick() -> void:
@@ -143,7 +98,7 @@ func _close_picker() -> void:
 		board.dialog.dismiss()
 
 func _open_picker() -> void:
-	if not board._waiting_at_table() or board.dialog.visible:
+	if not board._waiting_at_table() or board.state.table_full() or board.dialog.visible:
 		return
 	offset = 0
 	picking = true
@@ -188,7 +143,7 @@ func _next_page() -> void:
 	_refresh_picker()
 
 func _send(code: String) -> void:
-	if board._waiting_at_table() and board.state.rematch_id == round_id:
+	if board._waiting_at_table() and not board.state.table_full() and board.state.rematch_id == round_id:
 		sent_until[code] = Time.get_ticks_msec() + 30000
 		picking = true
 		board.lobby.members.request("invite", code, "", round_id)

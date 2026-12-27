@@ -47,6 +47,7 @@ var preview := ""
 @onready var props: Props = $TableProps
 var state: Scenario = Scenario.new()
 var seat_faces := {}
+var profiles := preload("res://scenes/ui/components/PlayerProfiles.gd").new()
 var online := OnlineConnection.new()
 var online_status := ""
 var lobby := LobbyShell.new()
@@ -181,6 +182,7 @@ func _ready() -> void:
 	add_child(result_modal)
 	add_child(dialog)
 	add_child(seat_controls)
+	add_child(profiles)
 	lobby.members.invitation.connect(_receive_invite)
 	result_modal.z_index = 20
 	result_modal.coin_landed.connect(func(): lobby.feedback.play(lobby.feedback.chips))
@@ -188,7 +190,6 @@ func _ready() -> void:
 	lobby.requested.connect(_start_online)
 	lobby.room_left.connect(_reset)
 	lobby.queue_cancelled.connect(online.cancel_queue)
-	lobby.start_requested.connect(online.start_room)
 	lobby.account_requested.connect(_google_sign_in)
 	add_child(lobby_api)
 	lobby.data_requested.connect(func(kind: String): lobby_api.start(kind, {}))
@@ -436,6 +437,8 @@ func _notification(what: int) -> void:
 func _handle_back() -> void:
 	if dialog.visible:
 		dialog.cancel()
+	elif profiles.panel.visible:
+		profiles.dismiss()
 	elif lobby.settings_page.dialog.visible:
 		lobby.settings_page.dialog.cancel()
 	elif chat.visible:
@@ -470,20 +473,24 @@ func _waiting_at_table() -> bool:
 
 func _sync_replay() -> void:
 	replay_button.hide()
+	result_modal.replay.show()
 	if not _waiting_at_table() or lobby.visible:
 		return
 	var game := state as OnlineMatch
 	if game.rematch_ready or game.entry_failed:
 		result_modal.dismiss()
 	if result_modal.visible:
-		result_modal.replay.disabled = online.pending
+		result_modal.replay.visible = game.table_full()
+		result_modal.replay.disabled = online.pending or not game.table_full()
 		return
-	if not game.rematch_ready:
+	if game.table_full() and not game.rematch_ready:
 		replay_button.disabled = online.pending
 		replay_button.show()
 
 func _confirm_replay() -> void:
-	if _waiting_at_table() and online.confirm_replay((state as OnlineMatch).rematch_id):
+	if not _waiting_at_table() or not state.table_full() or state.rematch_ready:
+		return
+	if Time.get_ticks_msec() < seat_controls.expires and online.confirm_replay(state.rematch_id):
 		lobby._tap_feedback()
 		_sync_replay()
 
@@ -508,12 +515,14 @@ func _show_rematch(view: Dictionary) -> void:
 	var game := state as OnlineMatch
 	var previous := game.seats
 	game.apply_rematch(view)
+	replay_button.accessibility_description = tr("AUTO_RIVALS") if game.auto_fill else ""
 	initial_wait = view.get("initial", false)
 	seat_controls.receive(view)
 	for player in game.seats:
 		var seat := int(player.seat)
 		if player.role == "empty":
 			seat_faces.erase(seat)
+			profiles.players.erase(seat)
 		elif seat < previous.size() and previous[seat].role != player.role:
 			lobby.feedback.play(lobby.feedback.turn if previous[seat].role == "empty" else lobby.feedback.tap)
 	turn_deadline = 0
@@ -521,6 +530,7 @@ func _show_rematch(view: Dictionary) -> void:
 	_sync_buttons()
 
 func _sync_buttons() -> void:
+	profiles.sync()
 	queue_redraw()
 	clock_layer.queue_redraw()
 	chat.position.x = -side_space
@@ -657,6 +667,7 @@ func _reset(show_shell := true, keep_connection := false) -> void:
 		cup_round = 0
 	online_deadline = 0
 	seat_faces.clear()
+	profiles.reset()
 	lobby_api.stop()
 	lobby.hide()
 	lobby.room_code = ""
@@ -791,6 +802,8 @@ func _receive_portrait(view: Dictionary) -> void:
 	var seat := int(view.get("seat",-1))
 	if seat >= 0 and seat < 6:
 		seat_faces[seat] = lobby.portrait.remote(view)
+		profiles.receive(view)
+		clock_layer.queue_redraw()
 		queue_redraw()
 
 func _receive_invite(id: String, sender: String) -> void:
@@ -816,6 +829,7 @@ func _show_waiting_table(view: Dictionary) -> void:
 	for seat in view.occupied.size():
 		if not view.occupied[seat]:
 			seat_faces.erase(seat)
+			profiles.players.erase(seat)
 	view.faces = seat_faces
 	lobby.show_room(view)
 	_sync_buttons()
@@ -1226,7 +1240,7 @@ func _input(event: InputEvent) -> void:
 			props.preview_next()
 			get_viewport().set_input_as_handled()
 			return
-	if chat.visible or lobby.visible:
+	if chat.visible or lobby.visible or profiles.intercept(event):
 		return
 	if event is InputEventMouseButton and event.pressed and buttons.CHAT.visible and buttons.CHAT.get_rect().has_point(to_local(event.position)):
 		return
@@ -1934,7 +1948,7 @@ func _draw_online_seat(view: Dictionary) -> void:
 	if nickname.begins_with("Paqon_"):
 		nickname = nickname.trim_prefix("Paqon_")
 	var label := tr("YOU") if local else (nickname if not nickname.is_empty() else tr("LOBBY_SEAT") % (seat + 1))
-	if view.get("bot", false):
+	if nickname.is_empty() and view.get("bot", false):
 		label = tr("ONLINE_BOT") % (seat + 1)
 	var rivals := match_state.seats.size() - int(match_state.seat >= 0)
 	var portrait := 0 if local else posmod(seat - match_state.seat - 1, match_state.seats.size()) + 1
@@ -1947,8 +1961,14 @@ func _draw_online_seat(view: Dictionary) -> void:
 		if _waiting_at_table() and not result_modal.visible:
 			return
 		label = tr("LOBBY_EMPTY")
+	var pressed := profiles.hits[seat].visible and profiles.hits[seat].button_pressed and not lobby.reduced_motion
+	if pressed:
+		draw_set_transform(at * (1.0 - Design.ACTION_PRESS_SCALE), 0, Vector2.ONE * Design.ACTION_PRESS_SCALE)
 	Terrace.seat(self, at, portrait, label, _visible_count(seat, int(view.card_count)), active,
-		role, local, rivals <= 3, seat_faces.get(seat), view.get("bot", false))
+		role, local, rivals <= 3, seat_faces.get(seat), view.get("bot", false),
+		_seat_vip(seat, match_state.seat, view))
+	if pressed:
+		draw_set_transform(Vector2.ZERO)
 
 func _draw_clocks() -> void:
 	next_clock_draw = 0
@@ -1979,6 +1999,15 @@ func _draw_online_clock(view: Dictionary) -> void:
 			at + Vector2(0, -7), 12, PALETTE.ink)
 	elif active and turn_deadline > 0:
 		_draw_profile_clock(seat == match_state.seat)
+	if deadline <= 0 and _seat_vip(seat, match_state.seat, view):
+		var crown := Terrace.ProfileArt.icon(Terrace.ProfileArt.Icon.CROWN)
+		var origin := at + Design.AVATAR_OFFSET - Vector2(13, 38)
+		clock_layer.draw_texture_rect(crown, Rect2(origin, Vector2.ONE * 26), false)
+
+func _seat_vip(seat: int, local: int, view: Dictionary) -> bool:
+	if view.get("role") == "empty" or view.get("bot", false):
+		return false
+	return MemberStyle.vip() if seat == local else profiles.vip(seat)
 
 func _your_turn() -> bool:
 	return state.phase in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE]

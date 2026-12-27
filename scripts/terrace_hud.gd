@@ -7,6 +7,7 @@ const Deck = preload("res://scripts/deck.gd")
 const Tone = Design.PALETTE
 const Sword = preload("res://assets/craft/hud-sword.svg")
 const Shield = preload("res://assets/craft/hud-shield.svg")
+const ProfileArt = preload("res://scenes/ui/components/PlayerPopover.gd")
 const Tray = preload("res://assets/craft/bito-inlay.svg")
 
 # Reflection centers and radii in uncropped artwork coordinates.
@@ -35,7 +36,7 @@ static func seat_origin(seat: int, local: int, total: int, width: float, height:
 	var gap := minf(width / 3.0 - 5.0, 185.0)
 	var y := 142.0 if rivals == 1 else 119.0
 	if rivals > 3:
-		y = 181.0 if second else 96.0
+		y = 209.0 if second else 119.0
 	return Vector2(Design.WIDTH / 2.0 + (column - (columns - 1) / 2.0) * gap, y)
 
 static func fan(board: Node2D, at: Vector2, cards: int, scale: float, thinking := false) -> void:
@@ -51,12 +52,15 @@ static func fan(board: Node2D, at: Vector2, cards: int, scale: float, thinking :
 		Deck.draw_card(board, "", target, offset * 0.085 - lift * 0.08, scale)
 
 static func seat(board, at: Vector2, index: int, label: String, count: int,
-		active: bool, role: String, local: bool, show_fan: bool, photo: Texture2D = null, bot := false) -> void:
+		active: bool, role: String, local: bool, show_fan: bool, photo: Texture2D = null, bot := false, vip := false) -> void:
 	var ink: Color = Color.WHITE if active else Tone.ink
 	var bounds := Rect2(at - Design.ONLINE_SEAT_SIZE / 2, Design.ONLINE_SEAT_SIZE)
 	var panel := Design.action_panel() if active else Design.pearl_panel()
 	panel.set_corner_radius_all(int(bounds.size.y / 2))
 	panel.border_color = Tone.press if active else Design.PAPER_EDGE
+	if vip:
+		panel.border_color = Tone["fiş"]
+		panel.set_border_width_all(2)
 	panel.shadow_size = 3
 	board.draw_style_box(panel, bounds)
 	var center := at + Design.AVATAR_OFFSET
@@ -79,7 +83,11 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 		board.draw_arc(center, 22, 0, TAU, 48, ring, 3, true)
 	if local:
 		Frame.decorate(board, center, 18 if role in ["attacker", "defender", "passed"] else 20)
-	var width := 47 if role in ["attacker", "defender"] else 70
+	if vip:
+		board.draw_arc(center, 21, 0, TAU, 48, Tone["fiş"], 3, true)
+
+	var text_x := -10 if active else -13
+	var width := (33 if role in ["attacker", "defender"] or active else 55) - text_x
 	var font: Font = board.font
 	var display_size := Design.SHELL_META_SIZE
 	while display_size > Design.SHELL_META_SIZE and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, display_size).x > width:
@@ -88,7 +96,7 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 		while not label.is_empty() and font.get_string_size(label + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, display_size).x > width:
 			label = label.left(-1)
 		label += "…"
-	board._label(label, at + Vector2(-15, -3), display_size, ink)
+	board._label(label, at + Vector2(text_x, -3), display_size, ink)
 	if role in ["attacker", "defender"]:
 		var icon := Sword if role == "attacker" else Shield
 		board.draw_texture_rect(icon, Rect2(at + Vector2(34, -21), Vector2.ONE * 20), false, ink)
@@ -99,7 +107,7 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 		var status := "REPLAY_READY" if role == "ready" else "ONLINE_WAITING_SEAT"
 		board._label(board.tr(status), at + Vector2(-15, 16), 13, Design.READY_GREEN if role == "ready" else Tone.engraving)
 		return
-	board._label(board.tr("PASS") if role == "passed" else board.tr("COUNT") % count, at + Vector2(-15, 17), 15, ink if active else Tone.engraving)
+	board._label(board.tr("PASS") if role == "passed" else board.tr("COUNT") % count, at + Vector2(text_x, 17), 15, ink if active else Tone.engraving)
 
 static func engraving(board, at: Vector2, label: String, stock: bool) -> void:
 	var font: Font = board.font
@@ -129,20 +137,22 @@ static func turn_timer(board, at: Vector2, seconds: int) -> void:
 
 static func rematch(board, game, at: Vector2) -> void:
 	var ready := 0
-	var open := false
 	for player in game.seats:
 		ready += int(player.role == "ready")
-		open = open or player.role == "empty"
-	var text: String = board.tr("REPLAY_WAIT" if open else "REPLAY_CONFIRM")
+	var text: String = board.tr("REPLAY_CONFIRM" if game.table_full() else "REPLAY_WAIT")
 	if game.entry_failed:
 		text = board.tr("REPLAY_FEE")
 	if not board.online_status.is_empty():
 		text = board.tr(board.online_status)
-	var size := Vector2(Design.RESULT_MODAL_SIZE.x, 108)
+	var extra := Design.SHELL_BODY_SIZE + Design.LOBBY_GAP if game.auto_fill else 0
+	var size := Vector2(Design.RESULT_MODAL_SIZE.x, 108 + extra)
 	board.draw_style_box(Design.pearl_panel(), Rect2(at - size / 2, size))
+	at.y -= extra * 0.5
+	if game.auto_fill:
+		board._label(board.tr("AUTO_RIVALS"), at + Vector2.DOWN * 16, Design.SHELL_META_SIZE, Tone.ink, true)
 	board.draw_texture_rect(board.TIMER_ICON, Rect2(at + Vector2(-155, -32), Vector2.ONE * 24), false, Tone.accent)
 	board._label(text, at + Vector2(10, -14), 16 if not game.entry_failed else 14, Tone.ink, true)
 	var status: String = board.tr("REPLAY_COUNT") % [ready, game.seats.size()]
-	board._label(status, at + Vector2(-99, 26), 15, Tone.press, true)
+	board._label(status, at + Vector2(-99, 26 + extra), 15, Tone.press, true)
 	var amount: String = "%s %s" % [board.lobby._amount(game.entry), board.tr("LOBBY_CHIPS")]
-	board._label(amount, at + Vector2(85, 26), Design.SHELL_META_SIZE, Tone.ink, true)
+	board._label(amount, at + Vector2(85, 26 + extra), Design.SHELL_META_SIZE, Tone.ink, true)
