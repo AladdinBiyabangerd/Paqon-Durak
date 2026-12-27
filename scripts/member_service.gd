@@ -188,7 +188,8 @@ func _process(_delta: float) -> void:
 	var token := GuestIdentity.invite_token()
 	if not devices.active and not token.is_empty() and token != registered_token and now >= retry_device:
 		pending_token = token
-		devices.start("community", {"action":"device", "code":token, "item":GuestIdentity.notice_zone()})
+		devices.start("community", {"action":"device", "code":token, "item":GuestIdentity.notice_zone(),
+			"version_code": GuestIdentity.installed_code()})
 	var invite := GuestIdentity.consume_invite().split("|", true, 1)
 	if invite.size() == 2 and invite[0] in ["cup_open", "cup_started"] and invite[1].length() == 36:
 		cup_notification.emit(invite[1], invite[0] == "cup_open")

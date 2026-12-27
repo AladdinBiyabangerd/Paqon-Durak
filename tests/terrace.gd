@@ -1140,4 +1140,13 @@ func _notice_preferences() -> void:
 	if ui.members.notice_values != {"cups": false, "games": true, "friends": true, "promos": true}:
 		failures.append("Preferences not restored")
 		return
+	board._open_notice("bonus|")
+	if ui.page != "economy":
+		failures.append("Bonus link did not open rewards")
+	board._open_notice("vip|")
+	if ui.page != "design" or ui.pages.section != "vip":
+		failures.append("VIP link did not open VIP plans")
+	board._open_notice("news|")
+	if not ui.page.is_empty() or ui.tab != Lobby.Tab.PROFILE or board.online.active:
+		failures.append("Return link must open home without starting a game")
 	print("Preferences verified")

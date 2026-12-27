@@ -19,8 +19,21 @@ final class NoticeText {
                 return new String[]{"Turnir başladı. Oyun cədvəlinə bax.", "Tournament started. Check the schedule.",
                         "Турнир начался. Проверьте расписание.", "Turnuva başladı. Maç takvimine bak."}[i];
             case "bonus":
-                return new String[]{"Bonusun hazırdır.", "Your bonus is ready.",
-                        "Ваш бонус готов.", "Bonusun hazır."}[i];
+                return new String[]{"Gündəlik bonusun hazırdır. Fişlərini götür!", "Your daily bonus is ready. Collect your chips!",
+                        "Ежедневный бонус готов. Заберите фишки!", "Günlük bonusun hazır. Fişlerini al!"}[i];
+            case "vip_bonus":
+                return new String[]{"500 VIP fişini götür!", "Collect your 500 VIP chips!",
+                        "Заберите 500 VIP-фишек!", "500 VIP fişini al!"}[i];
+            case "vip_expiry":
+                String end = new SimpleDateFormat("dd.MM HH:mm", Locale.ROOT).format(new Date(at * 1000));
+                return new String[]{"VIP müddətinin sonu · ", "VIP period ends · ",
+                        "Конец периода VIP · ", "VIP süresi bitiyor · "}[i] + end;
+            case "comeback":
+                return new String[]{"Kartlar hazırdır. Bir əl oynayaq?", "The cards are ready. Play a hand?",
+                        "Карты готовы. Сыграем партию?", "Kartlar hazır. Bir el oynayalım mı?"}[i];
+            case "app_update":
+                return new String[]{"Yeni versiya Google Play-dədir.", "A new version is on Google Play.",
+                        "Новая версия доступна в Google Play.", "Yeni sürüm Google Play’de."}[i];
             case "promotion":
             case "news":
                 return new String[]{"Oyunda yeniliklər var.", "See what’s new in the game.",

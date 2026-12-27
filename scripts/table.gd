@@ -821,6 +821,8 @@ func _open_notice(route: String) -> void:
 			lobby._show_page("friends")
 		"bonus":
 			lobby._show_page("economy")
+		"vip":
+			lobby._show_page("design", "vip")
 		"news":
 			lobby.select_tab(LobbyShell.Tab.PROFILE, false)
 		"invite":

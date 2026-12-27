@@ -156,3 +156,8 @@ func clear_table_notice(target: String) -> void:
 
 func notice_zone() -> String:
 	return _android.noticeZone() if _android and _android.has_method("noticeZone") else ""
+
+func installed_code() -> int:
+	if Engine.has_singleton("PaqonUpdate"):
+		return Engine.get_singleton("PaqonUpdate").installedCode()
+	return 0

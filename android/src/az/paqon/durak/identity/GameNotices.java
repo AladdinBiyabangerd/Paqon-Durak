@@ -6,6 +6,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
@@ -73,10 +74,14 @@ final class GameNotices {
         if (expires <= now || prefs.contains("end_" + id)) return;
         String body = NoticeText.message(kind, prefs.getString("language", "az"), data.get("sender"), at);
         if (body.isEmpty()) return;
-        boolean promo = kind.equals("bonus") || kind.equals("news") || kind.equals("promotion");
+        boolean update = kind.equals("app_update");
+        boolean bonus = kind.equals("bonus") || kind.equals("vip_bonus");
+        boolean promo = bonus || update || kind.equals("vip_expiry") || kind.equals("comeback")
+                || kind.equals("news") || kind.equals("promotion");
         if (promo) {
             int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             if (hour < 9 || hour >= 22) return;
+            if (update && at <= com.godot.game.BuildConfig.VERSION_CODE) return;
         }
         boolean friend = kind.startsWith("friend_");
         boolean reconnect = kind.equals("reconnect");
@@ -88,7 +93,7 @@ final class GameNotices {
         }
         if (promo) {
             channel = PROMOS;
-            route = kind.equals("bonus") ? "bonus|" : "news|";
+            route = bonus ? "bonus|" : kind.equals("vip_expiry") ? "vip|" : "news|";
         }
         if (kind.equals("cup_prize") || kind.equals("cup_refund")) route = "balance|";
         if (reconnect && target.matches("[0-9a-f]{32}")) route = "resume|" + target;
@@ -102,8 +107,12 @@ final class GameNotices {
         edit.putLong("end_" + id, expires).putString("uid_" + id, data.get("recipient"))
                 .putString("route_" + id, route).apply();
         if (PaqonMessagingService.presentInGame(kind, target, data.get("sender"))) return;
-        open.setAction(PREFS + "." + id).putExtra(PREFS, id)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (update) {
+            open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=az.paqon.durak"));
+        } else {
+            open.setAction(PREFS + "." + id).putExtra(PREFS, id)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        }
         PendingIntent action = PendingIntent.getActivity(context, id.hashCode(), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
