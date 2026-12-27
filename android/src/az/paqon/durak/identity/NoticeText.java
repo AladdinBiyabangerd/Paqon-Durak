@@ -11,6 +11,20 @@ final class NoticeText {
         int i = "en".equals(language) ? 1 : "ru".equals(language) ? 2 : "tr".equals(language) ? 3 : 0;
         String time = kind.startsWith("cup_") && at > 0 ? new SimpleDateFormat("dd.MM HH:mm", Locale.ROOT).format(new Date(at * 1000)) : "";
         switch (kind) {
+            case "game_invite":
+                if (name == null || name.isEmpty()) name = new String[]{"Dostun", "A friend", "Друг", "Arkadaşın"}[i];
+                return name + new String[]{" səni oyuna dəvət edir.", " invited you to play.",
+                        " приглашает вас в игру.", " seni oyuna davet ediyor."}[i];
+            case "cup_started":
+                return new String[]{"Turnir başladı. Oyun cədvəlinə bax.", "Tournament started. Check the schedule.",
+                        "Турнир начался. Проверьте расписание.", "Turnuva başladı. Maç takvimine bak."}[i];
+            case "bonus":
+                return new String[]{"Bonusun hazırdır.", "Your bonus is ready.",
+                        "Ваш бонус готов.", "Bonusun hazır."}[i];
+            case "promotion":
+            case "news":
+                return new String[]{"Oyunda yeniliklər var.", "See what’s new in the game.",
+                        "Узнайте, что нового в игре.", "Oyundaki yeniliklere göz at."}[i];
             case "friend_request":
                 return name + new String[]{" sənə dostluq sorğusu göndərdi.", " sent you a friend request.",
                         " хочет добавить вас в друзья.", " sana arkadaşlık isteği gönderdi."}[i];

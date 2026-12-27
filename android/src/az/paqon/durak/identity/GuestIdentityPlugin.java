@@ -65,6 +65,11 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public String noticeZone() {
+        return java.util.TimeZone.getDefault().getID();
+    }
+
+    @UsedByGodot
     public void notificationLanguage(String language) {
         GameNotices.language(getActivity(), language);
     }

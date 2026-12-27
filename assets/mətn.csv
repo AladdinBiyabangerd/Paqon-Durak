@@ -511,3 +511,12 @@ CUP_CANCEL,Qeydiyyatı ləğv et,Cancel registration,Отменить регис
 CUP_STARTED,Turnir başladı,Tournament started,Турнир начался,Turnuva başladı
 CUP_SEE_TIME,Oyun vaxtını turnir cədvəlində yoxla.,Check your match time in the tournament schedule.,Проверьте время игры в расписании турнира.,Maç saatini turnuva takviminden kontrol et.
 CUP_LATER,Sonra,Later,Позже,Sonra
+SET_NOTICES,Bildirişlər,Notifications,Уведомления,Bildirimler
+NOTICE_CUPS,Turnirlər,Tournaments,Турниры,Turnuvalar
+NOTICE_GAMES,Dəvətlər və oyunlar,Invites and games,Приглашения и игры,Davetler ve oyunlar
+NOTICE_FRIENDS,Dostlar,Friends,Друзья,Arkadaşlar
+NOTICE_PROMOS,Bonuslar və yeniliklər,Bonuses and news,Бонусы и новости,Bonuslar ve haberler
+NOTICE_QUIET,22:00–09:00 arası bonus və yenilik bildirişləri gəlmir.,Bonus and news alerts are muted from 22:00 to 09:00.,С 22:00 до 09:00 уведомления о бонусах и новостях отключены.,22:00–09:00 arasında bonus ve haber bildirimleri gelmez.
+NOTICE_SYNC,Seçimlərin bütün cihazlarında tətbiq olunur.,Your choices apply across your devices.,Настройки действуют на всех ваших устройствах.,Seçimlerin tüm cihazlarında geçerli.
+NOTICE_FAILED,Seçimləri sinxronlaşdırmaq alınmadı.,Could not sync your choices.,Не удалось обновить настройки.,Ayarlar eşitlenemedi.
+NOTICE_SAVED,Seçim yadda saxlanıldı.,Preference saved.,Настройка сохранена.,Tercih kaydedildi.

@@ -42,6 +42,8 @@ func _ready() -> void:
 		await preload("res://tests/player_profiles.gd").new().run(self)
 		if "--show-vip" in OS.get_cmdline_user_args():
 			return
+	elif "--notices" in OS.get_cmdline_user_args() and OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:"):
+		await _notice_preferences()
 	elif "--live-seats" in OS.get_cmdline_user_args() and OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:"):
 		await _live_seats()
 	elif "--seat-controls" in OS.get_cmdline_user_args():
@@ -1102,3 +1104,40 @@ func _live_seats() -> void:
 		print("Notification resumed the same table")
 	receiver.online.stop()
 	board.online.stop()
+
+func _notice_preferences() -> void:
+	TranslationServer.set_locale("az")
+	ui._build_settings()
+	await _capture("settings")
+	ui._body.find_child("SET_NOTICES", true, false).pressed.emit()
+	while ui.members.notices.active:
+		await get_tree().process_frame
+	if ui.members.notice_values != {"cups": true, "games": true, "friends": true, "promos": false}:
+		failures.append("Notification defaults missing")
+		return
+	for lang in ["en","ru","tr","az"]:
+		TranslationServer.set_locale(lang)
+		ui._render(false)
+		await _capture("notices-" + lang)
+		for key in ["NOTICE_CUPS","NOTICE_GAMES","NOTICE_FRIENDS","NOTICE_PROMOS"]:
+			var control: CheckButton = ui._body.find_child(key,true,false)
+			if control.accessibility_name != tr(key) or control.size.y < Lobby.LobbyTheme.touch_minimum(get_window()).y:
+				failures.append("Notification control " + key)
+	for key in ["NOTICE_CUPS","NOTICE_PROMOS"]:
+		var toggle = ui._body.find_child(key,true,false)
+		toggle.button_pressed = not toggle.button_pressed
+		while ui.members.notices.active:
+			await get_tree().process_frame
+		if ui.members.notice_status != "NOTICE_SAVED":
+			failures.append("Preference save failed")
+	_back()
+	if not ui.settings_page.opened or ui.settings_page.showing_notices:
+		failures.append("Notification back")
+		return
+	ui._body.find_child("SET_NOTICES",true,false).pressed.emit()
+	while ui.members.notices.active:
+		await get_tree().process_frame
+	if ui.members.notice_values != {"cups": false, "games": true, "friends": true, "promos": true}:
+		failures.append("Preferences not restored")
+		return
+	print("Preferences verified")

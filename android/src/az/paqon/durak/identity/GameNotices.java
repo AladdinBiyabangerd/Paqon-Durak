@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 final class GameNotices {
     private static final String PREFS = "paqon_notices";
+    private static final String PROMOS = "paqon_promos";
     private static final String FRIENDS = "paqon_friends";
     private static final String TABLES = "paqon_tables";
     private static final AtomicReference<String> opened = new AtomicReference<>();
@@ -22,6 +23,7 @@ final class GameNotices {
     static void setup(Context context) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = context.getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel(PROMOS, "Bonuslar və yeniliklər", NotificationManager.IMPORTANCE_DEFAULT));
             manager.createNotificationChannel(new NotificationChannel(FRIENDS, "Dostlar", NotificationManager.IMPORTANCE_DEFAULT));
             manager.createNotificationChannel(new NotificationChannel(TABLES, "Aktiv oyunlar", NotificationManager.IMPORTANCE_HIGH));
         }
@@ -71,10 +73,23 @@ final class GameNotices {
         if (expires <= now || prefs.contains("end_" + id)) return;
         String body = NoticeText.message(kind, prefs.getString("language", "az"), data.get("sender"), at);
         if (body.isEmpty()) return;
+        boolean promo = kind.equals("bonus") || kind.equals("news") || kind.equals("promotion");
+        if (promo) {
+            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            if (hour < 9 || hour >= 22) return;
+        }
         boolean friend = kind.startsWith("friend_");
         boolean reconnect = kind.equals("reconnect");
         String channel = friend ? FRIENDS : reconnect ? TABLES : "paqon_tournaments";
         String route = friend ? "friends|" : "cup_open|" + target;
+        if (kind.equals("game_invite")) {
+            channel = "paqon_invites";
+            route = "invite|" + target;
+        }
+        if (promo) {
+            channel = PROMOS;
+            route = kind.equals("bonus") ? "bonus|" : "news|";
+        }
         if (kind.equals("cup_prize") || kind.equals("cup_refund")) route = "balance|";
         if (reconnect && target.matches("[0-9a-f]{32}")) route = "resume|" + target;
         SharedPreferences.Editor edit = prefs.edit();
@@ -86,6 +101,7 @@ final class GameNotices {
         }
         edit.putLong("end_" + id, expires).putString("uid_" + id, data.get("recipient"))
                 .putString("route_" + id, route).apply();
+        if (PaqonMessagingService.presentInGame(kind, target, data.get("sender"))) return;
         open.setAction(PREFS + "." + id).putExtra(PREFS, id)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent action = PendingIntent.getActivity(context, id.hashCode(), open,
@@ -95,7 +111,7 @@ final class GameNotices {
                 .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(action)
                 .setTimeoutAfter(expires - now).setAutoCancel(true)
-                .setPriority(friend ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH);
+                .setPriority(friend || promo ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH);
         String tag = friend || reconnect ? channel + target : channel + target + (kind.equals("cup_walkover") ? "_win" : "");
         context.getSystemService(NotificationManager.class).notify(tag, 1, builder.build());
     }

@@ -153,3 +153,6 @@ func consume_notice() -> String:
 func clear_table_notice(target: String) -> void:
 	if _android and _android.has_method("joinedTable") and not target.is_empty():
 		_android.joinedTable(target)
+
+func notice_zone() -> String:
+	return _android.noticeZone() if _android and _android.has_method("noticeZone") else ""

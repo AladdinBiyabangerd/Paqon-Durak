@@ -153,6 +153,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		Motion.refresh_system()
+		if settings_page.opened and settings_page.showing_notices:
+			members.sync_notices()
 
 func _refresh_open_tables() -> void:
 	var focused := get_viewport().gui_get_focus_owner()
@@ -255,6 +257,8 @@ func identity_changed(nickname: String) -> void:
 	portrait.reset()
 	profile_page.begin()
 	if settings_page.opened:
+		if settings_page.showing_notices:
+			members.sync_notices()
 		_render(false)
 	if tab == Tab.OPEN:
 		_fetch_tables()

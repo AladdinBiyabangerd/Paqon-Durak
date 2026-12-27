@@ -4,18 +4,17 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -81,35 +80,29 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
         Map<String, String> data = message.getData();
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null || !user.getUid().equals(data.get("recipient"))) return;
-        boolean tournament = "cup_started".equals(data.get("type"));
-        if (!tournament && !"game_invite".equals(data.get("type"))) {
-            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
-                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-            GameNotices.show(this, data, new Intent(this, com.godot.game.GodotApp.class));
-            return;
-        }
-        String id = data.get(tournament ? "tournament_id" : "invite_id");
-        if (id == null || !id.matches("[0-9a-f-]{36}")) return;
-        String name = data.get("sender");
-        if (name == null || name.isEmpty()) name = "Dostun";
-        if (foreground) {
-            if (tournament) cup.compareAndSet("", "cup_started|" + id);
-            else pending.set(id + "|" + name);
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+        String type = data.get("type");
+        boolean tournament = "cup_started".equals(type);
+        boolean legacy = tournament || "game_invite".equals(type);
+        if (!(foreground && legacy) && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-        Intent open = new Intent(this, com.godot.game.GodotApp.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(tournament ? CUP_EXTRA : EXTRA, id);
-        PendingIntent action = PendingIntent.getActivity(this, id.hashCode(), open,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        NotificationCompat.Builder notification = new NotificationCompat.Builder(this, tournament ? CUP_CHANNEL : CHANNEL)
-                .setSmallIcon(getApplicationInfo().icon).setContentTitle("Paqon Durak")
-                .setContentText(tournament ? "Turnir başladı. Oyun cədvəlinə bax." : name + " səni oyuna dəvət edir")
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(action)
-                .setTimeoutAfter(tournament ? 900000 : 60000).setAutoCancel(true);
-        getSystemService(NotificationManager.class).notify(id, 1, notification.build());
+        if (legacy && !data.containsKey("event_id")) {
+            String id = data.get(tournament ? "tournament_id" : "invite_id");
+            if (id == null || !id.matches("[0-9a-f-]{36}")) return;
+            data = new HashMap<>(data);
+            data.put("event_id", id);
+            data.put("target", id);
+            data.put("at", "0");
+            long sent = message.getSentTime() > 0 ? message.getSentTime() : System.currentTimeMillis();
+            data.put("expires", Long.toString(sent + (tournament ? 900000 : 60000)));
+        }
+        GameNotices.show(this, data, new Intent(this, com.godot.game.GodotApp.class));
+    }
+
+    static boolean presentInGame(String kind, String id, String sender) {
+        if (!foreground) return false;
+        if ("cup_started".equals(kind)) cup.compareAndSet("", "cup_started|" + id);
+        else if ("game_invite".equals(kind)) pending.set(id + "|" + (sender == null || sender.isEmpty() ? "Paqon" : sender));
+        else return false;
+        return true;
     }
 }

@@ -1,5 +1,6 @@
 extends Node
 
+signal notices_changed
 signal changed
 signal refresh_profile
 signal cup_notification(id: String, opened: bool)
@@ -9,6 +10,10 @@ const Style = preload("res://scripts/member_style.gd")
 var api := Connection.new()
 var billing := Connection.new()
 var devices := Connection.new()
+var notices := Connection.new()
+var notice_values := {}
+var notice_status := ""
+var notice_item := ""
 var registered_token := ""
 var pending_token := ""
 var next_check := 0
@@ -31,6 +36,9 @@ var exchange_item := ""
 func _ready() -> void:
 	add_child(api)
 	add_child(billing)
+	add_child(notices)
+	notices.economy_received.connect(_notice_result)
+	notices.economy_failed.connect(_notice_error)
 	add_child(devices)
 	devices.economy_received.connect(func(_data: Dictionary): registered_token = pending_token)
 	devices.economy_failed.connect(func(_error_key: String): retry_device = Time.get_ticks_msec() + 30000)
@@ -49,6 +57,10 @@ func reset() -> void:
 	api.stop()
 	billing.stop()
 	devices.stop()
+	notices.stop()
+	notice_values.clear()
+	notice_status = ""
+	notice_item = ""
 	registered_token = ""
 	retry_device = 0
 	orders.clear()
@@ -67,6 +79,7 @@ func reset() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		registered_token = ""
 		restore()
 
 func restore() -> void:
@@ -175,9 +188,33 @@ func _process(_delta: float) -> void:
 	var token := GuestIdentity.invite_token()
 	if not devices.active and not token.is_empty() and token != registered_token and now >= retry_device:
 		pending_token = token
-		devices.start("community", {"action":"device", "code":token})
+		devices.start("community", {"action":"device", "code":token, "item":GuestIdentity.notice_zone()})
 	var invite := GuestIdentity.consume_invite().split("|", true, 1)
 	if invite.size() == 2 and invite[0] in ["cup_open", "cup_started"] and invite[1].length() == 36:
 		cup_notification.emit(invite[1], invite[0] == "cup_open")
 	elif invite[0].length() == 36:
 		invitation.emit(invite[0], invite[1] if invite.size() > 1 else "")
+
+func sync_notices(item := "", enabled := false) -> void:
+	if notices.active or account_uid != GuestIdentity.uid:
+		return
+	var request_data := {"action": "notifications"}
+	if not item.is_empty():
+		request_data.merge({"item": item, "enabled": enabled})
+	notice_item = item
+	notice_status = "MEMBER_WAIT"
+	notices.start("community", request_data)
+	notices_changed.emit()
+
+func _notice_result(data: Dictionary) -> void:
+	for item in ["cups", "games", "friends", "promos"]:
+		if not data.get(item) is bool:
+			_notice_error("NOTICE_FAILED")
+			return
+	notice_values = data
+	notice_status = "" if notice_item.is_empty() else "NOTICE_SAVED"
+	notices_changed.emit()
+
+func _notice_error(_key: String) -> void:
+	notice_status = "NOTICE_FAILED"
+	notices_changed.emit()

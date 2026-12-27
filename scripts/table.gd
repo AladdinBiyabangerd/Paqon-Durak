@@ -819,6 +819,13 @@ func _open_notice(route: String) -> void:
 	match route.get_slice("|", 0):
 		"friends":
 			lobby._show_page("friends")
+		"bonus":
+			lobby._show_page("economy")
+		"news":
+			lobby.select_tab(LobbyShell.Tab.PROFILE, false)
+		"invite":
+			if target.length() == 36:
+				_receive_invite(target, "")
 		"balance":
 			lobby._show_page("design", "diamonds")
 		"cup_open":

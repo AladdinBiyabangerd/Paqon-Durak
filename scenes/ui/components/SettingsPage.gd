@@ -9,12 +9,14 @@ const PLAY = "https://play.google.com/store/account/subscriptions?sku=paqon_vip&
 const EMAIL = "mailto:aladdinbiyabangerd@gmail.com?subject="
 var ui
 var opened := false
+var showing_notices := false
 var previous_scroll := 0
 var message := ""
 var dialog := preload("res://scenes/ui/components/GameDialog.gd").new()
 
 func setup(shell) -> void:
 	ui = shell
+	ui.members.notices_changed.connect(_refresh_notices)
 	add_child(dialog)
 	GuestIdentity.account_status.connect(_status)
 	GuestIdentity.signed_out.connect(_clear_account)
@@ -37,12 +39,19 @@ func _status(key: String) -> void:
 func open() -> void:
 	if opened:
 		return
+	showing_notices = false
 	previous_scroll = ui._scroll.scroll_vertical
 	opened = true
 	message = ""
 	ui._render()
 
 func close() -> void:
+	if showing_notices:
+		showing_notices = false
+		ui._render()
+		if ui._keyboard_settings:
+			ui._body.find_child("SET_NOTICES", true, false).grab_focus.call_deferred()
+		return
 	opened = false
 	ui._render()
 	ui._scroll.set_deferred("scroll_vertical",previous_scroll)
@@ -58,13 +67,16 @@ func build() -> void:
 	back.accessibility_name = tr("SET_BACK")
 	back.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 	ui._set_icon(back,ui._glyph(ui.Glyph.BACK),24)
-	var heading = ui._label(top,tr("SHELL_SETTINGS"),Design.SHELL_SECTION_SIZE,P.brand,ui._bold)
+	var heading = ui._label(top,tr("SET_NOTICES" if showing_notices else "SHELL_SETTINGS"),Design.SHELL_SECTION_SIZE,P.brand,ui._bold)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if ui._keyboard_settings:
 		back.grab_focus.call_deferred()
 	if not message.is_empty():
 		ui._label(ui._pinned_code,tr(message),Design.SHELL_META_SIZE,P.deep)
+	if showing_notices:
+		_notifications()
+		return
 	_account()
 	_game()
 	_links()
@@ -97,6 +109,37 @@ func _account() -> void:
 		else:
 			_action(box,"GOOGLE_CONTINUE",ui.Glyph.LOCK,ui.account_requested.emit).disabled = GuestIdentity.changing
 
+	_action(box,"SET_NOTICES",ui.Glyph.VIBRATE,_open_notices)
+
+func _open_notices() -> void:
+	showing_notices = true
+	ui.members.sync_notices()
+	ui._render()
+
+func _refresh_notices() -> void:
+	if not opened or not showing_notices:
+		return
+	ui._render(false)
+	if ui._keyboard_settings and not ui.members.notices.active:
+		var key := "RETRY" if ui.members.notice_status == "NOTICE_FAILED" else "NOTICE_" + str(ui.members.notice_item).to_upper()
+		var control = ui._body.find_child(key, true, false)
+		if control:
+			control.grab_focus.call_deferred()
+
+func _notifications() -> void:
+	var member = ui.members
+	var box = ui._card(ui._body)
+	ui._label(box,tr("NOTICE_SYNC"),Design.SHELL_BODY_SIZE,P.brand,ui._bold)
+	if not member.notice_values.is_empty():
+		var icons := {"cups": ui.Glyph.RANK, "games": ui.Glyph.CARDS, "friends": ui.Glyph.PEOPLE, "promos": ui.Glyph.TICKET}
+		for item in icons:
+			_toggle(box,"NOTICE_" + item.to_upper(),icons[item],member.notice_values[item])
+		ui._label(box,tr("NOTICE_QUIET"),Design.SHELL_META_SIZE,P.muted)
+	if not member.notice_status.is_empty():
+		ui._label(box,tr(member.notice_status),Design.SHELL_META_SIZE,P.deep)
+	if member.notice_status == "NOTICE_FAILED":
+		_action(box,"RETRY",ui.Glyph.REFRESH,member.sync_notices)
+
 func _game() -> void:
 	var box = _section("SET_PLAY",ui.Glyph.CARDS)
 	_toggle(box,"SHELL_SOUND",ui.Glyph.AUDIO,not AudioServer.is_bus_mute(0))
@@ -117,6 +160,7 @@ func _toggle(box: Container,key: String,icon: int,value: bool) -> void:
 	var toggle := Motion.TouchSwitch.new()
 	toggle.name = key
 	toggle.text = tr(key)
+	toggle.accessibility_name = toggle.text
 	toggle.icon = ui._fit_icon(ui._glyph(icon),24)
 	toggle.add_theme_constant_override("h_separation",Design.LOBBY_GAP)
 	toggle.button_pressed = value
@@ -124,6 +168,13 @@ func _toggle(box: Container,key: String,icon: int,value: bool) -> void:
 	for state in ["normal","hover","pressed","hover_pressed"]:
 		toggle.add_theme_stylebox_override(state,LobbyTheme.raised(P.chrome,LobbyTheme.CONTROL_RADIUS,Design.LOBBY_GAP))
 	toggle.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
+	if key.begins_with("NOTICE_"):
+		toggle.disabled = ui.members.notices.active or ui.members.notice_status == "NOTICE_FAILED"
+		toggle.toggled.connect(func(enabled: bool):
+			ui._tap_feedback()
+			ui.members.sync_notices(key.trim_prefix("NOTICE_").to_lower(), enabled))
+		box.add_child(toggle)
+		return
 	toggle.toggled.connect(func(enabled: bool):
 		match key:
 			"SHELL_SOUND": AudioServer.set_bus_mute(0,not enabled)
