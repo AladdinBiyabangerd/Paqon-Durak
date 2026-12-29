@@ -129,3 +129,27 @@ func can_play(card: String) -> bool:
 
 func is_watching() -> bool:
 	return seat < 0 or (phase != Phase.COMPLETE and seat < seats.size() and seats[seat].role == "finished")
+
+func in_play() -> bool:
+	return rematch_id.is_empty() and not seats.is_empty() and phase in [Phase.ATTACK, Phase.DEFEND, Phase.RIVAL]
+
+func picking_up() -> bool:
+	# Covers may arrive out of order. A gap means pickup only after the turn
+	# has left the defender and the table still has an unanswered card.
+	return "" in center and active_seat >= 0 and active_seat < seats.size() and seats[active_seat].role != "defender"
+
+func attacking_seat() -> int:
+	if not in_play() or active_seat < 0 or active_seat >= seats.size():
+		return -1
+	if seats[active_seat].role != "defender":
+		return active_seat
+	# A different player may have thrown the latest still-uncovered card.
+	for slot in range((center.size() - 1) & ~1, -1, -2):
+		if slot < sources.size() and (slot + 1 >= center.size() or center[slot + 1].is_empty()):
+			var source := int(sources[slot])
+			if source >= 0 and source < seats.size() and source != active_seat:
+				return source
+	for view in seats:
+		if view.role == "attacker":
+			return int(view.seat)
+	return -1

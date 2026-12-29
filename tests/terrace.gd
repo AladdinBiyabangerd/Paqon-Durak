@@ -67,15 +67,15 @@ func _ready() -> void:
 		_check_hand_order()
 		await _check_fast_play()
 		await _check_cover_choice()
-		# Headless frames can finish before the last card sounds have drained.
-		for player in ui.feedback.get_children():
-			if player is AudioStreamPlayer and player.playing:
-				await player.finished
 	else:
 		await _check_back()
 		await _check_lobby()
 		await _check_designs()
 		await _check_tables()
+	# A resume can play a turn cue on either client just before shutdown.
+	for player in find_children("*", "AudioStreamPlayer", true, false):
+		if player.playing:
+			await player.finished
 	if FileAccess.file_exists(ui.preferences_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.preferences_path))
 	for message in failures:
@@ -529,6 +529,7 @@ func _check_transfer_drop(slot: int) -> void:
 	board._reset(false)
 
 func _check_online_motion() -> void:
+	_check_live_turns()
 	var reduced: bool = ui.reduced_motion
 	ui.reduced_motion = false
 	board._reset(false)
@@ -926,6 +927,32 @@ func _check_turn_actions() -> void:
 			failures.append("Disabled pass became interactive")
 	board._reset(false)
 
+func _check_live_turns() -> void:
+	board._reset(false)
+	var game := table_sample(6)
+	game.seat = 3
+	game.phase = Match.Phase.RIVAL
+	game.legal.assign(["6♣"])
+	game.sources.assign([5, -1, 2])
+	game.center.assign(["6♥", "", "6♦"])
+	board.live_seats.receive(game, game.seats, ["6♥"], 100, false)
+	if game.attacking_seat() != 2 or game.picking_up() or not board.live_seats.flashes.has(2):
+		failures.append("Extra throw must highlight its actual source and keep the defender")
+	if board._legal_lift("6♣") != board.Design.MATCH_THROW_LIFT or board._legal_lift("7♥") != 0:
+		failures.append("Optional throw must be distinct from a required turn")
+	game.center.append("8♦")
+	game.sources.append(0)
+	if game.attacking_seat() != 5 or game.picking_up():
+		failures.append("Out-of-order cover must point back to the open attack")
+	game.active_seat = 2
+	board.live_seats.receive(game, game.seats, game.center, 200, false)
+	if not game.picking_up() or not board.live_seats.notices.has(0) or game.attacking_seat() != 2:
+		failures.append("Pickup with an inner gap lost priority or defender")
+	game.center.clear()
+	board.live_seats.receive(game, game.seats, ["6♥"], 300, false)
+	if not board.live_seats.notices.is_empty() or not board.live_seats.flashes.is_empty():
+		failures.append("Seat feedback spilled into the next round")
+
 func table_sample(total: int) -> Match:
 	var sample := Match.new()
 	sample.hand.assign(["6♣","9♠","7♥","Q♦","K♣","A♠"])
@@ -936,6 +963,7 @@ func table_sample(total: int) -> Match:
 	sample.trump = "♦" if total == 6 else "9♦"
 	sample.active_seat = 0
 	sample.phase = Match.Phase.DEFEND
+	sample.can_take = true
 	sample.entry = 100
 	sample.chat_enabled = true
 	for i in total:
@@ -945,7 +973,8 @@ func table_sample(total: int) -> Match:
 	board.selected = ""
 	board.state = sample
 	board.deal_progress = 1.0
-	board.turn_deadline = Time.get_ticks_msec() + 18000
+	board.online_turn_length = 14000
+	board.turn_deadline = Time.get_ticks_msec() + board.online_turn_length
 	board._sync_buttons()
 	return sample
 
@@ -963,14 +992,18 @@ func _check_tables() -> void:
 	await _check_cover_choice()
 	for slot in [0, 2, 4]:
 		await _check_transfer_drop(slot)
-	for total in [2, 4, 6]:
+	for total in range(2, 7):
 		var sample := table_sample(total)
 		await _capture("11-table-%d" % total)
-		for i in total:
-			for j in i:
-				var delta: Vector2 = (board._online_seat_origin(i) - board._online_seat_origin(j)).abs()
-				if delta.x < board.Design.ONLINE_SEAT_SIZE.x and delta.y < board.Design.ONLINE_SEAT_SIZE.y:
-					failures.append("Seats overlap %d and %d" % [i, j])
+		var edge: float = -board.side_space
+		for i in range(1, total):
+			var area: Rect2 = board.OnlineSeats.bounds(board, i)
+			var hit: Button = board.profiles.hits[i]
+			if area.get_center().y != board.Design.MATCH_SEAT_Y or not hit.visible or not hit.get_rect().encloses(area):
+				failures.append("Incorrect opponent row or hit area for %d/%d" % [i, total])
+			if hit.position.x < edge - 0.5 or hit.get_rect().end.x > board.hand_width - board.side_space + 0.5:
+				failures.append("Opponent controls overlap or leave the screen at %d/%d" % [i, total])
+			edge = hit.get_rect().end.x
 		var point: Vector2 = board._hand_pose(2, "7♥").origin
 		if board._card_at(point) != "7♥":
 			failures.append("Card touch mismatch")
@@ -988,8 +1021,8 @@ func _check_tables() -> void:
 		if not board._can_transfer(board.selected) or board._can_transfer("7♥"):
 			failures.append("Transfer unavailable for selected card")
 		var take: Rect2 = board.buttons.TAKE.get_rect()
-		if not take.has_point(board.Design.LAYOUT.phase + Vector2(0, board.extra_height * 0.48)):
-			failures.append("Online take outside central play area: %d seats" % total)
+		if not board.buttons.TAKE.visible or absf(take.position.x + board.side_space - board.Design.LOBBY_GAP) > 0.5:
+			failures.append("Online take outside left toolbar slot: %d seats" % total)
 		if not board._is_transfer_drop("6♣", board._table_position(2)) or board._is_transfer_drop("6♣", board._table_position(0)):
 			failures.append("Online side drop overlaps cover")
 		if board._is_transfer_drop("7♥", board._table_position(2)) or board._is_transfer_drop("6♣", Vector2(216, 294)):
@@ -997,10 +1030,10 @@ func _check_tables() -> void:
 		sample.center.assign(["6♥", "", "6♦"])
 		if board._is_transfer_drop("6♣", board._table_position(2)) or not board._is_transfer_drop("6♣", board._table_position(4)):
 			failures.append("Transfer must use an empty table position")
-		var seat := Rect2(board._online_seat_origin(0) - board.Design.ONLINE_SEAT_SIZE / 2, board.Design.ONLINE_SEAT_SIZE)
-		if seat.position.x + board.side_space < board.Design.LOBBY_GAP - 0.5:
-			failures.append("Local seat too close to screen edge")
-		if seat.intersects(take) or board.buttons.CHAT.get_rect().intersects(take):
+		var seat: Rect2 = board.OnlineSeats.bounds(board, 0)
+		if not seat.get_center().is_equal_approx(Vector2(board.Design.WIDTH / 2, take.get_center().y)):
+			failures.append("Local seat must stay centered on the toolbar")
+		if seat.intersects(take) or board.buttons.CHAT.get_rect().intersects(take.merge(seat)):
 			failures.append("Take overlaps local seat or chat")
 	board.selected = ""
 	board.turn_deadline = 0
@@ -1198,6 +1231,12 @@ func _live_seats() -> void:
 		failures.append("Notification did not resume the same match")
 	else:
 		print("Notification resumed the same table")
+		# A fresh client animates the opening deal again. Waiting on the
+		# current cue alone misses sounds started by the following flights.
+		while not receiver.online_flights.is_empty() and Time.get_ticks_msec() < resume_limit:
+			await get_tree().process_frame
+		if not receiver.online_flights.is_empty():
+			failures.append("Resumed deal did not finish")
 	receiver.online.stop()
 	board.online.stop()
 

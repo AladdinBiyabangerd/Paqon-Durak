@@ -4,6 +4,7 @@ const Popover = preload("res://scenes/ui/components/PlayerPopover.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Match = preload("res://scripts/online_match.gd")
+const Seats = preload("res://scenes/ui/components/OnlineSeats.gd")
 const Connection = preload("res://scripts/online_connection.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 
@@ -75,6 +76,10 @@ func sync() -> void:
 	var game := board.state as Match
 	var active: bool = game != null and game.seat >= 0 and game.phase not in [Match.Phase.READY, Match.Phase.COMPLETE] \
 		and game.rematch_id.is_empty() and not board.lobby.visible and not board.chat.visible
+	var stage := board.get_parent() as Control
+	if stage:
+		stage.accessibility_description = tr("YOU") + " · " + Seats.description(board, game.seats[game.seat]) \
+			if active and game.seat < game.seats.size() else ""
 	if active and game_id != game.match_id:
 		dismiss()
 		game_id = game.match_id
@@ -83,9 +88,11 @@ func sync() -> void:
 		var hit := hits[i]
 		hit.visible = active and i < game.seats.size() and i != game.seat and game.seats[i].get("role") != "empty"
 		if hit.visible:
-			hit.size = Design.ONLINE_SEAT_SIZE.max(ThemeKit.touch_minimum(get_window()))
-			hit.position = board._online_seat_origin(i) - hit.size / 2
+			var area := Seats.bounds(board, i)
+			hit.size = area.size.max(ThemeKit.touch_minimum(get_window()))
+			hit.position = area.get_center() - hit.size / 2
 			hit.accessibility_name = tr("PLAYER_VIEW") % _name(i) + (" VIP" if vip(i) else "")
+			hit.accessibility_description = Seats.description(board, game.seats[i])
 	if seat >= 0:
 		if not hits[seat].visible:
 			dismiss()

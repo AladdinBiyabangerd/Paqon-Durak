@@ -171,23 +171,18 @@ func display(seat: int, key: String, at: Vector2, local: bool, reduced := false)
 		bubble.position.x = (Design.WIDTH - bubble.size.x) / 2
 		bubble.position.y = Design.LAYOUT.hint.y + size.y - Design.HEIGHT - bubble.size.y
 	else:
-		bubble.position.y = at.y + Design.ONLINE_SEAT_SIZE.y / 2 + Design.HUD_ICON_GAP
-	bubble.position.x = clampf(bubble.position.x, 0, Design.WIDTH - bubble.size.x)
+		bubble.position.y = at.y + Design.MATCH_FAN.y + Design.SHELL_SPACING
+	bubble.position.x = clampf(bubble.position.x, position.x, position.x + size.x - bubble.size.x)
 	var tween := bubble.create_tween()
 	if EMOJI.has(key):
-		var compact: bool = not local and at.y < Design.LAYOUT.rival_profile.y
+		var compact := not local
 		if compact:
 			label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
 		var extent: float = Design.SHELL_SPACING + Design.LOBBY_GAP if compact else Design.ONLINE_SEAT_SIZE.y - Design.LOBBY_GAP
 		bubble.size = Vector2.ONE * extent
 		bubble.pivot_offset = bubble.size / 2
-		var avatar := at + Design.AVATAR_OFFSET
-		var rise := 64.0 if local else minf(52.0, avatar.y - extent / 2)
-		var destination := avatar - bubble.pivot_offset - Vector2(0, rise)
-		var ceiling := Design.TOP_BET.end.y + 4.0
-		destination.y = maxf(destination.y, ceiling + 4.0)
-		if destination.y + bubble.size.y > avatar.y - Design.TURN_RING_RADIUS:
-			destination.x += Design.TURN_RING_RADIUS
+		var ceiling := Design.TOP_BET.end.y if local else at.y + Design.MATCH_SEAT_HEIGHT / 2
+		var destination := Vector2(at.x - bubble.pivot_offset.x, bubble.position.y)
 		destination.x = clampf(destination.x, position.x, position.x + size.x - bubble.size.x)
 		bubble.position = destination
 		if not reduced:

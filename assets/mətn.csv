@@ -523,4 +523,7 @@ NOTICE_FAILED,Seçimləri sinxronlaşdırmaq alınmadı.,Could not sync your cho
 NOTICE_SAVED,Seçim yadda saxlanıldı.,Preference saved.,Настройка сохранена.,Tercih kaydedildi.
 HUD_ATTACK,Hücum,Attack,Атака,Hücum
 HUD_DEFEND,Müdafiə,Defence,Защита,Savunma
+HUD_TAKING,Götürür,Taking,Берёт,Alıyor
+HUD_TURN,Növbə,Turn,Ход,Sıra
+HUD_ADD,Kart əlavə edə bilərsən,You can add a card,Можно подкинуть карту,Kart ekleyebilirsin
 HUD_CHAT,Çat,Chat,Чат,Sohbet

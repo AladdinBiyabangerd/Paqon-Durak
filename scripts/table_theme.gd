@@ -128,6 +128,24 @@ const LOBBY_CONTROL_HEIGHT := TOUCH
 const CTA_HEIGHT := 71
 
 const ONLINE_SEAT_SIZE := Vector2(126, 54)
+# Live seats and the waiting room have independent geometry.
+const MATCH_SEAT_Y := 142.0
+const MATCH_SEAT_HEIGHT := 88.0
+const MATCH_SEAT_RADIUS := 17
+const MATCH_SEAT_GAP := 10.0
+const MATCH_SEAT_MAX := 98.0
+const MATCH_SEAT_STEP := 132.0
+const MATCH_SELF_SIZE := Vector2(118, 62)
+const MATCH_FAN := Vector2(0, 55)
+const MATCH_AVATAR := Vector2(0, -10)
+const MATCH_SELF_AVATAR := Vector2(-30, 0)
+const MATCH_FACE_SIZE := 46.0
+const MATCH_ATTACK := RED_CARD
+const MATCH_DEFENSE := READY_GREEN
+const MATCH_HIGHLIGHT_MS := 650
+const MATCH_NOTICE_MS := 1550
+const MATCH_THROW_LIFT := PLAYABLE_LIFT * 0.5
+const MATCH_FLIGHT_MS := 320
 const ONLINE_SEAT_ROWS := [128.0, 222.0]
 const ONLINE_SEAT_GAP := 128.0
 const GATHER_MS := 180
