@@ -501,6 +501,7 @@ func _check_cover_choice() -> void:
 	game.round_limit = 3
 	game.trump = "A♠"
 	board._set_phase(Match.Phase.DEFEND)
+	_check_clock(14, "player defense")
 	if not board._is_flick(Vector2(10, -90), 110) or board._is_flick(Vector2(100, -80), 90) or board._is_flick(Vector2(5, -76), 300):
 		failures.append("Flick speed or direction")
 	if game.play_target("7♣", "6♥") or not game.can_play("7♣"):
@@ -508,6 +509,7 @@ func _check_cover_choice() -> void:
 	await board._test_drag(board._hand_pose(0, "7♣").origin, board._table_position(2))
 	if game.center != ["6♥", "", "6♣", "7♣"] or game.uncovered() != 0 or game.play_target("8♠", "6♣"):
 		failures.append("Second cover, occupied target or outstanding attack")
+	_check_clock(14, "remaining open attack")
 	await _capture("15-cover")
 	board._reset(false)
 
@@ -526,9 +528,11 @@ func _check_transfer_drop(slot: int) -> void:
 	var expected := ["9♥", "9♦"] if slot == 0 else ["9♥", "", "9♦"]
 	if game.center != expected or game.hand != ["9♠", "9♣"]:
 		failures.append("Cover or transfer used the wrong card at slot %d" % slot)
+	_check_clock(18 if slot == 0 else 14, "cover or transfer")
 	board._reset(false)
 
 func _check_online_motion() -> void:
+	_check_practice_clocks()
 	_check_live_turns()
 	var reduced: bool = ui.reduced_motion
 	ui.reduced_motion = false
@@ -904,14 +908,15 @@ func _check_turn_actions() -> void:
 		board._start_preview(mode)
 		var action: Button = board.buttons.TAKE if mode == "defend" else board.buttons.PASS
 		var rect := action.get_rect()
-		if not action.visible or rect.get_center().x != board.Design.LAYOUT.phase.x:
-			failures.append("Turn action not centered: " + mode)
-		if mode != "full" and not is_equal_approx(rect.get_center().y, board.Design.LAYOUT.phase.y + board.extra_height * 0.48):
-			failures.append("Turn action outside central play area: " + mode)
+		var local: Rect2 = board.MatchSeats.bounds(board, 0)
+		if not action.visible or absf(rect.position.x + board.side_space - board.Design.LOBBY_GAP) > 0.5:
+			failures.append("Practice action outside left toolbar slot: " + mode)
+		if rect.intersects(local) or not is_equal_approx(rect.get_center().y, local.get_center().y):
+			failures.append("Practice action or profile out of place: " + mode)
 		var face := Rect2(-board.Deck.SIZE / 2, board.Deck.SIZE)
 		for i in board.state.hand.size():
 			var pose: Transform2D = board._hand_pose(i, board.state.hand[i])
-			if rect.end.y >= (pose * face).position.y:
+			if rect.intersects(pose * face) or local.intersects(pose * face):
 				failures.append("Turn action touches hand: " + mode)
 				break
 		if board.header_icons.get_rect().intersects(board.table_badge) or board.buttons.RULES.get_rect().intersects(board.table_badge):
@@ -926,6 +931,53 @@ func _check_turn_actions() -> void:
 		if mode == "full" and not action.disabled:
 			failures.append("Disabled pass became interactive")
 	board._reset(false)
+
+func _check_practice_clocks() -> void:
+	for speed in [18, 12]:
+		board._reset(false)
+		var game := preload("res://scripts/podkidnoy.gd").new()
+		board.state = game
+		game.turn_seconds = speed
+		game.hand.assign(["6♥", "6♣", "J♠"])
+		game.opponent.assign(["7♥", "7♣", "8♠"])
+		game.trump = "9♦"
+		game.round_limit = 3
+		board._set_phase(Match.Phase.ATTACK)
+		_check_clock(speed, "opening attack")
+		board.selected = "6♥"
+		board._play_selected()
+		_check_clock(mini(speed, 14), "bot defense")
+		var reply: Tween = board.current_animation
+		board.turn_deadline = board.match_menu.now() + 500
+		var old_deadline: int = board.turn_deadline
+		board.selected = "J♠"
+		board._play_selected()
+		if board.turn_deadline != old_deadline or game.center != ["6♥"]:
+			failures.append("Rejected practice throw changed the turn")
+		board.selected = "6♣"
+		board.turn_deadline = board.match_menu.now()
+		board._play_selected()
+		if not board._turn_expired() or game.center != ["6♥"]:
+			failures.append("Late throw reopened the defense window")
+		board.turn_deadline = board.match_menu.now() + 500
+		board._play_selected()
+		_check_clock(mini(speed, 14), "additional attack")
+		if board.current_animation != reply or game.active_seat() != game.BOT:
+			failures.append("Extra card replaced the pending bot response")
+		if not board.live_seats.flashes.has(game.PLAYER):
+			failures.append("Missing extra attack highlight")
+		if not game.take_round(game.BOT):
+			failures.append("Bot could not pick up an open attack")
+		board._sync_match_turn()
+		_check_clock(speed, "after pickup")
+		if not board.live_seats.notices.has(game.BOT):
+			failures.append("Missing bot pickup feedback")
+	board._reset(false)
+
+func _check_clock(seconds: int, reason: String) -> void:
+	var remaining: int = board.turn_deadline - board.match_menu.now()
+	if board.state.turn_limit_ms() != seconds * 1000 or abs(remaining - seconds * 1000) > 250:
+		failures.append("Unexpected practice clock for %s: %d" % [reason, remaining])
 
 func _check_live_turns() -> void:
 	board._reset(false)
@@ -997,7 +1049,7 @@ func _check_tables() -> void:
 		await _capture("11-table-%d" % total)
 		var edge: float = -board.side_space
 		for i in range(1, total):
-			var area: Rect2 = board.OnlineSeats.bounds(board, i)
+			var area: Rect2 = board.MatchSeats.bounds(board, i)
 			var hit: Button = board.profiles.hits[i]
 			if area.get_center().y != board.Design.MATCH_SEAT_Y or not hit.visible or not hit.get_rect().encloses(area):
 				failures.append("Incorrect opponent row or hit area for %d/%d" % [i, total])
@@ -1030,7 +1082,7 @@ func _check_tables() -> void:
 		sample.center.assign(["6♥", "", "6♦"])
 		if board._is_transfer_drop("6♣", board._table_position(2)) or not board._is_transfer_drop("6♣", board._table_position(4)):
 			failures.append("Transfer must use an empty table position")
-		var seat: Rect2 = board.OnlineSeats.bounds(board, 0)
+		var seat: Rect2 = board.MatchSeats.bounds(board, 0)
 		if not seat.get_center().is_equal_approx(Vector2(board.Design.WIDTH / 2, take.get_center().y)):
 			failures.append("Local seat must stay centered on the toolbar")
 		if seat.intersects(take) or board.buttons.CHAT.get_rect().intersects(take.merge(seat)):

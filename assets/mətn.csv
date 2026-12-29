@@ -43,7 +43,7 @@ TOKEN_BALANCE,%d jeton,%d tokens,Жетоны · %d,%d jeton
 DEAL_FEE,Payla · %d manat,Deal · %d manat,Раздать · %d ман.,Dağıt · %d manat
 RESTART_FEE,Yenidən başla · %d manat,Restart · %d manat,Заново · %d ман.,Yeniden başla · %d manat
 RESTART_FEE_SHORT,Yenidən oyna · %d,Play again · %d,Ещё раз · %d,Tekrar oyna · %d
-UNDO,Geri çək · %d jeton,Undo · %d tokens,Отмена · %d жет.,Geri al · %d jeton
+UNDO,Geri çək · %d jeton,Undo · %d token,Отмена · %d жет.,Geri al · %d jeton
 LOW_MANAT,Giriş üçün manat çatmır.,Not enough manat to enter.,Не хватает манатов для входа.,Giriş için yeterli manat yok.
 GAME_SETTINGS,Oyun ayarları,Game settings,Настройки игры,Oyun ayarları
 ENTRY_FEE,Giriş haqqı,Entry fee,Взнос,Giriş ücreti

@@ -4,7 +4,7 @@ const Popover = preload("res://scenes/ui/components/PlayerPopover.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Match = preload("res://scripts/online_match.gd")
-const Seats = preload("res://scenes/ui/components/OnlineSeats.gd")
+const Seats = preload("res://scenes/ui/components/MatchSeats.gd")
 const Connection = preload("res://scripts/online_connection.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 
@@ -78,8 +78,15 @@ func sync() -> void:
 		and game.rematch_id.is_empty() and not board.lobby.visible and not board.chat.visible
 	var stage := board.get_parent() as Control
 	if stage:
-		stage.accessibility_description = tr("YOU") + " · " + Seats.description(board, game.seats[game.seat]) \
-			if active and game.seat < game.seats.size() else ""
+		if active and game.seat < game.seats.size():
+			stage.accessibility_description = tr("YOU") + " · " + Seats.description(board, game.seats[game.seat])
+		elif not game and board._live_table() and not board.lobby.visible:
+			var descriptions := PackedStringArray()
+			for view in board.live_seats.practice_views:
+				descriptions.append(tr("OPPONENT" if view.bot else "YOU") + " · " + Seats.description(board, view))
+			stage.accessibility_description = ". ".join(descriptions)
+		else:
+			stage.accessibility_description = ""
 	if active and game_id != game.match_id:
 		dismiss()
 		game_id = game.match_id

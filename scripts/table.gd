@@ -33,7 +33,7 @@ const RULE_PLAY = preload("res://assets/rule-play.svg")
 const RULE_FAST = preload("res://assets/rule-fast.svg")
 const VELVET_SHADER = preload("res://scripts/velvet_background.gdshader")
 const Terrace = preload("res://scripts/terrace_hud.gd")
-const OnlineSeats = preload("res://scenes/ui/components/OnlineSeats.gd")
+const MatchSeats = preload("res://scenes/ui/components/MatchSeats.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const DISPLAY_FONT = preload("res://assets/Fraunces.ttf")
 const TURN_TIMES_MS := {"NORMAL": 18_000, "FAST": 12_000}
@@ -71,7 +71,7 @@ var cup_round := 0
 var cup_size := 8
 var lobby_api := OnlineConnection.new()
 var online_flights: Dictionary = {}
-var live_seats := OnlineSeats.new()
+var live_seats := MatchSeats.new()
 var hand_offsets: Dictionary = {}
 var hand_span := 0.0
 var online_move_origin := Vector2.ZERO
@@ -377,13 +377,13 @@ func _smooth_table(delta: float) -> void:
 		drag_layer.queue_redraw()
 
 func _legal_lift(card: String) -> float:
-	if state is OnlineMatch and state.phase == Phase.RIVAL:
+	if _live_table() and state.phase == Phase.RIVAL:
 		return Design.MATCH_THROW_LIFT if state.can_play(card) else 0.0
 	return (Design.DEFENSE_LIFT if state.phase == Phase.DEFEND else Design.PLAYABLE_LIFT) if state.can_play(card) else 0.0
 
 func _add_button(key: String, action: Callable) -> void:
 	var button: Button
-	if key in ["TAKE", "PASS"]:
+	if key in ["TAKE", "PASS", "UNDO"]:
 		button = ActionButton.new()
 		button.emerald = true
 	else:
@@ -404,22 +404,19 @@ func _add_button(key: String, action: Callable) -> void:
 		button.draw.connect(_draw_rule_button.bind(button, key))
 
 func _style_button(button: Button, key: String) -> void:
-	var foreground: Color = Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.ink
+	var foreground: Color = Color.WHITE if key == "DEAL" else PALETTE.ink
 	button.add_theme_constant_override("h_separation", 3)
 	for style_name in ["normal", "hover", "pressed", "disabled"]:
-		var style := Craft.panel(key in ["DEAL", "PASS", "TAKE", "UNDO"], style_name)
+		var style := Craft.panel(key == "DEAL", style_name)
 		button.add_theme_stylebox_override(style_name, style)
-	var title_size := 16
-	if key == "UNDO":
-		title_size = Design.SHELL_META_SIZE
-	button.add_theme_font_size_override("font_size", title_size)
+	button.add_theme_font_size_override("font_size", 16)
 	var focus := Deck.box(Color.TRANSPARENT, LAYOUT.radius)
 	focus.set_border_width_all(2)
 	focus.border_color = foreground
 	button.add_theme_stylebox_override("focus", focus)
 	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(color_name, foreground)
-	button.add_theme_color_override("font_disabled_color", Color.WHITE if key in ["DEAL", "PASS", "TAKE", "UNDO"] else PALETTE.muted)
+	button.add_theme_color_override("font_disabled_color", Color.WHITE if key == "DEAL" else PALETTE.muted)
 	for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		button.add_theme_color_override(color_name, foreground)
 
@@ -487,6 +484,11 @@ func _entry_fee() -> int:
 
 func _turn_limit_ms() -> int:
 	return TURN_TIMES_MS[speed_option]
+
+func _live_table() -> bool:
+	if state is OnlineMatch:
+		return state.in_play()
+	return state is Podkidnoy and state.phase not in [Phase.READY, Phase.COMPLETE]
 
 func _show_action(button: Button, show_now: bool) -> void:
 	var fading_out := button.mouse_filter == Control.MOUSE_FILTER_IGNORE
@@ -656,6 +658,8 @@ func _refresh_legal() -> void:
 func _sync_buttons() -> void:
 	_badge_text = ""
 	_refresh_legal()
+	if state is Podkidnoy and _live_table():
+		live_seats.sync_practice(state, match_menu.now())
 	profiles.sync()
 	queue_redraw()
 	clock_layer.queue_redraw()
@@ -728,14 +732,15 @@ func _sync_buttons() -> void:
 			rect = Design.END_CONTROLS[0 if key == "BACK_SETUP" else 1]
 		else:
 			rect = Design.LIVE_CONTROLS[key]
-		if key in ["PASS", "TAKE", "DEAL", "BACK_SETUP"]:
+		if key in ["PASS", "TAKE", "UNDO", "DEAL", "BACK_SETUP"]:
 			rect.size.y = Design.action_height(self)
-		if key in ["PASS", "TAKE"]:
+		if key in ["PASS", "TAKE", "UNDO"] and _live_table():
+			rect.size.x = Design.TURN_ACTION_SIZE.x
 			rect.size.y = maxf(rect.size.y, touch.y)
-			if state is OnlineMatch and state.in_play():
-				rect.position = Vector2(Design.LOBBY_GAP - side_space, Design.TOOLBAR_Y + extra_height - rect.size.y / 2)
-			else:
-				rect.position = _action_center(rect.size.y) - rect.size / 2.0
+			rect.position = Vector2(Design.LOBBY_GAP - side_space, Design.TOOLBAR_Y + extra_height - rect.size.y / 2)
+		elif key in ["PASS", "TAKE"]:
+			rect.size.y = maxf(rect.size.y, touch.y)
+			rect.position = _action_center(rect.size.y) - rect.size / 2.0
 		elif key == "RULES":
 			rect.size = buttons.EXIT.custom_minimum_size
 			rect.position.y = header_icons.position.y
@@ -755,10 +760,15 @@ func _sync_buttons() -> void:
 		if state is OnlineMatch and key in ["PASS", "TAKE"]:
 			button.disabled = online.pending
 		if button is ActionButton:
-			var icon: Texture2D = {"TAKE": COLLECT_ICON, "PASS": PASS_ICON}[key]
-			button.set_content(tr(key), icon)
-			button.caption.add_theme_font_size_override("font_size",
-				Design.ACTION_FONT_SIZE)
+			if key == "UNDO":
+				var undo_label := tr("UNDO") % UNDO_TOKENS
+				button.set_content(undo_label.replace(" · ", "\n"), RULE_TOKEN)
+				button.caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				button.caption.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+				button.accessibility_name = undo_label
+			else:
+				button.set_content(tr(key), COLLECT_ICON if key == "TAKE" else PASS_ICON)
+				button.caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
 			button.size = rect.size
 			continue
 		if setup:
@@ -773,10 +783,6 @@ func _sync_buttons() -> void:
 			elif free_practice:
 				button.text = tr("RESTART")
 				button.accessibility_name = button.text
-		elif key == "UNDO":
-			button.text = tr("UNDO") % UNDO_TOKENS
-			button.tooltip_text = button.text
-			button.accessibility_name = button.tooltip_text
 		elif key == "EXIT":
 			button.text = ""
 			button.accessibility_name = tr("EXIT" if back_at_result else ("MATCH_MENU" if state is OnlineMatch else "PAUSE"))
@@ -889,7 +895,7 @@ func _deal_or_restart() -> void:
 	if state is Podkidnoy:
 		opening_order.assign([Podkidnoy.PLAYER, Podkidnoy.BOT])
 		_arrange_hand([], [], (state as Podkidnoy).trump)
-		_deal_backs(1, state.opponent.size(), LAYOUT.rival_profile)
+		_deal_backs(Podkidnoy.BOT, state.opponent.size(), _bot_origin())
 	opening_order.clear()
 	if opening_frame < 0:
 		lobby.feedback.deal_tick()
@@ -1373,7 +1379,8 @@ func _set_phase(phase: int) -> void:
 	warned_turn = false
 	turn_deadline = 0
 	if _your_turn() or phase == Phase.RIVAL:
-		turn_deadline = match_menu.now() + _turn_limit_ms()
+		var duration := (state as Podkidnoy).turn_limit_ms() if state is Podkidnoy else _turn_limit_ms()
+		turn_deadline = match_menu.now() + duration
 	if _your_turn() and not was_your_turn:
 		lobby.feedback.play(lobby.feedback.turn, TURN_VIBRATION_MS if lobby.vibration else 0)
 	_sync_buttons()
@@ -1395,10 +1402,12 @@ func _turn_effects() -> void:
 		next_thought = now + 40
 		queue_redraw()
 
+# Input can arrive before the frame that processes a local timeout.
+func _turn_expired() -> bool:
+	return not state is OnlineMatch and turn_deadline > 0 and match_menu.now() >= turn_deadline
+
 func _check_turn_deadline() -> void:
-	if state is OnlineMatch:
-		return
-	if turn_deadline == 0 or match_menu.now() < turn_deadline:
+	if not _turn_expired():
 		return
 	turn_deadline = 0
 	if state is Podkidnoy and state.phase == Phase.RIVAL:
@@ -1431,7 +1440,7 @@ func _can_pass() -> bool:
 	return state.phase == Phase.ATTACK and not state.center.is_empty()
 
 func _pass_attack() -> void:
-	if not _can_pass():
+	if _turn_expired() or not _can_pass():
 		return
 	selected = ""
 	if state is OnlineMatch:
@@ -1445,7 +1454,7 @@ func _pass_attack() -> void:
 	_rival_move(Phase.ATTACK)
 
 func _take() -> void:
-	if state.phase not in [Phase.DEFEND, Phase.TAKE]:
+	if _turn_expired() or state.phase not in [Phase.DEFEND, Phase.TAKE]:
 		return
 	selected = ""
 	if state is OnlineMatch:
@@ -1828,6 +1837,8 @@ func _animate_card(card: String, from: Vector2, to: Vector2,
 		drag_layer.queue_redraw())
 
 func _play_selected(transfer := false, target := "") -> void:
+	if _turn_expired():
+		return
 	var phase := state.phase
 	if selected not in state.hand or (phase not in [Phase.ATTACK, Phase.DEFEND] and not _can_add()):
 		return
@@ -1903,9 +1914,9 @@ func _launch_card(card: String, origin: Vector2) -> void:
 func _practice_played(phase: int) -> void:
 	var game := state as Podkidnoy
 	if phase == Phase.RIVAL:
-		# An extra throw must not restart the bot timer or interrupt its flight.
+		# Renew the defense window without scheduling a second bot reply.
 		state.pending_hand_index = -1
-		_sync_buttons()
+		_set_phase(Phase.RIVAL)
 		return
 	if game.turn_phase() != Phase.RIVAL or game.should_close_round():
 		state.pending_hand_index = -1
@@ -1950,12 +1961,13 @@ func _finish_practice_round(seat: int) -> void:
 	var recipient := game.collecting_defender
 	if not game.pass_round(seat):
 		return
+	live_seats.reset()
 	if discarding:
 		_sweep_cards(old_center)
 	elif recipient == Podkidnoy.BOT:
-		_sweep_cards(old_center, LAYOUT.rival_profile)
+		_sweep_cards(old_center, _bot_origin())
 	var drawn := _arrange_hand(old_hand, old_center, game.trump)
-	_deal_backs(1, old_stock - game.stock.size() - drawn, LAYOUT.rival_profile)
+	_deal_backs(Podkidnoy.BOT, old_stock - game.stock.size() - drawn, _bot_origin())
 
 func _sync_match_turn() -> void:
 	var match_state := state as Podkidnoy
@@ -1978,14 +1990,17 @@ func _sync_match_turn() -> void:
 		current_animation.tween_interval(wait)
 		current_animation.tween_callback(_run_bot_turn)
 
+func _bot_origin() -> Vector2:
+	return MatchSeats.bounds(self, Podkidnoy.BOT).get_center()
+
 func _fan_offset() -> Vector2:
-	return Design.MATCH_FAN if state is OnlineMatch and state.in_play() else Design.FAN_OFFSET
+	return Design.MATCH_FAN if _live_table() else Design.FAN_OFFSET
 
 func _rival_flight(card: String, seat: Vector2) -> void:
 	if lobby.reduced_motion:
 		return
 	_online_flight(card, seat + _fan_offset(), _table_position(state.center.find(card)), 0.26, _played_card_scale())
-	if state is OnlineMatch:
+	if _live_table():
 		online_flights[card].end = online_flights[card].start + Design.MATCH_FLIGHT_MS
 	online_flights[card].flip = true
 
@@ -1998,7 +2013,7 @@ func _run_bot_turn() -> void:
 	if not card.is_empty() and match_state.play_bot_card(card):
 		lobby.feedback.play(lobby.feedback.cover if state.center.find(card) % 2 else lobby.feedback.card)
 		_recenter(old_center)
-		_rival_flight(card, LAYOUT.rival_profile)
+		_rival_flight(card, _bot_origin())
 		_sync_match_turn()
 		return
 	if not match_state.take_round(Podkidnoy.BOT):
@@ -2250,17 +2265,16 @@ func _draw_velvet() -> void:
 	if state is OnlineMatch and not (state as OnlineMatch).seats.is_empty():
 		for seat_view in (state as OnlineMatch).seats:
 			_draw_online_seat(seat_view)
+	elif _live_table():
+		for view in live_seats.practice_views:
+			var local: bool = view.seat == Podkidnoy.PLAYER
+			MatchSeats.draw_seat(self, view, tr("YOU" if local else "OPPONENT"), view.seat, local and MemberStyle.vip())
 	else:
 		Terrace.seat(self, LAYOUT.rival_profile, 1, tr("OPPONENT"), _visible_count(1, state.rival_count),
-			state.phase == Phase.RIVAL, _practice_role(1), false, true, null, state is Podkidnoy)
+			state.phase == Phase.RIVAL, "", false, true, null, state is Podkidnoy)
 		if not scenario_mode:
 			Terrace.seat(self, _local_origin(), 0, tr("YOU"), _visible_count(0, state.hand.size()),
-				false, _practice_role(0), true, false)
-
-func _practice_role(seat: int) -> String:
-	if not state is Podkidnoy or state.phase == Phase.COMPLETE:
-		return ""
-	return "attacker" if (state as Podkidnoy).attacker == seat else "defender"
+				false, "", true, false)
 
 func _local_origin() -> Vector2:
 	return Terrace.seat_origin(0, 0, 2, hand_width, Design.HEIGHT + extra_height)
@@ -2270,7 +2284,7 @@ func _online_seat_origin(seat: int) -> Vector2:
 	if seat < 0 or match_state.seats.is_empty():
 		return LAYOUT.rival_cards
 	if match_state.in_play():
-		return OnlineSeats.bounds(self, seat).get_center()
+		return MatchSeats.bounds(self, seat).get_center()
 	var at := Terrace.seat_origin(seat, match_state.seat, match_state.seats.size(),
 		hand_width, Design.HEIGHT + extra_height)
 	if _waiting_at_table() and seat != match_state.seat and match_state.seats.size() > 2:
@@ -2314,7 +2328,7 @@ func _draw_online_seat(view: Dictionary) -> void:
 		draw_set_transform(at * (1.0 - Design.ACTION_PRESS_SCALE), 0, Vector2.ONE * Design.ACTION_PRESS_SCALE)
 	var vip := _seat_vip(seat, match_state.seat, view)
 	if match_state.in_play():
-		OnlineSeats.draw_seat(self, view, label, portrait, vip)
+		MatchSeats.draw_seat(self, view, label, portrait, vip)
 	else:
 		Terrace.seat(self, at, portrait, label, _visible_count(seat, int(view.card_count)), active,
 			role, local, rivals <= 3, seat_faces.get(seat), view.get("bot", false), vip)
@@ -2325,8 +2339,12 @@ func _draw_clocks() -> void:
 	next_clock_draw = 0
 	if lobby.visible or state.phase == Phase.READY:
 		return
-	if state is OnlineMatch and not (state as OnlineMatch).seats.is_empty():
-		for view in (state as OnlineMatch).seats:
+	if _live_table():
+		var views: Array = state.seats if state is OnlineMatch else live_seats.practice_views
+		for view in views:
+			live_seats.draw_clock(self, view)
+	elif state is OnlineMatch:
+		for view in state.seats:
 			_draw_online_clock(view)
 	elif turn_deadline > 0 and (_your_turn() or state.phase == Phase.RIVAL):
 		_draw_profile_clock(_your_turn())
@@ -2338,9 +2356,6 @@ func _clock_label(value: String, at: Vector2, size: int, ink: Color) -> void:
 
 func _draw_online_clock(view: Dictionary) -> void:
 	var match_state := state as OnlineMatch
-	if match_state.in_play():
-		live_seats.draw_clock(self, view)
-		return
 	var seat := int(view.seat)
 	var at := _online_seat_origin(seat)
 	var active := match_state.active_seat == seat and state.phase != Phase.COMPLETE
@@ -2534,7 +2549,7 @@ func _phase_at() -> Vector2:
 	return LAYOUT.phase + Vector2(0, extra_height * 0.48 + 12 * (1.0 - smoothstep(0.0, 1.0, phase_mix)))
 
 func _draw_turn_message(layer: Node2D, text: String) -> void:
-	if (state is OnlineMatch and state.in_play()) or not (buttons.PASS.visible or buttons.TAKE.visible or buttons.UNDO.visible):
+	if _live_table() or not (buttons.PASS.visible or buttons.TAKE.visible or buttons.UNDO.visible):
 		Terrace.message(layer, _phase_at(), text)
 		return
 	var left := _local_origin().x + Design.ONLINE_SEAT_SIZE.x / 2 + Design.ACTION_GAP
@@ -2877,6 +2892,11 @@ func _start_preview(mode: String) -> void:
 	lobby.hide()
 	preview = mode
 	props.reroll()
+	var game := Podkidnoy.new()
+	game.trump = Scenario.TRUMP
+	game.round_limit = Podkidnoy.HAND_SIZE
+	game.turn_seconds = _turn_limit_ms() / 1000
+	state = game
 	state.deal(mode == "full", 2)
 	deal_progress = 1.0
 	state.phase = Phase.ATTACK
@@ -2885,6 +2905,7 @@ func _start_preview(mode: String) -> void:
 		state.cover_attack()
 		state.phase = Phase.ATTACK
 	elif mode == "defend":
+		game.attacker = Podkidnoy.BOT
 		state.rival_attack(Scenario.RIVAL_ATTACK)
 		state.phase = Phase.DEFEND
 	else:

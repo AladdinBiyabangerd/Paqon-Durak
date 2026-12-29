@@ -64,6 +64,10 @@ func active_seat() -> int:
 func defending() -> bool:
 	return not collecting and uncovered() >= 0
 
+func turn_limit_ms() -> int:
+	# Match the server's defense window, including transfers and extra attacks.
+	return (mini(turn_seconds, 14) if defending() else turn_seconds) * 1000
+
 func uncovered() -> int:
 	for index in range(0, center.size(), 2):
 		if index + 1 == center.size() or center[index + 1].is_empty():
