@@ -1,6 +1,5 @@
 extends Control
 
-const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 signal chosen(reaction: String)
 
 const MemberStyle = preload("res://scripts/member_style.gd")
@@ -9,6 +8,7 @@ const Style = preload("res://scenes/ui/components/TableLobbyStyle.gd")
 const Pill = preload("res://scenes/ui/components/IconChoicePill.gd")
 const ChatIcon = preload("res://assets/craft/chat.svg")
 const ExitIcon = preload("res://assets/craft/exit.svg")
+const SEND_INTERVAL_MS := 1000
 const PHRASES := ["hello", "luck", "nice", "thanks", "congrats", "again", "good", "bye"]
 const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
 	"clap":"👏", "think":"🤔", "sweat":"😅", "fire":"🔥", "crown":"👑", "diamond":"💎", "rocket":"🚀", "star":"🌟"}
@@ -68,7 +68,6 @@ func open() -> void:
 	for i in range(16, choices.size()):
 		choices[i].visible = MemberStyle.vip()
 	show()
-	Motion.enter(self)
 	_refresh_choices()
 	if muted or choices[0].disabled:
 		mute.grab_focus()

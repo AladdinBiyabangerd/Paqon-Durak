@@ -8,6 +8,13 @@ var ui
 var failures: Array[String] = []
 var output := OS.get_environment("PAQON_CAPTURE_DIR")
 
+class ChatConnection extends "res://scripts/online_connection.gd":
+	var sent := 0
+
+	func send_chat(_match_id: String, _reaction: String) -> bool:
+		sent += 1
+		return true
+
 class SettingsIdentity:
 	extends RefCounted
 	func appVersion() -> String:
@@ -670,6 +677,36 @@ func _check_hand_order() -> void:
 	board._reset(false)
 	ui.reduced_motion = reduced
 
+func _check_quick_chat() -> void:
+	var connection = board.online
+	var stub := ChatConnection.new()
+	add_child(stub)
+	board.online = stub
+	board.chat.open()
+	if board.chat.modulate.a != 1.0 or board.chat.scale != Vector2.ONE:
+		failures.append("Chat must open fully visible")
+	var start := Time.get_ticks_msec()
+	board.chat._select("thanks")
+	var message = board.chat.bubbles.get(0)
+	if not message or board.chat.visible or stub.sent != 1:
+		failures.append("Missing immediate local chat")
+	if board.chat.next_send < start + 1000 or board.chat.next_send > Time.get_ticks_msec() + 1000:
+		failures.append("Expected one second between reactions")
+	board.chat.open()
+	board.chat._select("like")
+	if stub.sent != 1 or not board.chat.choices[0].disabled:
+		failures.append("Chat cooldown bypassed")
+	board.chat.next_send = Time.get_ticks_msec()
+	board.chat._process(0.0)
+	board.chat._select("nice")
+	var latest = board.chat.bubbles.get(0)
+	board._receive_chat({"match_id":"effects","seat":0,"reaction":"thanks"})
+	board._receive_chat({"match_id":"effects","seat":0,"reaction":"nice"})
+	if stub.sent != 2 or latest == message or latest != board.chat.bubbles.get(0):
+		failures.append("Server echo replaced local reaction")
+	board.online = connection
+	stub.free()
+
 func _check_effects() -> void:
 	board._reset(false)
 	var previous: bool = ui.reduced_motion
@@ -689,7 +726,7 @@ func _check_effects() -> void:
 	if not board.chat.bubbles.has(1):
 		failures.append("No emoji")
 	await _capture("13-reaction")
-	board._receive_chat({"match_id":"effects","seat":0,"reaction":"thanks"})
+	_check_quick_chat()
 	var message = board.chat.bubbles.get(0)
 	if not message or message.get_rect().end.y > board.chat.size.y - board.Design.TOOLBAR_HEIGHT:
 		failures.append("Local chat obscures the turn controls")

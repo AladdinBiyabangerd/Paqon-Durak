@@ -1325,8 +1325,12 @@ func _set_online_status(status: String) -> void:
 func _send_chat(reaction: String) -> void:
 	if not state is OnlineMatch or not (state as OnlineMatch).chat_enabled or state.phase == Phase.COMPLETE:
 		return
-	if online.send_chat((state as OnlineMatch).match_id, reaction):
-		chat.next_send = Time.get_ticks_msec() + 3000
+	var current := state as OnlineMatch
+	if current.seat < 0 or Time.get_ticks_msec() < chat.next_send or chat.muted:
+		return
+	if online.send_chat(current.match_id, reaction):
+		chat.next_send = Time.get_ticks_msec() + chat.SEND_INTERVAL_MS
+		chat.display(current.seat, reaction, _online_seat_origin(current.seat), true, lobby.reduced_motion)
 	else:
 		hint_override = "ONLINE_UNAVAILABLE"
 
@@ -1337,7 +1341,10 @@ func _receive_chat(event: Dictionary) -> void:
 	var seat := int(event.get("seat", -1))
 	if not current.chat_enabled or event.get("match_id") != current.match_id or seat < 0 or seat >= current.seats.size():
 		return
-	chat.display(seat, str(event.get("reaction", "")), _online_seat_origin(seat), seat == current.seat, lobby.reduced_motion)
+	# Local reactions already appeared on send. A late echo could replace a newer one.
+	if seat == current.seat:
+		return
+	chat.display(seat, str(event.get("reaction", "")), _online_seat_origin(seat), false, lobby.reduced_motion)
 
 func _send_online_action(action: String, card := "", target := "") -> void:
 	if online.send_command(state, action, card, target):
@@ -2744,7 +2751,7 @@ func _verify_match_controls() -> bool:
 	if not _expect(result_modal.replay.glyph.texture != null and Craft.ICONS.EXIT != null,
 			"Result actions keep icons after initialization"):
 		return false
-	chat.next_send = Time.get_ticks_msec() + 3000
+	chat.next_send = Time.get_ticks_msec() + chat.SEND_INTERVAL_MS
 	chat.open()
 	if not _expect(chat.choices.size() == 20 and not chat.choices[16].visible and chat.choices[0].disabled, "Chat cooldown"):
 		return false
