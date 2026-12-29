@@ -11,21 +11,30 @@ const PATHS := {
 	"back_istanbul": "res://assets/styles/back_istanbul.png",
 	"back_venesiya": "res://assets/styles/back_venesiya.png",
 }
+const CatalogImages = preload("res://scripts/remote_ui/catalog_images.gd")
+static var catalog: CatalogImages
 static var DESIGNS := {}
 static var loading := {}
 static var equipped := {}
 static var deadline := 0
 
 static func update(profile: Dictionary) -> void:
+	if is_instance_valid(catalog):
+		catalog.configure(profile.get("shop", {}).get("items", {}))
 	equipped = profile.get("shop", {}).get("equipped", {}).duplicate()
 	var seconds := int(profile.get("vip_until", 0)) - int(profile.get("server_time", 0))
 	deadline = Time.get_ticks_msec() + maxi(0, seconds) * 1000 if profile.get("vip", false) else 0
 
-	for slot in ["scene", "back"]:
+	for slot in ["scene", "back", "frame"]:
 		request(choice(slot))
 
-static func request(key: String, ready := Callable()) -> void:
-	if not PATHS.has(key) or DESIGNS.has(key):
+static func request(key: String, ready := Callable(), failed := Callable()) -> void:
+	if DESIGNS.has(key):
+		return
+	if is_instance_valid(catalog) and catalog.manifest.has(key):
+		catalog.request(key, _received.bind(key, ready, failed))
+		return
+	if not PATHS.has(key):
 		return
 	if loading.has(key):
 		if ready.is_valid() and not loading[key].has(ready):
@@ -51,9 +60,18 @@ static func request(key: String, ready := Callable()) -> void:
 	# Allow a full shop category plus the two equipped designs.
 	if DESIGNS.size() > 6:
 		for cached in DESIGNS.keys():
-			if cached != key and cached not in equipped.values() and cached.begins_with("back"):
+			if PATHS.has(cached) and cached != key and cached not in equipped.values() and cached.begins_with("back"):
 				DESIGNS.erase(cached)
 				break
+
+static func _received(texture: Texture2D, key: String, ready: Callable, failed: Callable) -> void:
+	if not texture:
+		if failed.is_valid():
+			failed.call()
+		return
+	DESIGNS[key] = texture
+	if ready.is_valid():
+		ready.call()
 
 static func trim() -> void:
 	for key in DESIGNS.keys():

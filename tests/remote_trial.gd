@@ -32,13 +32,34 @@ func run(host) -> void:
 	draft.hidden = ["actions"]
 	draft.enabled = true
 	draft.assets.background = preload("res://tests/remote_assets.gd").new().descriptor(trial.image, "png")
-	trial.reply = {"uid":"one", "config":draft}
+	trial.reply = {"uid":"one", "config":draft, "variant":"B"}
 	await trial._token("fixture")
-	host.check(trial.paths == ["?schema_version=5&version_code=13", "/" + draft.assets.background.path], "trial paths")
+	var query := "?schema_version=5&version_code=13&experiments=1"
+	host.check(trial.paths == [query, "/" + draft.assets.background.path + query], "trial paths")
 	var active: Dictionary = manager.enter_home()
+	host.check(active.variant == "B", "assigned variant")
+	var metrics := preload("res://scripts/remote_ui/analytics.gd").new()
+	metrics.version = 13
+	metrics.home(active)
+	metrics.begin({"quick":true}, false)
+	metrics.started()
+	metrics.started()
+	metrics.begin({"resume_only":true}, true)
+	metrics.registered()
+	metrics.begin({}, true)
+	metrics.registered()
+	metrics.registered()
+	host.check(metrics.pending.size() == 3 and metrics.pending[1].kind == "start" and metrics.pending[2].kind == "tournament", "confirmed events once")
+	metrics._pack()
+	var body := metrics._body
+	metrics._pack()
+	host.check(body == metrics._body and JSON.parse_string(body).events[0].experiment == 200, "stable batch")
 	host.check(active.hidden == ["actions"] and active.get("textures", {}).has("background"), "trial and asset")
 	host.check(manager.current() == public_config and host.cache.restore() == cached, "public state isolated")
 	GuestIdentity.uid = "two"
+	metrics.record("shop")
+	host.check(metrics._body.is_empty() and metrics.pending == [{"kind":"shop","campaign":0,"ms":0}], "no metrics across accounts")
+	metrics.free()
 	host.check(manager.enter_home() == public_config, "trial account boundary")
 	trial.clear()
 	await trial._token("fixture")

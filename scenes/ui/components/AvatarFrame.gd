@@ -28,12 +28,17 @@ static func attach(portrait: Control, radius: float) -> void:
 	portrait.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.draw.connect(func(): decorate(overlay, overlay.size * 0.5, radius))
+	MemberStyle.request(MemberStyle.choice("frame"), overlay.queue_redraw)
 
 static func decorate(canvas: CanvasItem, center: Vector2, radius: float) -> void:
 	draw_style(canvas, center, radius, MemberStyle.choice("frame"))
 
 static func draw_style(canvas: CanvasItem, center: Vector2, radius: float, item: String) -> void:
 	if item.is_empty():
+		return
+	if item.begins_with("frame_custom_"):
+		if MemberStyle.DESIGNS.has(item):
+			canvas.draw_texture_rect(MemberStyle.DESIGNS[item], Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2), false)
 		return
 	if item not in CITIES:
 		var ink := Design.PAPER_EDGE if item.ends_with("_royal") else Design.CARD_BACK_SHADE

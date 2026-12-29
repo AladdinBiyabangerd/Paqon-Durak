@@ -141,13 +141,21 @@ AppBackend `docs/pagon-ui.md` sənədində API, giriş və istismar detalları v
 
 ### 8 · Funksiya açarları və A/B testləri — P2 · 2–4 gün
 
-- [ ] Sabit istifadəçi qrupları, test auditoriyası, 10% → 50% → 100% yayım və dayandırma mexanizmi qurmaq. Fərdiləşdirilmiş konfiqurasiyanı hesablar arasında paylaşmamaq.
-- [ ] Oyna klikləri, oyuna başlama müddəti, turnir qeydiyyatı, mağaza keçidləri, kampaniya klikləri və tətbiq xətalarını ölçmək.
+- [x] Sabit istifadəçi qrupları, test auditoriyası, 10% → 50% → 100% yayım və dayandırma mexanizmi qurmaq. Fərdiləşdirilmiş konfiqurasiyanı hesablar arasında paylaşmamaq.
+- [x] Oyna klikləri, oyuna başlama müddəti, turnir qeydiyyatı, mağaza keçidləri, kampaniya klikləri və tətbiq xətalarını ölçmək.
+
+A variantı lokal kodda hazırdır. Paneldə **A/B və analitika** bölməsindən aktiv lobby ilə saxlanmış qaralamanı və ya bir funksiya dəyişikliyini müqayisə etmək olur. Auditoriya payı 10%, 25%, 50%, 75% və ya 100%-dir. A/B rejimi seçilən payı təxminən yarıya bölür, mərhələli yayım seçilən payın hamısına B-ni göstərir. Qalib əl ilə yayımlanır.
+
+Yoxlama ayrıca aparılır. Fiziki Android cihazında Firebase ilə iki hesab arasında keçidi, zəif şəbəkədə göndərişi və production mühitində nəticələri yoxlamaq qalır. Backend üçün 054 miqrasiyası və eksperimentləri dəstəkləyən Android buraxılışı lazımdır.
 
 ### 9 · Dinamik mağaza və kosmetika — P2 · 3–5 gün
 
-- [ ] Kataloq, kateqoriya, vitrin sırası, müddətli məhsul, kart arxası, masa fonu və avatar çərçivələrini dinamikləşdirmək.
-- [ ] Fiş qiymətini və sahiblik yoxlamasını backend-də saxlamaq. Google Play məhsul, alış və VIP yoxlamalarını qorumaq. Mağaza önizləməsi ilə oyundakı nəticəni uyğunlaşdırmaq.
+- [x] Kataloq, kateqoriya, vitrin sırası, müddətli məhsul, kart arxası, masa fonu və avatar çərçivələrini dinamikləşdirmək.
+- [x] Fiş qiymətini və sahiblik yoxlamasını backend-də saxlamaq. Google Play məhsul, alış və VIP yoxlamalarını qorumaq. Mağaza önizləməsi ilə oyundakı nəticəni uyğunlaşdırmaq.
+
+A variantı lokal kodda hazırdır. **Mağaza** panelində masa, kart və çərçivə sırası, görünmə, yeni PNG/WebP məhsulu, fiş qiyməti, satış və endirim tarixləri idarə edilir. Paneldə saxlanmış dəyişikliklər yalnız **Yayımla** əməliyyatı ilə serverə keçir. Satış bitəndə alınmış məhsul istifadəçidə qalır. Fiş qiyməti dəyişərsə yeni tətbiqdə alış üçün təkrar təsdiq lazımdır.
+
+Buraxılış üçün 055 miqrasiyası və yeni Android versiyası lazımdır. Sonrakı eyni tip fiş məhsulları paneldən əlavə edilə bilər. Yeni Google Play məhsulu ayrıca inteqrasiya tələb edir. Lokal sınaqda müvəqqəti PostgreSQL, şəkil anbarı əvəzedicisi və Godot test kataloqu istifadə edilib. Fiziki Android, canlı Google Play, Firebase və production anbarı ayrıca yoxlanmalıdır.
 
 ### 10 · Buraxılış hazırlığı — P0 · 2–4 gün
 

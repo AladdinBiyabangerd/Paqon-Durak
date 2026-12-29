@@ -217,6 +217,9 @@ func _ready() -> void:
 		remote_ui.start(version, RemoteUI.Client.new(), RemoteUI.Cache.new(version))
 		lobby.remote_config = remote_ui.current()
 	add_child(lobby)
+	if remote_ui.trial:
+		lobby.analytics.start(remote_ui.trial.version)
+		remote_ui.refresh_failed.connect(lobby.analytics.record.bind("error"))
 	lobby.entering_home.connect(_apply_home_config)
 	GuestIdentity.signed_out.connect(_clear_trial)
 	lobby.resumed_play.connect(_resume_play)
@@ -543,6 +546,7 @@ func _apply_home_config() -> void:
 	if online.active or dialog.visible or result_modal.visible or profiles.panel.visible or GuestIdentity.changing:
 		return
 	lobby.remote_config = remote_ui.enter_home()
+	lobby.analytics.home(lobby.remote_config)
 
 func _confirm_back(message: String, action: Callable) -> void:
 	dialog.present(tr("EXIT"), tr(message), dialog.EXIT, false, true)
@@ -776,6 +780,8 @@ func _sync_buttons() -> void:
 		button.queue_redraw()
 
 func _reset(show_shell := true, keep_connection := false) -> void:
+	lobby.analytics.quick_at = -1
+	lobby.analytics.signup = false
 	match_menu.reset(self)
 	dialog.dismiss()
 	chat.next_send = 0
@@ -895,6 +901,7 @@ func _start_online(kind: String, options: Dictionary) -> void:
 	props.reroll()
 	deal_progress = 1.0
 	lobby.show()
+	lobby.analytics.begin(options, kind == "tournament")
 	online.start(kind, options, lobby.portrait.thumbnail())
 
 func _cancel_signup() -> void:
@@ -981,6 +988,8 @@ func _check_cup_notice() -> void:
 		lobby.data_requested.emit("profile")
 
 func _tournament_event(view: Dictionary) -> void:
+	if view.state in ["queue", "starting", "schedule", "playing"]:
+		lobby.analytics.registered()
 	if view.state == "queue":
 		if online._options.get("cancel_queue", false):
 			if online._options.get("cancel_sent", false):
@@ -1070,6 +1079,9 @@ func _show_waiting_table(view: Dictionary) -> void:
 	_sync_buttons()
 
 func _online_request_failed(code: String) -> void:
+	lobby.analytics.quick_at = -1
+	lobby.analytics.signup = false
+	lobby.analytics.record("error")
 	if online._kind == "tournament":
 		_tournament_event({"state": "unavailable"})
 		return
@@ -1097,6 +1109,8 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	var previous_stock := match_state.remote_stock
 	var previous_discard := match_state.remote_discard
 	match_state.apply_snapshot(view)
+	if initial and not match_state.match_id.is_empty():
+		lobby.analytics.started()
 	chat.hand_id = match_state.match_id
 	if previous_display != previous_center:
 		_restore_unconfirmed(previous_display, previous_center)
@@ -1980,6 +1994,7 @@ func _rival_move(previous: int) -> void:
 func _sync_artwork() -> void:
 	MemberStyle.request(MemberStyle.choice("scene"), _sync_artwork)
 	MemberStyle.request(MemberStyle.choice("back"), queue_redraw)
+	MemberStyle.request(MemberStyle.choice("frame"), queue_redraw)
 	var scene := MemberStyle.choice("scene")
 	var key: String = lobby.Themes.active(lobby.remote_config) if scene.is_empty() else "default"
 	var felt: Array = lobby.Themes.felt(key)

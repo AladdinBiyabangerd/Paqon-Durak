@@ -34,6 +34,8 @@ func _ready() -> void:
 		ui.select_tab(Lobby.Tab.PROFILE, false)
 		if "--catalog" in OS.get_cmdline_user_args():
 			await _catalog()
+			if "--dynamic" in OS.get_cmdline_user_args():
+				await preload("res://tests/dynamic_catalog.gd").new().run(self)
 			continue
 		if "--diamonds" in OS.get_cmdline_user_args():
 			await _diamonds(game.board)

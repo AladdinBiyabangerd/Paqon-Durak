@@ -75,7 +75,7 @@ func _token(token: String) -> void:
 	expires = Time.get_ticks_msec() + 90000
 
 func _load(token: String, epoch: int) -> Dictionary:
-	var path := "?schema_version=%d&version_code=%d" % [Client.Defaults.SCHEMA, version]
+	var path := "?schema_version=%d&version_code=%d&experiments=1" % [Client.Defaults.SCHEMA, version]
 	var raw := await _fetch_bytes(path, token, Client.Defaults.MAX_BYTES + 1024)
 	if raw.is_empty() or epoch != _epoch:
 		return {}
@@ -88,13 +88,17 @@ func _load(token: String, epoch: int) -> Dictionary:
 	var textures := {}
 	for key in trial.assets:
 		var item: Dictionary = trial.assets[key]
-		var bytes := await _fetch_bytes("/" + item.path, token, int(item.bytes))
+		var bytes := await _fetch_bytes("/" + item.path + path, token, int(item.bytes))
 		if epoch != _epoch:
 			return {}
 		var image := Validator.Assets.decode(item, bytes)
 		if not image:
 			return {}
 		textures[key] = ImageTexture.create_from_image(image)
+	if data.get("variant", "") not in ["", "A", "B"]:
+		return {}
+	if not data.get("variant", "").is_empty():
+		trial.variant = data.variant
 	trial.textures = textures
 	return trial
 

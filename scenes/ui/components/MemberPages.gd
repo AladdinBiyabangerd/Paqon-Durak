@@ -13,6 +13,7 @@ var section := "vip"
 var confirming := ""
 var exchange_amount := 1
 var slot := "scene"
+var confirmed_cost := 0
 
 func store(ui) -> void:
 	ui._body.add_theme_constant_override("separation", Design.LOBBY_GAP)
@@ -150,8 +151,15 @@ func _cosmetics(ui) -> void:
 		return
 	if GuestIdentity.provider != "google":
 		ui._selector(ui._body, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, false, ui.account_requested.emit)
+	var categories: Array = shop.get("categories", ["scene", "back", "frame"])
+	if categories.is_empty():
+		Tile.note(ui, tr("SHOP_EMPTY"), Tile.E.muted)
+		ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
+		return
+	if slot not in categories:
+		slot = categories[0]
 	var tabs = ui._line(ui._body)
-	for type in ["scene", "back", "frame"]:
+	for type in categories:
 		var glyph = {"scene":ui.Glyph.GLOBE, "back":ui.Glyph.CARDS, "frame":ui.Glyph.AVATAR}[type]
 		var tab = ui._selector(tabs, tr("GALLERY_" + type.to_upper()), glyph, slot == type, _category.bind(ui, type))
 		tab.name = "Category_" + type
@@ -161,9 +169,12 @@ func _cosmetics(ui) -> void:
 		var title := tr("STYLE_BAKI" if slot == "scene" else "STYLE_INDIGO")
 		Tile.style(ui, grid, slot, title, tr("STYLE_ACTIVE" if current.is_empty() else "STYLE_FREE"),
 			ui.Glyph.CARDS, _equip.bind(ui, "reset", current), current.is_empty(), ui.members.api.active or current.is_empty())
-	for suffix in ["goygol", "seki", "istanbul", "venesiya", "star", "royal"]:
-		var key: String = slot + "_" + suffix
-		if shop.items.has(key):
+	var order: Array = shop.get("order", [])
+	if not shop.has("order"):
+		for suffix in ["goygol", "seki", "istanbul", "venesiya", "star", "royal"]:
+			order.append(slot + "_" + suffix)
+	for key in order:
+		if shop.items.has(key) and shop.items[key].slot == slot:
 			_item(ui, grid, key, shop)
 
 func _category(ui, value: String) -> void:
@@ -173,7 +184,9 @@ func _category(ui, value: String) -> void:
 
 func _item(ui, grid: Container, key: String, shop: Dictionary) -> void:
 	var item: Dictionary = shop.items[key]
-	var title := tr("STYLE_" + key.get_slice("_", 1).to_upper())
+	var title := str(item.get("name", ""))
+	if title.is_empty():
+		title = tr("STYLE_" + key.get_slice("_", 1).to_upper())
 	var owned: bool = shop.owned.has(key)
 	var active := Style.choice(item.slot) == key
 	var service = ui.members
@@ -196,7 +209,11 @@ func _item(ui, grid: Container, key: String, shop: Dictionary) -> void:
 				service.buy.bind(key), false, disabled)
 			return
 		icon = ui.Glyph.COIN
-		action = "buy" if confirming == key else "confirm"
+		if item.has("regular"):
+			var percent := floori(100.0 * (int(item.regular) - int(item.cost)) / int(item.regular))
+			if percent > 0:
+				title += " · −%d%%" % percent
+		action = "buy" if confirming == key and confirmed_cost == int(item.cost) else "confirm"
 		label = tr("SHOP_COUNT") % ui._amount(int(item.cost))
 		if action == "buy":
 			label = tr("STYLE_CONFIRM") + " · " + label
@@ -208,10 +225,11 @@ func _item(ui, grid: Container, key: String, shop: Dictionary) -> void:
 func _equip(ui, action: String, item: String) -> void:
 	if action == "confirm":
 		confirming = item
+		confirmed_cost = int(ui._profile.shop.items[item].cost)
 		ui._render(false)
 		return
 	confirming = ""
-	ui.members.request(action, "", item)
+	ui.members.request(action, "", item, "", confirmed_cost)
 
 func friends(ui, inviting := false) -> void:
 	var service = ui.members

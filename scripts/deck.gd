@@ -110,7 +110,8 @@ static func _draw_frame(board: Node2D, face: Color, highlight: Color) -> void:
 			board.draw_texture_rect(MemberStyle.DESIGNS[key], Rect2(-SIZE / 2.0, SIZE).grow(-3), false)
 		else:
 			board.draw_texture_rect(BACK_ART, Rect2(-SIZE / 2.0, SIZE), false)
-			MemberStyle.ornament(board, Vector2.ZERO, 18, key)
+			if not key.begins_with("back_custom_"):
+				MemberStyle.ornament(board, Vector2.ZERO, 18, key)
 
 static func draw_suit(board: Node2D, suit: String, center: Vector2,
 		size: float, ink: Color, rotation: float = 0.0) -> void:

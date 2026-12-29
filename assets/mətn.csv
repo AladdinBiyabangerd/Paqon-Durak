@@ -229,6 +229,7 @@ AD_PRIVACY,Reklam məxfiliyi,Ad privacy,Настройки рекламы,Reklam
 SHOP_VIP,VIP,VIP,VIP,VIP
 SHOP_CHIPS,Fiş,Chips,Фишки,Fiş
 SHOP_STYLE,Dizayn,Style,Дизайн,Tasarım
+SHOP_EMPTY,Hazırda satışda dizayn yoxdur.,No styles are on sale right now.,Сейчас нет доступных дизайнов.,Şu anda satışta tasarım yok.
 SHOP_PACKS,Fiş paketləri,Chip packs,Наборы фишек,Fiş paketleri
 SHOP_REFRESH,Alışları bərpa et,Restore purchases,Вернуть покупки,Satın alımları yükle
 SHOP_PENDING,Ödəniş təsdiq gözləyir.,Payment pending.,Ожидается подтверждение оплаты.,Ödeme onay bekliyor.

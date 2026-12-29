@@ -49,6 +49,7 @@ var page := ""
 var _history: Array[Dictionary] = []
 const Themes = preload("res://scripts/remote_ui/theme_manager.gd")
 var home_theme := "default"
+var analytics := preload("res://scripts/remote_ui/analytics.gd").new()
 var campaigns := preload("res://scripts/remote_ui/campaign_controller.gd").new()
 var remote_config := preload("res://scripts/remote_ui/remote_ui_defaults.gd").config()
 var room_code := ""
@@ -131,6 +132,7 @@ var _code_error: Label
 var _waiting := ""
 
 func _ready() -> void:
+	add_child(analytics)
 	add_child(campaigns)
 	set_process(false)
 	add_child(_tables_timer)
@@ -1373,6 +1375,7 @@ func _quick_match() -> void:
 		return
 	var options := {"players": 2, "deck": 36, "speed": "normal", "mode": "podkidnoy",
 		"throw": "all", "entry": 0, "quick": true}
+	analytics.record("quick")
 	requested.emit("public", options)
 
 func _practice() -> void:
@@ -1452,6 +1455,8 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 	if next == "account":
 		profile_page.begin()
 	if next == "design":
+		if page != next:
+			analytics.record("shop")
 		pages.section = shop_section
 		pages.slot = "scene"
 		pages.confirming = ""

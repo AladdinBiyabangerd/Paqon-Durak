@@ -75,6 +75,7 @@ func present(offer: Dictionary) -> void:
 	if not _safe(offer.uid, _epoch) or not _fresh(offer):
 		return
 	item = offer
+	ui.analytics.record("impression", int(offer.get("id", 0)))
 	if item.format == "banner":
 		ui._render(false)
 		return
@@ -110,6 +111,8 @@ func follow() -> void:
 		return
 	var route := Registry.item(ui, item.target)
 	var allowed := _fresh(item) and _safe(item.uid, _epoch)
+	if allowed:
+		ui.analytics.record("click", int(item.get("id", 0)))
 	clear()
 	if allowed:
 		ui._show_page(route[2])

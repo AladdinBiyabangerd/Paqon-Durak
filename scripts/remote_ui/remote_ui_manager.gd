@@ -1,5 +1,7 @@
 extends Node
 
+signal refresh_failed
+
 const Assets = preload("res://scripts/remote_ui/assets/asset_manager.gd")
 const Client = preload("res://scripts/remote_ui/remote_ui_client.gd")
 const Cache = preload("res://scripts/remote_ui/remote_ui_cache.gd")
@@ -97,6 +99,7 @@ func _received(status: int, raw: String, tag: String) -> void:
 		_retry = 30
 		_schedule(_latest.cache_ttl)
 		return
+	refresh_failed.emit()
 	push_warning("Remote UI refresh unavailable (HTTP %d), keeping last valid settings" % status)
 	_schedule(_retry)
 	_retry = mini(_retry * 2, 900)

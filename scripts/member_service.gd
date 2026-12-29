@@ -7,6 +7,7 @@ signal cup_notification(id: String, opened: bool)
 signal invitation(id: String, sender: String)
 const Connection = preload("res://scripts/online_connection.gd")
 const Style = preload("res://scripts/member_style.gd")
+var catalog_images := preload("res://scripts/remote_ui/catalog_images.gd").new()
 var api := Connection.new()
 var billing := Connection.new()
 var devices := Connection.new()
@@ -34,6 +35,8 @@ var exchange_ids := {}
 var exchange_item := ""
 
 func _ready() -> void:
+	add_child(catalog_images)
+	Style.catalog = catalog_images
 	add_child(api)
 	add_child(billing)
 	add_child(notices)
@@ -86,12 +89,15 @@ func restore() -> void:
 	if plugin and GuestIdentity.provider == "google":
 		plugin.refresh()
 
-func request(kind: String, code := "", item := "", room := "") -> void:
+func request(kind: String, code := "", item := "", room := "", expected_cost := 0) -> void:
 	if api.active:
 		return
 	action = kind
 	status = "MEMBER_WAIT"
-	api.start("community", {"action": kind, "code": code, "item": item, "room": room})
+	var body := {"action": kind, "code": code, "item": item, "room": room}
+	if kind == "buy" and expected_cost > 0:
+		body.expected_cost = expected_cost
+	api.start("community", body)
 	changed.emit()
 
 func exchange(amount: int) -> void:
@@ -118,6 +124,8 @@ func _response(data: Dictionary) -> void:
 	changed.emit()
 
 func _error(key: String) -> void:
+	if action == "buy":
+		refresh_profile.emit()
 	status = "FRIEND_MISSING" if action == "search" else key
 	if action == "invite" and key == "ECONOMY_UNAVAILABLE":
 		status = "SEAT_RETRY"

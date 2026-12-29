@@ -198,22 +198,36 @@ static func style(ui, parent: Container, key: String, title: String, action: Str
 	preview.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.draw.connect(_preview.bind(art, key))
-	Style.request(key, _preview_loaded.bind(art, key))
+	var remote := "_custom_" in key
 	if Style.DESIGNS.has(key):
 		art.set_meta("design", Style.DESIGNS[key])
 	var caption: Label = ui._label(column, title, D.SHELL_BODY_SIZE, E.text, ui._bold)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_badge(ui, column, action, selected, icon)
 	var button := _tile(ui, parent, key, title + " · " + action, callback, column, selected)
-	button.disabled = disabled
+	button.disabled = disabled or (remote and not Style.DESIGNS.has(key))
+	var complete := _preview_loaded.bind(weakref(art), key, weakref(button), disabled, weakref(ui))
+	Style.request(key, complete, complete)
 	return button
 
-static func _preview_loaded(view: Control, key: String) -> void:
-	if is_instance_valid(view) and not view.is_queued_for_deletion():
+static func _preview_loaded(art_ref: WeakRef, key: String, button_ref: WeakRef, disabled: bool, ui_ref: WeakRef) -> void:
+	var view := art_ref.get_ref() as Control
+	var button := button_ref.get_ref() as Button
+	var ui = ui_ref.get_ref()
+	if not view or not button or not ui or not view.is_inside_tree():
+		return
+	if Style.DESIGNS.has(key):
 		view.set_meta("design", Style.DESIGNS[key])
 		view.queue_redraw()
+		button.disabled = disabled
+	else:
+		var retry: Button = ui._button(view, ui.tr("ECONOMY_RETRY"), ui._render.bind(false))
+		ui._set_icon(retry, ui._glyph(ui.Glyph.REFRESH), ThemeKit.SMALL_ICON)
+		retry.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 static func _preview(view: Control, key: String) -> void:
+	if "_custom_" in key and not view.has_meta("design"):
+		return
 	var center := view.size * 0.5
 	var area := Rect2(Vector2.ZERO, view.size)
 	match key.get_slice("_", 0):
