@@ -1,6 +1,6 @@
-# Paqon Durak — serverdən idarə olunan UI planı
+# Paqon Durak — serverdən idarə olunan UI və buraxılış qaydaları
 
-**Status** — Mərhələ 0–7 hazırdır. İki şəkil Railway dailyplate-media bucket-inə yüklənib. Backend, panel, DB miqrasiyası və oyun lokal sınaqdan keçib. Production deploy edilməyib. Növbəti addım Mərhələ 8-dir. Bu müvəqqəti sənədi bütün mərhələlər tamamlandıqdan və saxlanmalı API müqavilələri, test və istismar qaydaları daimi sənədlərə köçürüldükdən sonra silmək olar.
+**Status** — 0–9-cu mərhələlərin kodu GitHub-dadır. 10-cu mərhələnin daimi buraxılış və bərpa qaydaları bu sənəddədir. AppBackend 4a05e01 production-a çıxarılıb. İlk yoxlamada ümumi lobby deaktiv, reviziya 0 idi. Android yeniləməsi ayrıca buraxılır. Aşağıdakı ilkin plan və köhnə sınaq qeydləri tarixi məlumatdır.
 
 ## Məqsəd və arxitektura
 
@@ -157,10 +157,36 @@ A variantı lokal kodda hazırdır. **Mağaza** panelində masa, kart və çər�
 
 Buraxılış üçün 055 miqrasiyası və yeni Android versiyası lazımdır. Sonrakı eyni tip fiş məhsulları paneldən əlavə edilə bilər. Yeni Google Play məhsulu ayrıca inteqrasiya tələb edir. Lokal sınaqda müvəqqəti PostgreSQL, şəkil anbarı əvəzedicisi və Godot test kataloqu istifadə edilib. Fiziki Android, canlı Google Play, Firebase və production anbarı ayrıca yoxlanmalıdır.
 
-### 10 · Buraxılış hazırlığı — P0 · 2–4 gün
+### 10 · Buraxılış və bərpa qaydaları — daimi istinad
 
-- [ ] Hər buraxılış üçün uyğunluq, performans, keş, müşahidə və geri qaytarma prosedurlarını hazırlamaq.
-- [ ] API müqaviləsini, aktivləşmə qaydalarını, resurs limitlərini və nasazlıq zamanı bərpa addımlarını daimi sənədlərə köçürmək.
+- [x] Uyğunluq, performans, keş, müşahidə və bərpa prosedurları.
+- [x] Klient müqaviləsi və aktivləşmə qaydaları aşağıdadır. Backend-in [API və panel sənədi](https://github.com/AladdinBiyabangerd/AppBackend/blob/main/docs/pagon-ui.md) ilə birlikdə saxlanmalıdır.
+
+#### Hər buraxılışdan əvvəl
+
+1. Oyun və AppBackend commit-lərini, son sağlam Railway deployment ID-sini, aktiv lobby reviziyasını, mağaza versiyasını və test auditoriyasını qeyd et. Android Play presetinin faktiki versionCode dəyərini yoxla. Remote UI minimumu ilə məcburi Android yeniləmə həddini ayrı saxla.
+2. AppBackend-də boş, lokal, adı `_test` ilə bitən PostgreSQL bazası ilə `go vet ./...`, `go test -race -count=1 ./...` və `go build -o "$TMPDIR/paqon-server" ./cmd/server` icra et. Server açılışda miqrasiyaları tətbiq edir. 050–055 tətbiq olunmadan uyğun Android klientini yayma.
+3. Godot-da `godot --headless res://tests/remote_ui.tscn` və `godot --headless res://tests/startup.tscn` işə sal. `godot --resolution 360x800 res://tests/mobile_layout.tscn -- --catalog --dynamic` sınağını 600×800-də də təkrarla. Çıxış kodu ilə yanaşı SCRIPT ERROR və yoxlama nəticələrinə bax.
+4. Eyni fiziki cihazda əvvəlki AAB və namizəd versiyanın soyuq, keşli və şəbəkəsiz açılışlarını müqayisə et. İlk işlək lobby-yə qədər vaxtı, sorğu müddətini, ötürülən baytları, pik yaddaşı və masa keçidində kadr gecikmələrini qeyd et. Aktiv matçda, dialoqda, hesab keçidində və nəticə ekranında görünüş dəyişməməlidir.
+5. Öncə backend-i burax. Sağlamlıq və uyğunluq yoxlamalarından sonra test hesablarında sınayıb auditoriyanı 10 → 25 → 50 → 75 → 100% artır. A/B rejimində seçilmiş pay iki qrupa bölünür. Qalib yalnız sahibin ayrıca yayım əməliyyatı ilə hamıya keçir.
+
+#### Canlı yoxlama və müqavilə
+
+- `https://appsbackend.up.railway.app` üzərində `GET /healthz` və `GET /readyz` 200 verməlidir. `GET /v1/apps/pagon/android/update` əvvəlki yeniləmə siyasətini saxlamalıdır. Panelin giriş səhifəsinin açılması Google girişinin işləməsinə sübut deyil. Anonim `GET /admin/pagon/state` və `GET /admin/pagon/catalog` 403 qaytarmalıdır.
+- `GET /v1/apps/pagon/ui/config?platform=android&version_code=12&schema_version=5` nümunəsində 12-ni real versionCode ilə əvəz et. 1–5 sxemlərini ayrıca sına. V1 əsas keçidləri, V2 bölmələri, V3 şəkilləri, V4 mövzunu, V5 gizli bölmələri dəstəkləyir. Tanınmayan müsbət sxem deaktiv V1 alır. Eyni ETag ilə If-None-Match sorğusu 304 və boş gövdə qaytarmalıdır.
+- İctimai paket ən çox 4096 baytdır. Sorğu həddi 5 saniyədir. ETag cavabın dəqiq baytlarının dırnaqlı SHA-256 dəyəridir. JSON, reviziya və bütün şəkillər yoxlanmadan aktiv paketi dəyişmə. PNG və statik WebP üçün hədlər 2 MiB, hər tərəfdə 2048 px və ümumilikdə 3 145 728 pikseldir.
+- İctimai keş sxemə və tətbiq versiyasına ayrılır. Əsas fayl zədələnibsə .bak, o da yararsızdırsa lokal paket işləyir. Lobby və mağaza şəkillərinin ayrı-ayrı 16 MiB keşi var. Uğurlu yenilənmə intervalı 60–86 400 saniyədir. Xətada təkrar cəhd 30 saniyədən başlayıb ikiqat artaraq ən çox 900 saniyə olur.
+- Şəxsi test və eksperiment üçün `/v1/apps/pagon/ui/trial` sorğusunda schema_version=5, version_code və experiments=1 göndərilir. Firebase hesabına uyğun 200 cavabı yalnız yaddaşda saxlanır. 204 olduqda növbəti təhlükəsiz lobby girişində ümumi konfiqurasiya işləyir. Şəxsi namizəd təxminən 60 saniyədə yenilənir və 90 saniyədən sonra etibarsızdır. İki hesab arasında keçiddə köhnə şəkil, qrup və analitika paketinin daşınmadığını yoxla.
+
+#### Problem zamanı
+
+| Əlamət | Tədbir və təsdiq |
+|---|---|
+| Lobby səhv görünür | Yeni yayımı saxla. Tarixçə bölməsində sağlam reviziyanı bərpa et və ya uzaq ayarları deaktiv et. Bərpa daha böyük reviziya yaratmalıdır. Şəbəkə bərpa ediləndə növbəti yenilənmə və təhlükəsiz lobby girişini yoxla. |
+| Eksperiment və ya kampaniya problem yaradır | Müvafiq bölmədə fasilə ver. Kampaniya, kataloq və ümumi lobby ayrı idarə olunur. Test və adi hesabı ayrıca yoxla. |
+| Məhsul və ya qiymət səhvdir | Məhsulu gizlət və ya əvvəlki qiyməti yenidən yayımla. Alınmış dizaynı və sahiblik qeydlərini saxla. Köhnə qiymətlə təsdiq, paralel alış və müddəti bitmiş endirimi lokal bazada sına. |
+| Giriş 503 verir | Railway-də AppBackend üçün PAGON_UI_ORIGIN, PAGON_UI_GOOGLE_CLIENT_ID və PAGON_UI_GOOGLE_CLIENT_SECRET mövcudluğunu yoxla. Google Web client üçün dəqiq callback `https://appsbackend.up.railway.app/admin/pagon/callback` olmalıdır. Token və secret-i jurnala yazma. |
+| 429, 5xx və ya gecikmə artır | Railway-də buraxılış vaxtını, endpoint üzrə xətaları, yaddaşı və DB bağlantılarını əvvəlki sağlam versiya ilə tutuşdur. 429 üçün Retry-After və proxy IP paylaşımını yoxla. 5xx davam edirsə yayımı dayandır və yalnız AppBackend-in sxemlə uyğun son sağlam versiyasını bərpa et. DB cədvəllərini silmə. Health, readiness, köhnə klient, balans və sahiblik yoxlamalarını təkrarla. |
 
 ## Təklif olunan yeni modul sərhədləri
 
