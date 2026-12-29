@@ -16,9 +16,9 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Paqon Durak"
 run/main_scene="res://startup.tscn"
-run/max_fps=60
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
+run/max_fps=60
 boot_splash/bg_color=Color(0.129412, 0.215686, 0.196078, 1)
 boot_splash/show_image=false
 config/icon="res://assets/lobby/brand-icon.png"
