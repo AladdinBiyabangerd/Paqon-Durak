@@ -22,7 +22,9 @@ var _active := Defaults.config()
 var _timer: Timer
 var _busy := false
 var _retry := 30
-var _due := 0
+var change_pending := false
+var _resume_pending := false
+var _background := false
 
 func start(version: int, client: Client, cache: Cache, source: Assets.Downloader = null) -> void:
 	if version < 1 or version > 2100000000 or _client != null:
@@ -72,6 +74,7 @@ func current() -> Dictionary:
 	return config
 
 func enter_home() -> Dictionary:
+	change_pending = false
 	_active = _latest
 	_active_textures = _textures
 	if trial:
@@ -81,38 +84,47 @@ func enter_home() -> Dictionary:
 	return current()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_RESUMED and _client and Time.get_ticks_msec() >= _due:
-		_refresh.call_deferred()
+	if not _client:
+		return
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_background = true
+		_timer.stop()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_background = false
+		if _busy:
+			_resume_pending = true
+		else:
+			_refresh.call_deferred()
 
 func _refresh() -> void:
-	if _busy or not is_inside_tree():
+	if _busy or _background or not is_inside_tree():
 		return
 	_busy = true
 	_timer.stop()
 	_client.fetch(_version, _etag)
 
 func _received(status: int, raw: String, tag: String) -> void:
-	var unchanged := status == 304 and not _etag.is_empty() and (tag.is_empty() or tag == _etag)
+	var unchanged := status == 304 and not _etag.is_empty() and (tag.is_empty() or tag.trim_prefix("W/") == _etag)
 	var accepted := unchanged or (status == 200 and await _accept(raw, tag))
 	_busy = false
+	if _resume_pending:
+		_resume_pending = false
+		_refresh.call_deferred()
 	if accepted:
 		_retry = 30
-		_schedule(_latest.cache_ttl)
 		return
 	refresh_failed.emit()
 	push_warning("Remote UI refresh unavailable (HTTP %d), keeping last valid settings" % status)
-	_schedule(_retry)
+	if not _background:
+		_timer.start(_retry)
 	_retry = mini(_retry * 2, 900)
-
-func _schedule(seconds: int) -> void:
-	_due = Time.get_ticks_msec() + seconds * 1000
-	_timer.start(seconds)
 
 func _accept(raw: String, tag: String) -> bool:
 	var config := Validator.parse(raw)
 	if config.is_empty() or config.revision < _latest.revision:
 		return false
-	if not tag.is_empty() and tag != '"%s"' % raw.sha256_text():
+	var digest := '"%s"' % raw.sha256_text()
+	if not tag.is_empty() and tag.trim_prefix("W/") != digest:
 		return false
 	if config.revision == _latest.revision and config != _latest:
 		return false
@@ -128,5 +140,6 @@ func _accept(raw: String, tag: String) -> bool:
 		return false
 	_latest = config
 	_textures = textures
-	_etag = tag
+	_etag = digest
+	change_pending = _latest != _active or _textures != _active_textures
 	return true

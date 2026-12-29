@@ -149,9 +149,8 @@ func _controls() -> void:
 	form.add_child(field)
 	if not notice.is_empty():
 		ui._label(form, tr(notice), Design.SHELL_META_SIZE, E.accent)
-	elif not ui.portrait.loaded:
-		var status: String = "SHELL_TABLES_LOADING" if ui._data_error.is_empty() else ui._data_error
-		ui._label(form, tr(status), Design.SHELL_META_SIZE, E.muted)
+	elif not ui.portrait.loaded and not ui._data_error.is_empty():
+		ui._label(form, tr(ui._data_error), Design.SHELL_META_SIZE, E.muted)
 	var saving: bool = ui.portrait.api.active
 	var submit: Button = ui._button(form, tr("MEMBER_WAIT" if saving else "PROFILE_SAVE"), _save, true)
 	submit.name = "SavePortrait"

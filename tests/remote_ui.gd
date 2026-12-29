@@ -59,11 +59,15 @@ func run() -> void:
 	manager.start(13, client, cache)
 	board.lobby.remote_config = manager.current()
 	check(manager.current().revision == 1, "instant offline bootstrap")
+	board.online.active = true
 	await test_network(client)
+	board.online.active = false
 	await test_transitions()
 	await test_layout()
+	await test_live_home()
 	await preload("res://tests/remote_trial.gd").new().run(self)
 	await preload("res://tests/remote_campaign.gd").new().run(self)
+	test_passive_loading()
 	while board.lobby.feedback.tap.playing:
 		await get_tree().process_frame
 	finish()
@@ -141,14 +145,16 @@ func test_network(client: LocalClient) -> void:
 	manager._refresh()
 	request = await exchange(304, "", tag)
 	check(request.contains("If-None-Match: " + tag), "conditional GET")
-	check(manager._timer.wait_time == 900, "304 refresh TTL")
+	check(manager._timer.is_stopped(), "304 stops retries without foreground polling")
 	for invalid in ["{", payload(2), payload(4)]:
 		manager._refresh()
 		await exchange(200, invalid, tag)
 		check(cache.restore().config.revision == 3, "keep valid cache")
+	var normal_timeout := client.timeout
 	client.timeout = 0.25
 	manager._refresh()
 	await exchange(0, "", "")
+	client.timeout = normal_timeout
 	check(manager._timer.wait_time == 240 and manager.current().revision == 1, "timeout and backoff")
 
 func test_transitions() -> void:
@@ -218,6 +224,64 @@ func test_layout() -> void:
 	await manager._received(200, payload(11, false), "")
 	ui.select_tab(ui.Tab.PROFILE, false)
 	check(not ui._body.has_node("CampaignBanner") and ui._body.get_node("Shortcuts").get_child(0).name == "Shortcut_economy", "local fallback")
+
+func test_live_home() -> void:
+	var ui = board.lobby
+	await get_tree().process_frame
+	var fresh := Defaults.config()
+	fresh.merge({"enabled":true, "revision":12, "theme":"winter"}, true)
+	var raw := JSON.stringify(fresh)
+	var tag := '"%s"' % raw.sha256_text()
+	manager._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	manager._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	var request := await exchange(200, raw, "W/" + tag)
+	check(request.contains("If-None-Match:"), "resume revalidates even with unexpired cache")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(ui.home_theme == "winter" and cache.restore().config.theme == "winter", "automatic winter without navigation")
+	var deck = ui._body.get_node("CasualDeck")
+	var hero: Texture2D = deck.get_child(0).texture
+	check(hero is AtlasTexture and hero.atlas == preload("res://assets/lobby/season_winter.webp"), "winter artwork replaced on screen")
+	manager._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	request = await exchange(304, "", tag)
+	await get_tree().process_frame
+	check(request.contains(tag) and ui._body.get_node("CasualDeck") == deck, "unchanged lobby stays intact")
+	board._confirm_back("APP_EXIT_BODY", func(): pass)
+	await manager._received(200, payload(13, false), "")
+	await get_tree().process_frame
+	check(ui.home_theme == "winter", "modal defers refresh")
+	board.dialog.dismiss()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(ui.home_theme == "default" and ui.remote_config.revision == 13, "restore default after modal")
+	check(ui._body.get_node("CasualDeck").get_child(0).texture == preload("res://assets/lobby/courtyard.png"), "no stale winter artwork")
+
+func test_passive_loading() -> void:
+	var ui = board.lobby
+	ui.portrait.loaded = false
+	ui.profile_page.begin()
+	ui._loading = true
+	ui._data_error = ""
+	for page in ["tables", "account", "economy", "ranking", "design", "tournament", "friends"]:
+		ui.page = "" if page == "tables" else page
+		ui.tab = ui.Tab.OPEN if page == "tables" else ui.Tab.PROFILE
+		ui.members.action = "list"
+		ui.members.status = "MEMBER_WAIT" if page == "friends" else ""
+		ui._render(false)
+		check(not has_label(ui, "SHELL_TABLES_LOADING") and not has_label(ui, "MEMBER_WAIT"), "silent " + page)
+	ui.members.action = "search"
+	ui._render(false)
+	check(has_label(ui, "MEMBER_WAIT"), "explicit request still has feedback")
+	ui._loading = false
+	ui._data_error = "ECONOMY_UNAVAILABLE"
+	ui._render(false)
+	check(has_label(ui, "ECONOMY_UNAVAILABLE"), "error stays visible")
+
+func has_label(ui, key: String) -> bool:
+	for label: Label in ui._body.find_children("*", "Label", true, false):
+		if label.text == tr(key):
+			return true
+	return false
 
 func finish() -> void:
 	server.stop()

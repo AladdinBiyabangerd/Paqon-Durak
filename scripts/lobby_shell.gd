@@ -801,6 +801,19 @@ func _finish_scroll(offset: int) -> void:
 
 var _animate_page := false
 
+func can_update_home() -> bool:
+	return tab == Tab.PROFILE and page.is_empty() and is_visible_in_tree() and not _suspended \
+		and _room.is_empty() and room_code.is_empty() and _waiting.is_empty() \
+		and not settings_page.opened and not settings_page.dialog.visible
+
+func refresh_home(config: Dictionary) -> void:
+	if remote_config == config:
+		return
+	var focus := _home_focus()
+	remote_config = config
+	_render(false)
+	_restore_home_focus(focus)
+
 func _render(reset_scroll := true) -> void:
 	_sync_polling()
 	_sync_ad_placement()
@@ -841,8 +854,7 @@ func _render(reset_scroll := true) -> void:
 		return
 	if not _room_error.is_empty():
 		_status_card(tr(_room_error), Glyph.REFRESH)
-	if reset_scroll and tab == Tab.PROFILE and page.is_empty() and is_visible_in_tree() \
-			and _room.is_empty() and room_code.is_empty() and not _suspended and not settings_page.dialog.visible:
+	if reset_scroll and can_update_home():
 		entering_home.emit()
 		_sync_chrome()
 	match tab:
@@ -927,9 +939,7 @@ func _status_card(message: String, glyph: int) -> void:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _table_list() -> void:
-	if _loading and _tables.is_empty():
-		_status_card(tr("SHELL_TABLES_LOADING"), Glyph.CLOCK)
-	elif not _data_error.is_empty():
+	if not _data_error.is_empty():
 		_status_card(tr(_data_error), Glyph.REFRESH)
 	var shown := 0
 	for table: Dictionary in _tables:
@@ -1224,8 +1234,6 @@ func _build_economy() -> void:
 			if empty:
 				practice.use_champagne()
 	if empty:
-		if _loading:
-			_status_card(tr("SHELL_TABLES_LOADING"), Glyph.CLOCK)
 		return
 	if page == "economy":
 		_build_bonus()

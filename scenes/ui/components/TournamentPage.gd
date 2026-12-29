@@ -29,9 +29,7 @@ func build(ui) -> void:
 	if not state.is_empty():
 		_status(ui, state)
 	if unavailable:
-		if ui._loading:
-			ui._status_card(tr("MEMBER_WAIT"), ui.Glyph.CLOCK)
-		else:
+		if not ui._loading:
 			ui._status_card(tr(ui._data_error if not ui._data_error.is_empty() else "CUP_UNAVAILABLE"), ui.Glyph.REFRESH)
 			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
 		return

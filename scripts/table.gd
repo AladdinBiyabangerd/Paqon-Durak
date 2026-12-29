@@ -284,6 +284,9 @@ func _ready() -> void:
 		_run_checks.call_deferred()
 
 func _process(delta: float) -> void:
+	if remote_ui.change_pending and lobby.can_update_home() and _home_unblocked() \
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		lobby.refresh_home(remote_ui.enter_home())
 	_check_cup_notice()
 	_smooth_table(delta)
 	_check_turn_deadline()
@@ -542,8 +545,12 @@ func _handle_back() -> void:
 	elif state.phase != Phase.READY:
 		match_menu.open(self)
 
+func _home_unblocked() -> bool:
+	return not (online.active or dialog.visible or result_modal.visible or profiles.panel.visible \
+		or chat.visible or GuestIdentity.changing)
+
 func _apply_home_config() -> void:
-	if online.active or dialog.visible or result_modal.visible or profiles.panel.visible or GuestIdentity.changing:
+	if not _home_unblocked():
 		return
 	lobby.remote_config = remote_ui.enter_home()
 	lobby.analytics.home(lobby.remote_config)

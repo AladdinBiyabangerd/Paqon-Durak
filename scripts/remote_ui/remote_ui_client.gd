@@ -5,6 +5,8 @@ const ENDPOINT := "https://appsbackend.up.railway.app/v1/apps/pagon/ui/config"
 signal completed(status: int, raw: String, etag: String)
 
 func _ready() -> void:
+	# The public ETag identifies the exact JSON bytes stored by the cache.
+	accept_gzip = false
 	timeout = 5.0
 	body_size_limit = Defaults.MAX_BYTES
 	max_redirects = 0

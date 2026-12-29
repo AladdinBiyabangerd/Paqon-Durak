@@ -139,10 +139,10 @@ func _price(ui, key: String) -> String:
 
 func _message(ui) -> void:
 	var key: String = ui.members.status if ui._data_error.is_empty() else ui._data_error
+	if ui.page == "friends" and key == "MEMBER_WAIT" and ui.members.action == "list":
+		return
 	if not key.is_empty():
 		ui._status_card(tr(key), ui.Glyph.REFRESH)
-	elif ui._loading:
-		ui._status_card(tr("SHELL_TABLES_LOADING"), ui.Glyph.CLOCK)
 
 func _cosmetics(ui) -> void:
 	var shop: Dictionary = ui._profile.get("shop", {})
