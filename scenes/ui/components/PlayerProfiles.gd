@@ -37,6 +37,8 @@ func _ready() -> void:
 		hit.button_up.connect(board.queue_redraw)
 		hits.append(hit)
 	add_child(panel)
+	panel.resized.connect(_place)
+	panel.visibility_changed.connect(queue_redraw)
 	panel.close.pressed.connect(dismiss)
 	panel.friend.pressed.connect(_friend)
 	panel.report.pressed.connect(_choose)
@@ -98,16 +100,23 @@ func _name(i: int) -> String:
 	return nickname if not nickname.is_empty() else tr("LOBBY_SEAT") % (i + 1)
 
 func _place() -> void:
-	var at: Vector2 = board._online_seat_origin(seat)
-	panel.position.x = clampf(at.x - panel.size.x / 2, 12 - board.side_space, Design.WIDTH + board.side_space - panel.size.x - 12)
-	panel.position.y = at.y + 68
-	panel.tip = clampf(at.x - panel.position.x, 26, panel.size.x - 26)
-	panel.queue_redraw()
+	panel.position = (Vector2(Design.WIDTH, Design.HEIGHT + board.extra_height) - panel.size) / 2
+	queue_redraw()
+
+func _draw() -> void:
+	if panel.visible:
+		var area := Rect2(-board.side_space, 0, board.hand_width, Design.HEIGHT + board.extra_height)
+		draw_rect(area, Color(Design.E.ink, 0.52))
 
 func open(i: int) -> void:
 	if not hits[i].visible or board.dialog.visible or not board.held.is_empty():
 		return
 	seat = i
+	var game = board.state
+	var portrait := posmod(i - game.seat - 1, game.seats.size()) + 1
+	panel.face = board.seat_faces.get(i)
+	if not panel.face:
+		panel.face = board.Art.portrait(portrait)
 	panel.present(_name(i), players.get(i, {}))
 	_place()
 	friends = board.lobby.members.friends
@@ -165,8 +174,9 @@ func _choose() -> void:
 	if seat < 0 or _automated() or not pending.is_empty() or reports.has(panel.code):
 		return
 	var dialog = board.dialog
-	dialog.present(tr("PLAYER_REPORT"), tr("PLAYER_REASON") % _name(seat), panel.report.glyph.texture, true)
+	dialog.present(tr("PLAYER_REPORT"), tr("PLAYER_REASON") % _name(seat), panel.report.glyph.texture, true, true)
 	choosing = true
+	modulate.a = 0.0
 	dialog.add_action(tr("CANCEL"), dialog.BACK)
 	for reason in ["abuse", "cheating", "profile"]:
 		var key: String = {"abuse":"PLAYER_ABUSE", "cheating":"PLAYER_CHEAT","profile":"PLAYER_CONTENT"}[reason]
@@ -175,6 +185,7 @@ func _choose() -> void:
 func _dialog_closed() -> void:
 	if choosing:
 		choosing = false
+		modulate.a = 1.0
 		if panel.visible:
 			panel.report.grab_focus(true)
 
@@ -203,8 +214,7 @@ func _received(data: Dictionary) -> void:
 		board.lobby.members.friends = friends
 		loaded = true
 		if request.action != "list" and panel.visible and panel.code == request.code:
-			panel.notice.hide()
-			panel.size.y = panel.friend.get_rect().end.y + Popover.PAD
+			panel.clear_message()
 	_controls()
 
 func _failed(_key: String) -> void:

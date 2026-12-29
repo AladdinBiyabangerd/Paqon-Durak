@@ -39,8 +39,12 @@ func _ready() -> void:
 		for page in ["account", "friends", "economy", "ranking", "rules", "design"]:
 			ui._show_page(page)
 			await _inspect(page)
-			if not ui._body.get_child(0).find_children("*", "Button", true, false).is_empty():
-				failures.append(page + " still has a redundant home button")
+			var buttons: Array = ui._body.get_child(0).find_children("*", "Button", true, false)
+			if page == "friends":
+				if not buttons.is_empty():
+					failures.append("Friends heading must have no buttons")
+			elif buttons.size() != 1 or buttons[0].accessibility_name != tr("SET_BACK") or not buttons[0].pressed.is_connected(ui.handle_back):
+				failures.append(page + " must have exactly one working back button")
 		ui._build_settings()
 		await _inspect("settings")
 		if not ui._pinned_code.find_child("SettingsBack", true, false):
@@ -48,8 +52,16 @@ func _ready() -> void:
 		for tab in [Lobby.Tab.OPEN, Lobby.Tab.PRIVATE]:
 			ui.select_tab(tab)
 			await _inspect(str(tab))
+			if tab == Lobby.Tab.OPEN:
+				var actions := ui._body.get_child(0).find_children("*", "Button", true, false) as Array
+				if actions.size() != 1 or actions[0].accessibility_name != tr("SHELL_REFRESH") or not actions[0].pressed.is_connected(ui._fetch_tables):
+					failures.append("Open tables heading must have only the refresh action")
+			elif not ui._body.get_child(0).find_children("*", "Button", true, false).is_empty():
+				failures.append("Room code heading must have no buttons")
 		ui._configure_public()
 		await _inspect("public")
+		if not ui._body.get_child(0).find_children("*", "Button", true, false).is_empty():
+			failures.append("Create table heading must have no buttons")
 		ui._configure_private()
 		await _inspect("private")
 		ui._show_filters = true
@@ -64,6 +76,11 @@ func _ready() -> void:
 				if tr(key) == key:
 					failures.append(lang + ": " + key)
 	await _check_wallet()
+	ui.select_tab(Lobby.Tab.PROFILE, false)
+	ui.show_waiting("ONLINE_WAITING")
+	await _inspect("waiting")
+	if ui.backdrop_gradient.colors[0] != Lobby.Emerald.bg or ui._body.get_child(-1).get_theme_stylebox("panel").bg_color != Lobby.Emerald.panel:
+		failures.append("Waiting screen must retain the lobby palette")
 	for failure in failures:
 		push_error(failure)
 	print("Screens: ", checks, " resolution: ", get_window().size, " issues: ", failures.size())
@@ -107,6 +124,7 @@ func _catalog() -> void:
 			if ui._body.find_child("Exchange", true, false):
 				failures.append("Exchange must only be available under chips")
 		if section == "chips":
+			await _check_pack_states()
 			ui._body.find_child("Exchange", true, false).pressed.emit()
 			await _inspect("exchange")
 			if ui.members.api.active or ui._body.find_child("chips_5000", true, false):
@@ -135,6 +153,30 @@ func _catalog() -> void:
 	if not ui._body.find_child("diamonds_55", true, false).disabled:
 		failures.append("Guest checkout enabled")
 	await _social_and_tables()
+
+func _check_pack_states() -> void:
+	var key := "chips_5000"
+	var price: String = ui.members.prices[key]
+	var pack: Button = ui._body.find_child(key, true, false)
+	if pack.disabled or not pack.accessibility_name.contains(price) or not pack.accessibility_name.contains("5 000"):
+		failures.append("Chip pack must expose amount and store price")
+	pack.grab_focus()
+	if not pack.has_focus() or not pack.has_theme_stylebox_override("focus"):
+		failures.append("Pack has no keyboard focus indicator")
+	ui.members.is_checking_out = true
+	ui._render(false)
+	await _inspect("payment-pending")
+	for product in ui.pages.PACKS:
+		if not ui._body.find_child(product, true, false).disabled:
+			failures.append("Checkout left a chip pack enabled")
+	ui.members.is_checking_out = false
+	ui.members.prices.erase(key)
+	ui._render(false)
+	await _inspect("price-missing")
+	if not ui._body.find_child(key, true, false).disabled or ui._body.find_child("chips_25000", true, false).disabled:
+		failures.append("Missing price must disable only its own pack")
+	ui.members.prices[key] = price
+	ui._render(false)
 
 func _social_and_tables() -> void:
 	ui.members.friends = [{"code":"AZ7K9B4X6L2P","nickname":"Murad","state":"received","room":""},
@@ -266,11 +308,14 @@ func _check_wallet() -> void:
 	if ui.page != "design" or ui.pages.section != "chips":
 		failures.append("Plus did not open chip packs")
 	ui._show_page("economy")
-	ui.accept_data({"balance": 123456789, "daily_claimed": true, "daily_chips": 100})
+	ui.accept_data({"balance": 123456789, "daily_claimed": true, "daily_chips": 100,
+		"weekly": [{"name":"Əli","wins":3}, {"name":"İlqar","wins":2}, {"name":"Tural","wins":1}]})
 	await _inspect("wallet-full")
-	var expected := tr("SHOP_COUNT") % "123 456 789"
-	if not ui._body.find_children("*", "Label", true, false).any(func(label): return label.text == expected):
+	var labels: Array = ui._body.find_children("*", "Label", true, false).map(func(l): return l.text)
+	if (tr("SHOP_COUNT") % "123 456 789") not in labels:
 		failures.append("Balance page lost the full amount")
+	if labels.filter(func(t): return t in ["Əli", "İlqar", "Tural"]) != ["Əli", "İlqar"]:
+		failures.append("Bonus preview must show the first two players in server order")
 
 func _inspect(page: String) -> void:
 	for frame in 8:
@@ -308,7 +353,6 @@ func _inspect(page: String) -> void:
 			if row.size.x > button.size.x + 1 or row.size.y > button.size.y + 1:
 				failures.append("%s clipped %s %s / %s" % [key, button.caption.text, row.size, button.size])
 
-
 func _schedule(board) -> void:
 	var view: Dictionary = ui.cup.event.duplicate(true)
 	var now := 1800014400
@@ -340,6 +384,15 @@ func _schedule(board) -> void:
 	await _inspect("grace")
 	if not ui._body.find_child("JoinTable",true,false):
 		failures.append("No table action during grace")
+
+	view.window.joined[0] = true
+	board._tournament_event(view)
+	await _inspect("table-joined")
+	var waiting := tr("CUP_TABLE_JOINED")
+	var labels: Array = ui._body.find_children("*", "Label", true, false)
+	if waiting == "CUP_TABLE_JOINED" or "%d" in waiting or not labels.any(func(label): return label.text == waiting):
+		failures.append("Missing opponent wait message after joining the tournament table")
+	view.window.joined[0] = false
 
 	view.tournament_id = "twelve"
 	view.required_players = 12

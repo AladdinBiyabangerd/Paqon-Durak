@@ -4,6 +4,7 @@ signal dismissed
 
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const Design = preload("res://scripts/table_theme.gd")
+const Style = preload("res://scenes/ui/components/TableLobbyStyle.gd")
 const Action = preload("res://scenes/ui/components/GameActionButton.gd")
 const Choice = preload("res://scenes/ui/components/IconChoicePill.gd")
 const IconContrast = preload("res://scenes/ui/components/IconContrast.gd")
@@ -12,6 +13,7 @@ const ACCOUNT = preload("res://assets/craft/you.svg")
 const RULES = preload("res://assets/craft/rules.svg")
 const EXIT = preload("res://assets/craft/exit.svg")
 
+var _emerald := false
 var closing := false
 var center := CenterContainer.new()
 var actions: BoxContainer
@@ -31,10 +33,11 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 
-func present(title: String, message: String, emblem: Texture2D, stacked := false) -> void:
+func present(title: String, message: String, emblem: Texture2D, stacked := false, emerald := false) -> void:
 	dismiss()
+	_emerald = emerald
 	var panel := PanelContainer.new()
-	var style := Design.pearl_panel()
+	var style := Style.card() if _emerald else Design.pearl_panel()
 	style.set_content_margin_all(Design.SHELL_SPACING)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.custom_minimum_size.x = Design.RESULT_MODAL_SIZE.x
@@ -48,7 +51,7 @@ func present(title: String, message: String, emblem: Texture2D, stacked := false
 	column.add_child(header)
 	var icon := TextureRect.new()
 	icon.texture = emblem
-	IconContrast.apply(icon, Design.PALETTE.accent)
+	IconContrast.apply(icon, Style.E.accent if _emerald else Design.PALETTE.accent)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.custom_minimum_size = Vector2.ONE * Design.SHELL_ICON_SIZE
@@ -88,12 +91,14 @@ func _label(value: String, font_size: int) -> Label:
 	label.text = value
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Design.PALETTE.ink)
+	label.add_theme_color_override("font_color", Style.E.text if _emerald else Design.PALETTE.ink)
+	if _emerald and font_size == Design.SHELL_SECTION_SIZE:
+		label.add_theme_font_override("font", Style.Title)
 	return label
 
 func add_action(title: String, icon: Texture2D, callback := Callable(), primary := false, disabled := false) -> void:
 	var button: Button
-	if primary:
+	if primary and not _emerald:
 		var action := Action.new()
 		actions.add_child(action)
 		action.set_content(title, icon)
@@ -102,17 +107,25 @@ func add_action(title: String, icon: Texture2D, callback := Callable(), primary 
 	else:
 		var choice := Choice.new()
 		actions.add_child(choice)
-		choice.set_choice(title, icon, false)
+		choice.set_choice(title, icon, false, false, _emerald)
+		if _emerald:
+			choice.use_emerald()
+			if primary:
+				choice.use_champagne()
+			IconContrast.apply(choice.glyph, Style.E.ink if primary else Style.E.text)
 		button = choice
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.set_border_width_all(2)
-	focus.border_color = Design.PALETTE.accent
+	focus.border_color = Style.E.rim if _emerald else Design.PALETTE.accent
 	focus.set_corner_radius_all(Design.SHELL_BODY_SIZE)
 	button.add_theme_stylebox_override("focus", focus)
 	button.disabled = disabled
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = Design.action_height(self) if primary else Design.TOUCH
+	if _emerald:
+		button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, Style.ThemeKit.touch_minimum(get_window()).y)
+		button.accessibility_name = title
 	button.pressed.connect(_finish.bind(callback))
 	_link_focus()
 

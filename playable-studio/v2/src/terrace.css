@@ -1,0 +1,77 @@
+main { --sky:34%; --card:min(29vw,17.5vh,170px) }
+main:before { inset:0 0 53%; background-position:center 40% }
+main:after {
+  background:
+    repeating-linear-gradient(45deg,transparent 0 17px,#80684a0a 17px 18px),
+    repeating-linear-gradient(-45deg,transparent 0 17px,#80684a0a 17px 18px),
+    radial-gradient(ellipse at 50% 30%,var(--cream),var(--shade));
+  box-shadow:0 -3px var(--rim),0 -5px var(--wood),0 -7px var(--rim),0 -14px var(--wood),0 -16px var(--rim),inset 0 8px 14px #80684a40;
+}
+header { position:relative; z-index:4; pointer-events:none }
+#mute { pointer-events:auto }
+h1 i,.store i { border-radius:25% }
+.rival {
+  position:absolute; left:50%; top:calc(var(--sky) - 12px); transform:translate(-50%,-100%);
+  display:grid; justify-items:center; font-size:14px; --head:clamp(48px,10vh,90px);
+  filter:drop-shadow(0 3px 4px #0f172a33);
+}
+.portrait {
+  width:var(--head); aspect-ratio:1; border:3px solid white; border-radius:50%;
+  background:center/cover url(../assets/murad.png); box-shadow:0 0 0 3px var(--accent)
+}
+.name { margin-top:-4px; background:var(--deep); color:white; padding:2px 14px 4px; border-radius:20px; border:2px solid white }
+.backs { position:absolute; right:114%; bottom:8%; display:flex; rotate:-12deg }
+.backs i {
+  width:calc(var(--head)*.62); height:calc(var(--head)*.91); margin-left:calc(var(--head)*-.32);
+  background-image:url(../assets/sebekeli-back.png); transform-origin:bottom;
+}
+.backs i:first-child { rotate:-15deg }
+.backs i:last-child { rotate:16deg }
+.last .backs i:first-child { display:none }
+#reaction {
+  position:absolute; bottom:30%; left:115%; white-space:nowrap; background:white; padding:7px 10px;
+  border-radius:14px 14px 14px 2px; color:var(--bevel); font-weight:800;
+}
+.last #reaction { animation:pop .32s ease-out }
+.board:before { background-image:url(../assets/paxlava.png); width:calc(var(--card)*.83); left:2% }
+.board:after { width:calc(var(--card)*.96); right:1% }
+.board>.face { transform:rotate(-4deg) }
+.pair { z-index:1 }
+.hand { gap:calc(var(--card)*.13); align-self:center }
+.hand button { rotate:8deg; transform-origin:center bottom }
+.hand .hint { rotate:-8deg; translate:0 -5% }
+.hand #queen.hint { rotate:3deg }
+.hand button:not(.hint) { translate:0 3% }
+.hint .face { box-shadow:0 0 0 6px var(--tint),0 6px 24px #4f46e57a }
+.prompt { color:var(--bevel); font-weight:800 }
+@keyframes pop { from { scale:.65 } 65% { scale:1.08 } }
+@media (max-width:345px) {
+  #reaction { font-size:12px; padding:6px }
+}
+@media (max-height:430px), (min-aspect-ratio:1/1) {
+  main { --sky:30%; --card:min(17vw,27vh,160px) }
+  .rival { top:calc(var(--sky) - 5px); --head:min(13vh,72px); left:50%; display:flex; gap:6px }
+  .name { display:none }
+  .backs { bottom:0 }
+  #reaction { position:static; font-size:12px }
+  header { align-items:flex-start }
+  h1 { font-size:15px }
+  .hand { gap:calc(var(--card)*.22) }
+  .board:has(.pair) { --card:min(15vw,24vh,120px) }
+}
+@media (max-height:430px) and (max-width:600px) {
+  .rival { left:48%; top:calc(var(--sky) - 2px); --head:32px }
+  #reaction { font-size:11px; padding:4px 6px }
+  h1 { min-height:32px; font-size:13px; padding:0 6px }
+  h1 i { width:24px; height:24px }
+  #mute { padding:0 6px; font-size:13px; gap:3px }
+  .prompt { font-size:13px; min-height:30px }
+}
+@media (min-height:431px) and (max-height:550px) and (max-aspect-ratio:1/1) {
+  main { --card:min(26vw,16vh) }
+  .prompt { min-height:38px }
+}
+@media (max-height:430px) and (max-width:600px) {
+  main { --sky:32% }
+  .rival { top:calc(var(--sky) - 6px) }
+}

@@ -1,16 +1,18 @@
 extends RefCounted
 
 const Design = preload("res://scripts/table_theme.gd")
-const DESIGNS := {
-	"scene_goygol": preload("res://assets/styles/scene_goygol.png"),
-	"scene_seki": preload("res://assets/styles/scene_seki.png"),
-	"scene_istanbul": preload("res://assets/styles/scene_istanbul.png"),
-	"scene_venesiya": preload("res://assets/styles/scene_venesiya.png"),
-	"back_goygol": preload("res://assets/styles/back_goygol.png"),
-	"back_seki": preload("res://assets/styles/back_seki.png"),
-	"back_istanbul": preload("res://assets/styles/back_istanbul.png"),
-	"back_venesiya": preload("res://assets/styles/back_venesiya.png"),
+const PATHS := {
+	"scene_goygol": "res://assets/styles/scene_goygol.png",
+	"scene_seki": "res://assets/styles/scene_seki.png",
+	"scene_istanbul": "res://assets/styles/scene_istanbul.png",
+	"scene_venesiya": "res://assets/styles/scene_venesiya.png",
+	"back_goygol": "res://assets/styles/back_goygol.png",
+	"back_seki": "res://assets/styles/back_seki.png",
+	"back_istanbul": "res://assets/styles/back_istanbul.png",
+	"back_venesiya": "res://assets/styles/back_venesiya.png",
 }
+static var DESIGNS := {}
+static var loading := {}
 static var equipped := {}
 static var deadline := 0
 
@@ -18,6 +20,45 @@ static func update(profile: Dictionary) -> void:
 	equipped = profile.get("shop", {}).get("equipped", {}).duplicate()
 	var seconds := int(profile.get("vip_until", 0)) - int(profile.get("server_time", 0))
 	deadline = Time.get_ticks_msec() + maxi(0, seconds) * 1000 if profile.get("vip", false) else 0
+
+	for slot in ["scene", "back"]:
+		request(choice(slot))
+
+static func request(key: String, ready := Callable()) -> void:
+	if not PATHS.has(key) or DESIGNS.has(key):
+		return
+	if loading.has(key):
+		if ready.is_valid() and not loading[key].has(ready):
+			loading[key].append(ready)
+		return
+	var path: String = PATHS[key]
+	if ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+		push_warning("Could not request " + key)
+		return
+	loading[key] = [ready] if ready.is_valid() else []
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await Engine.get_main_loop().process_frame
+	var texture := ResourceLoader.load_threaded_get(path) as Texture2D
+	var callbacks: Array = loading[key]
+	loading.erase(key)
+	if not texture:
+		push_warning("Could not load " + key)
+		return
+	DESIGNS[key] = texture
+	for callback in callbacks:
+		if callback.is_valid():
+			callback.call()
+	# Allow a full shop category plus the two equipped designs.
+	if DESIGNS.size() > 6:
+		for cached in DESIGNS.keys():
+			if cached != key and cached not in equipped.values() and cached.begins_with("back"):
+				DESIGNS.erase(cached)
+				break
+
+static func trim() -> void:
+	for key in DESIGNS.keys():
+		if key not in equipped.values():
+			DESIGNS.erase(key)
 
 static func vip() -> bool:
 	return deadline > Time.get_ticks_msec()

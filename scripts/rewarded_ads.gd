@@ -2,6 +2,8 @@ extends Node
 
 signal changed
 signal refresh_requested
+signal fullscreen(active: bool)
+var eligible := false
 
 const RETRY_SECONDS := [1, 2, 4, 8, 15, 30]
 
@@ -24,6 +26,18 @@ func _ready() -> void:
 		plugin.reward_status.connect(_on_status, CONNECT_DEFERRED)
 		plugin.refreshConsent()
 
+func set_eligible(value: bool) -> void:
+	eligible = value
+	_sync_preload()
+
+func _sync_preload() -> void:
+	# The loading state is rendered before showRewarded reaches the UI thread.
+	# Do not discard the cached ad during this handoff.
+	if showing:
+		return
+	if plugin and plugin.has_method("setPreloadEnabled"):
+		plugin.setPreloadEnabled(eligible and not offer.is_empty() and not at_limit() and not busy())
+
 func reset() -> void:
 	_poll.stop()
 	offer.clear()
@@ -31,6 +45,7 @@ func reset() -> void:
 	showing = false
 	_pending = false
 	_earned = false
+	_sync_preload()
 
 func update_profile(data: Variant) -> void:
 	if not data is Dictionary or not plugin or data.get("unit", "") != plugin.unitId() \
@@ -47,6 +62,8 @@ func update_profile(data: Variant) -> void:
 			_poll.stop()
 		else:
 			_schedule()
+
+	_sync_preload()
 
 func at_limit() -> bool:
 	return not offer.is_empty() and int(offer.used) >= int(offer.limit)
@@ -68,7 +85,13 @@ func privacy_required() -> bool:
 	return plugin != null and plugin.privacyRequired()
 
 func _on_status(event: String) -> void:
+	if event == "opened":
+		fullscreen.emit(true)
+		return
+	if event in ["closed", "failed"]:
+		fullscreen.emit(false)
 	if event == "consent":
+		_sync_preload()
 		changed.emit()
 		return
 	if not showing:
@@ -84,6 +107,7 @@ func _on_status(event: String) -> void:
 		_refresh()
 	else:
 		status = "AD_SKIPPED" if event == "closed" else "AD_FAILED"
+	_sync_preload()
 	changed.emit()
 
 func _refresh() -> void:

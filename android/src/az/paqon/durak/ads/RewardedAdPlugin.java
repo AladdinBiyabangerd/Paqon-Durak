@@ -25,6 +25,14 @@ import java.util.Set;
 public final class RewardedAdPlugin extends GodotPlugin {
     private boolean busy;
     private boolean initialized;
+    private boolean consentUpdated;
+    private boolean eligible;
+    private boolean loading;
+    private RewardedAd cached;
+    private long loadedAt;
+    private int privacyGeneration;
+    private String requestedToken;
+    private static final long MAX_AGE_MS = 55 * 60_000L;
 
     public RewardedAdPlugin(Godot godot) { super(godot); }
 
@@ -44,7 +52,11 @@ public final class RewardedAdPlugin extends GodotPlugin {
             if (activity == null || unitId().isEmpty()) return;
             ConsentInformation info = UserMessagingPlatform.getConsentInformation(activity);
             info.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
-                    () -> emitSignal("reward_status", "consent"),
+                    () -> {
+                        consentUpdated = true;
+                        emitSignal("reward_status", "consent");
+                        preloadIfAllowed();
+                    },
                     error -> Log.w(getPluginName(), "Consent update: " + error.getErrorCode()));
         });
     }
@@ -60,10 +72,38 @@ public final class RewardedAdPlugin extends GodotPlugin {
         runOnUiThread(() -> {
             Activity activity = getActivity();
             if (!busy && activity != null && privacyRequired()) {
-                UserMessagingPlatform.showPrivacyOptionsForm(activity,
-                        error -> emitSignal("reward_status", error == null ? "consent" : "failed"));
+                privacyGeneration++;
+                cached = null;
+                consentUpdated = false;
+                UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
+                    consentUpdated = error == null;
+                    emitSignal("reward_status", error == null ? "consent" : "failed");
+                    preloadIfAllowed();
+                });
             }
         });
+    }
+
+    @UsedByGodot public void setPreloadEnabled(boolean enabled) {
+        runOnUiThread(() -> {
+            eligible = enabled;
+            if (!enabled && !busy) cached = null;
+            if (enabled) preloadIfAllowed();
+        });
+    }
+
+    private boolean allowed(Activity activity) {
+        return activity != null && activity == getActivity() && !activity.isFinishing()
+                && !activity.isDestroyed() && !unitId().isEmpty() && consentUpdated
+                && UserMessagingPlatform.getConsentInformation(activity).canRequestAds();
+    }
+
+    private void preloadIfAllowed() {
+        Activity activity = getActivity();
+        if (!eligible || busy || loading || !allowed(activity)) return;
+        if (cached != null && android.os.SystemClock.elapsedRealtime() - loadedAt < MAX_AGE_MS) return;
+        cached = null;
+        requestRewarded(activity);
     }
 
     @UsedByGodot public void showRewarded(String token) {
@@ -82,14 +122,24 @@ public final class RewardedAdPlugin extends GodotPlugin {
                             finish("failed");
                             return;
                         }
-                        requestRewarded(activity, token);
+                        consentUpdated = true;
+                        requestedToken = token;
+                        if (!allowed(activity)) {
+                            finish("failed");
+                        } else if (cached != null && android.os.SystemClock.elapsedRealtime() - loadedAt < MAX_AGE_MS) {
+                            present(activity);
+                        } else if (!loading) {
+                            cached = null;
+                            requestRewarded(activity);
+                        }
                     }), error -> finish("failed"));
         });
     }
 
-    private void requestRewarded(Activity activity, String token) {
+    private void requestRewarded(Activity activity) {
+        loading = true;
         if (initialized) {
-            load(activity, token);
+            load(activity);
             return;
         }
         // UMP canRequestAds is not vendor consent. Adapter 4.16.6.0 lacks TCF forwarding.
@@ -97,45 +147,68 @@ public final class RewardedAdPlugin extends GodotPlugin {
             MetaData privacy = new MetaData(activity);
             if (!privacy.set(key, false)) {
                 Log.w(getPluginName(), "Unity privacy configuration failed");
-                finish("failed");
+                loadFailed();
                 return;
             }
             privacy.commit();
         }
         MobileAds.initialize(activity, status -> runOnUiThread(() -> {
             initialized = true;
-            load(activity, token);
+            load(activity);
         }));
     }
 
-    private void load(Activity activity, String token) {
+    private void loadFailed() {
+        loading = false;
+        if (requestedToken != null) finish("failed");
+    }
+
+    private void load(Activity activity) {
+        if (!allowed(activity) || (!eligible && requestedToken == null)) {
+            loadFailed();
+            return;
+        }
+        int generation = privacyGeneration;
         RewardedAd.load(activity, unitId(), new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 Log.w(getPluginName(), "Reward load: " + error.getCode());
-                finish("failed");
+                loadFailed();
             }
 
             @Override public void onAdLoaded(RewardedAd ad) {
-                if (activity.isFinishing() || activity.isDestroyed() || activity != getActivity()) {
-                    finish("failed");
+                loading = false;
+                if (generation != privacyGeneration || !allowed(activity)) {
+                    loadFailed();
                     return;
                 }
-                ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder()
-                        .setCustomData(token).build());
-                ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-                    @Override public void onAdDismissedFullScreenContent() { finish("closed"); }
-                    @Override public void onAdFailedToShowFullScreenContent(AdError error) {
-                        Log.w(getPluginName(), "Reward show: " + error.getCode());
-                        finish("failed");
-                    }
-                });
-                // The server alone credits the wallet. This only prompts a profile refresh.
-                ad.show(activity, reward -> emitSignal("reward_status", "earned"));
+                if (!eligible && requestedToken == null) return;
+                loadedAt = android.os.SystemClock.elapsedRealtime();
+                cached = ad;
+                if (requestedToken != null) present(activity);
             }
         });
     }
 
+    private void present(Activity activity) {
+        RewardedAd ad = cached;
+        cached = null;
+        ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder()
+                .setCustomData(requestedToken).build());
+        requestedToken = null;
+        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override public void onAdShowedFullScreenContent() { emitSignal("reward_status", "opened"); }
+            @Override public void onAdDismissedFullScreenContent() { finish("closed"); }
+            @Override public void onAdFailedToShowFullScreenContent(AdError error) {
+                Log.w(getPluginName(), "Reward show: " + error.getCode());
+                finish("failed");
+            }
+        });
+        // The server alone credits the wallet. This only prompts a profile refresh.
+        ad.show(activity, reward -> emitSignal("reward_status", "earned"));
+    }
+
     private void finish(String status) {
+        requestedToken = null;
         busy = false;
         emitSignal("reward_status", status);
     }

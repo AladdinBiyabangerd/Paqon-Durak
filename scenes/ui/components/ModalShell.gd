@@ -8,13 +8,26 @@ const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const LOSS_ART = preload("res://assets/craft/bad-hand.svg")
 const PLAY_ICON = preload("res://assets/rule-play.svg")
 
+const Style = preload("res://scenes/ui/components/TableLobbyStyle.gd")
+const EXIT_ICON = preload("res://assets/craft/exit.svg")
+const CHIP = preload("res://assets/lobby/chip.png")
+const PAD := Design.LOBBY_PADDING
+const WIDTH := Design.WIDTH - 3 * PAD
+const E = Design.E
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 var picture := Art.illustration(Art.CROWN, Design.TOUCH)
 var quip := Label.new()
 var summary := Label.new()
 var title := Label.new()
 var replay := ActionButton.new()
+var leave := ActionButton.new()
+var ready_count := Label.new()
 var panel := PanelContainer.new()
+var column := VBoxContainer.new()
+var row := BoxContainer.new()
+var labels := VBoxContainer.new()
+var compact := false
+var spectator := false
 const Badge = preload("res://scenes/ui/components/ChipBadge.gd")
 var celebration := Control.new()
 var portrait: Texture2D
@@ -34,6 +47,9 @@ func _line_for(result: String, reason: String) -> String:
 	return tr(group + "_QUIP" + ("" if pick == 0 else str(pick + 1)))
 
 var balance := -1
+var format_amount: Callable
+var balance_text := ""
+var balance_surface := Design.hud(false, 22)
 var chip_index := 0
 signal coin_landed
 
@@ -44,48 +60,105 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hide()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", Design.pearl_panel())
 	add_child(panel)
 	panel.resized.connect(_center_panel)
 	panel.minimum_size_changed.connect(_fit_panel)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	panel.add_child(row)
-	row.add_child(picture)
-	var labels := VBoxContainer.new()
-	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	labels.alignment = BoxContainer.ALIGNMENT_CENTER
-	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	labels.add_theme_constant_override("separation", 0)
-	row.add_child(labels)
-	for label in [title, quip, summary]:
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.custom_minimum_size.x = Design.RESULT_MODAL_SIZE.x - Design.TOUCH - 3 * Design.LOBBY_GAP
-		label.size.x = label.custom_minimum_size.x
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE if label == title else Design.SHELL_META_SIZE)
-		label.add_theme_color_override("font_color", Design.PALETTE.ink if label == title else Design.CARD_BACK_SHADE)
-		labels.add_child(label)
-	add_child(replay)
-	replay.set_content(tr("REPLAY"), PLAY_ICON)
-	replay.pressed.connect(func(): replay_requested.emit())
-	replay.caption.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
-	_layout()
-
+	_build_content()
+	_build_actions()
+	draw.connect(func():
+		if not compact:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(E.ink, 0.52)))
 	celebration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(celebration)
 	celebration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	celebration.draw.connect(_draw_win)
 	set_process(false)
 
-func present(value: String, detail := "", face: Texture2D = null, net := 0, reduced := false, reason := "") -> void:
+func _build_content() -> void:
+	panel.add_child(column)
+	column.add_child(row)
+	for box in [column, row, labels]:
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	row.add_child(title)
+	row.add_child(picture)
+	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	picture.draw.connect(func():
+		if not compact:
+			picture.draw_arc(picture.size / 2, picture.size.x / 2, 0, TAU, 64, E.gold, 2, true))
+	row.add_child(labels)
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for label in [title, quip, summary, ready_count]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var prominent: bool = label == title or label == summary
+		label.add_theme_font_size_override("font_size", Design.SHELL_TITLE_SIZE if prominent else Design.SHELL_BODY_SIZE)
+		label.add_theme_color_override("font_color", E.text if prominent else E.muted)
+		if prominent:
+			label.add_theme_font_override("font", Style.Title)
+		if label != title:
+			labels.add_child(label)
+	ready_count.hide()
+
+func _build_actions() -> void:
+	leave.secondary = true
+	for button in [replay, leave]:
+		button.emerald = true
+		column.add_child(button)
+		button.caption.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+	replay.set_content(tr("REPLAY"), PLAY_ICON)
+	replay.pressed.connect(func(): replay_requested.emit())
+
+func _configure_layout(practice: bool) -> void:
+	compact = practice
+	var surface := Design.hud()
+	surface.bg_color = E.bg
+	surface.border_color = Design.HUD_EDGE if practice else E.gold
+	surface.set_content_margin_all(1 if practice else PAD)
+	panel.add_theme_stylebox_override("panel", surface)
+	row.vertical = not practice
+	labels.add_theme_constant_override("separation", 0 if practice else Design.ACTION_GAP)
+	var heading_parent: Container = labels if practice else row
+	if title.get_parent() != heading_parent:
+		title.reparent(heading_parent, false)
+		heading_parent.move_child(title, 0)
+	var target: Control = self if practice else column
+	if replay.get_parent() != target:
+		replay.reparent(target, false)
+		if not practice:
+			column.move_child(replay, leave.get_index())
+	if practice:
+		title.remove_theme_font_override("font")
+	else:
+		title.add_theme_font_override("font", Style.Title)
+	var minimum := Design.RESULT_MODAL_SIZE.x - Design.TOUCH - 3 * Design.LOBBY_GAP if practice else WIDTH - 2 * PAD
+	for label in [title, quip, summary, ready_count]:
+		label.custom_minimum_size.x = minimum
+		label.size.x = minimum
+	title.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE if practice else Design.SHELL_TITLE_SIZE)
+	leave.set_content(tr("EXIT"), EXIT_ICON)
+	leave.visible = not practice
+	ready_count.hide()
+	picture.queue_redraw()
+
+func show_readiness(seats: Array) -> void:
+	var count := seats.filter(func(seat): return seat.role == "ready").size()
+	ready_count.text = tr("REPLAY_COUNT") % [count, seats.size()]
+	ready_count.show()
+	picture.hide()
+	quip.hide()
+	_fit_panel()
+
+func present(value: String, detail := "", face: Texture2D = null, net := 0,
+		reduced := false, reason := "", practice := false) -> void:
 	var win := value == "MATCH_WIN"
-	if visible and title.text == tr(value) and summary.text == detail and shown_reason == reason:
+	if visible and compact == practice and title.text == tr(value) and summary.text == detail and shown_reason == reason:
 		return
 	shown_reason = reason
+	spectator = value == "ONLINE_WATCH_DONE"
+	_configure_layout(practice)
 	portrait = face if face else Art.portrait(0)
 	chip_index = 0
 	elapsed = 2.0 if reduced else 0.0
@@ -97,23 +170,34 @@ func present(value: String, detail := "", face: Texture2D = null, net := 0, redu
 	var loss := value in ["MATCH_LOSS", "MATCH_LOST_TIME"]
 	var draw_game := value == "MATCH_DRAW"
 	picture.visible = true
-	picture.texture = LOSS_ART if loss else Art.item(Art.CARDS if draw_game else Art.CROWN)
+	picture.texture = portrait
+	if practice:
+		picture.texture = LOSS_ART if loss else Art.item(Art.CARDS if draw_game else Art.CROWN)
 	quip.visible = win or loss or draw_game
 	quip.text = _line_for(value, reason) if quip.visible else ""
 	replay.set_content(tr("REPLAY"), PLAY_ICON)
+	replay.visible = not spectator
 	summary.text = detail
 	summary.visible = not detail.is_empty() and (net != 0 or not quip.visible)
+	if spectator:
+		summary.remove_theme_font_override("font")
+	else:
+		summary.add_theme_font_override("font", Style.Title)
+	summary.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE if spectator else Design.SHELL_TITLE_SIZE)
 	title.text = tr(value)
 	_layout()
 	visible = true
-	Motion.enter(panel)
+	if not spectator:
+		Motion.enter(panel)
 	if loss:
 		Motion.shake(picture)
-	Motion.pulse(replay.surface)
+	if not spectator:
+		Motion.pulse(replay.surface)
 	queue_redraw()
 
 func dismiss() -> void:
 	replay.disabled = false
+	spectator = false
 	set_process(false)
 	visible = false
 	celebration.hide()
@@ -121,6 +205,7 @@ func dismiss() -> void:
 func set_balance(amount: int) -> void:
 	if visible and gain > 0:
 		balance = amount
+		balance_text = format_amount.call(amount) if format_amount.is_valid() else str(amount)
 		celebration.queue_redraw()
 
 func _process(delta: float) -> void:
@@ -161,15 +246,14 @@ func _draw_win() -> void:
 		_draw_chips(center)
 
 func _draw_chips(center: Vector2) -> void:
-	var width := maxf(92.0, ThemeDB.fallback_font.get_string_size(str(balance), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 56.0)
+	var caption := balance_text if balance >= 0 else tr("LOBBY_CHIPS")
+	var font := title.get_theme_default_font()
+	var width := maxf(92.0, font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_META_SIZE).x + 50)
 	var rect := Rect2(Vector2((size.x - width) / 2, panel.position.y - 50), Vector2(width, 44))
-	if balance >= 0:
-		Badge.draw_badge(celebration, rect, balance)
-	else:
-		celebration.draw_style_box(Design.pearl_panel(), rect)
-		celebration.draw_texture_rect(Badge.COIN, Rect2(rect.position + Vector2(7,12), Vector2(20,20)), false)
-		celebration.draw_string(ThemeDB.fallback_font, rect.position + Vector2(34,28), tr("LOBBY_CHIPS"),
-			HORIZONTAL_ALIGNMENT_LEFT, 96, Design.SHELL_META_SIZE, Design.PALETTE.ink)
+	celebration.draw_style_box(balance_surface, rect)
+	celebration.draw_texture_rect(CHIP, Rect2(rect.position + Vector2(7,12), Vector2(20,20)), false)
+	celebration.draw_string(font, rect.position + Vector2(34,28), caption,
+		HORIZONTAL_ALIGNMENT_LEFT, width - 40, Design.SHELL_META_SIZE, E.text)
 	for i in 9:
 		var t := (elapsed - 0.42 - i * 0.055) / 0.56
 		if t <= 0 or t >= 1:
@@ -190,12 +274,15 @@ func _center_panel() -> void:
 	panel.position = (size - panel.size) * 0.5
 
 func _fit_panel() -> void:
-	# Wrapped labels can shrink once the row receives its final width.
-	panel.size = Vector2(Design.RESULT_MODAL_SIZE.x, panel.get_combined_minimum_size().y)
+	panel.size = Vector2(Design.RESULT_MODAL_SIZE.x if compact else WIDTH, panel.get_combined_minimum_size().y)
 	_center_panel()
 
 func _layout() -> void:
+	var height := maxf(Design.ThemeKit.touch_minimum(get_window()).y, Design.TOUCH)
+	replay.custom_minimum_size.y = Design.action_height(self) if compact else maxf(height, Design.action_height(self))
+	leave.custom_minimum_size.y = height
+	if compact:
+		replay.size = Vector2(204, replay.custom_minimum_size.y)
+		replay.position = Vector2(size.x / 2 - 72, size.y - 46 - replay.size.y / 2)
 	_fit_panel()
-	replay.size = Vector2(204, Design.action_height(self))
-	replay.position = Vector2(size.x / 2 - 72, size.y - 46 - replay.size.y / 2)
 	celebration.queue_redraw()

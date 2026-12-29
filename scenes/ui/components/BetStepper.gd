@@ -9,6 +9,7 @@ const COIN = preload("res://assets/craft/chip.svg")
 const TIERS := [0, 100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 1000000, 10000000]
 var tiers: Array = TIERS
 
+var emerald := false
 var value := 0
 var available_balance := -1
 var minus: Pill
@@ -17,13 +18,39 @@ var amount_label: Label
 
 func _ready() -> void:
 	add_theme_constant_override("separation", Design.LOBBY_GAP)
-	custom_minimum_size.y = LobbyTheme.BADGE_SIZE
+	custom_minimum_size.y = LobbyTheme.MIN_TOUCH_DP if emerald else LobbyTheme.BADGE_SIZE
+	if emerald:
+		_add_heading()
 	minus = _step_button("−", tr("BET_LESS"), -1)
 	_add_amount()
 	plus = _step_button("+", tr("BET_MORE"), 1)
 	update_value()
 
+func _add_heading() -> void:
+	var chip := TextureRect.new()
+	chip.texture = preload("res://assets/lobby/chip.png")
+	chip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chip.custom_minimum_size.x = LobbyTheme.SMALL_ICON
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(chip)
+	var title := Label.new()
+	title.text = tr("SHELL_BET")
+	title.add_theme_font_override("font", LobbyTheme.embolden(ThemeDB.fallback_font))
+	title.add_theme_color_override("font_color", LobbyTheme.Emerald.text)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(title)
+	add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+
 func _add_amount() -> void:
+	if emerald:
+		amount_label = Label.new()
+		amount_label.add_theme_color_override("font_color", LobbyTheme.Emerald.accent)
+		amount_label.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+		amount_label.add_theme_font_override("font", LobbyTheme.embolden(ThemeDB.fallback_font))
+		add_child(amount_label)
+		return
 	var surface := PanelContainer.new()
 	surface.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	surface.custom_minimum_size.y = LobbyTheme.BADGE_SIZE
@@ -89,6 +116,10 @@ func _step_button(symbol: String, title: String, direction: int) -> Pill:
 	button.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 	button.caption.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
 	button.custom_minimum_size = Vector2(Design.LOBBY_CONTROL_HEIGHT, LobbyTheme.BADGE_SIZE)
+	if emerald:
+		button.use_emerald()
+		button.glyph.hide()
+		button.custom_minimum_size = Vector2.ONE * LobbyTheme.MIN_TOUCH_DP
 	button.pressed.connect(_step.bind(direction))
 	return button
 

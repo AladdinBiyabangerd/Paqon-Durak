@@ -1,5 +1,14 @@
 extends RefCounted
 
+const ThemeKit = preload("res://scripts/lobby_theme.gd")
+const E = ThemeKit.Emerald
+const HUD_EDGE := Color("#9CA889")
+const FELT_CENTER := Color("#447669")
+const FELT_EDGE := Color("#235449")
+const TOOLBAR_HEIGHT := 94.0
+const HEADER_BUTTON := Vector2(56, 60)
+const TOOLBAR_Y := 818.0
+const PHASE_AT := Vector2(216, 304)
 const WIDTH := 432.0
 const HEIGHT := 864.0
 const MAX_HEIGHT := 936.0
@@ -8,9 +17,8 @@ const VELVET_TABLE_CENTER := Vector2(200, 342)
 const VELVET_TABLE_RADII := Vector2(197, 172)
 const VELVET_TABLE_WOOD := Color("#80684A")
 const VELVET_TABLE_RIM := Color("#D6C29F")
-const VELVET_TABLE_SURFACE := Color("#F7F4EE")
 const VELVET_PLAYED_CARD_SCALE := 0.66
-const VELVET_STOCK_SCALE := 0.52
+const VELVET_STOCK_SCALE := 0.62
 const VELVET_STOCK_ANGLE := -0.10
 const ATTACK_CARD_OFFSET := Vector2(-8, -10)
 const COVER_CARD_OFFSET := Vector2(17, 21)
@@ -36,7 +44,7 @@ const PALETTE := {
 }
 const LAYOUT := {
 	"rival_profile": Vector2(216, 142), "your_profile": Vector2(65, 818),
-	"stock": Vector2(24, 399), "rival_cards": Vector2(216, 210), "play": Vector2(216, 375),
+	"stock": Vector2(35, 421), "rival_cards": Vector2(216, 210), "play": Vector2(216, 375),
 	"drop": Rect2(96, 328, 240, 192), "phase": Vector2(216, 555),
 	"hint": Vector2(216, 599), "count": Vector2(404, 620), "radius": 24
 }
@@ -56,18 +64,18 @@ const TIMER_FONT_SIZE := 18
 const TIMER_HEIGHT := 24.0
 const TIMER_PADDING := 8.0
 const TIMER_BASELINE := 16.0
-const TOP_BET := Rect2(164, 12, 180, 65)
-const TURN_ACTION_SIZE := Vector2(148, 64)
+const TOP_BET := Rect2(150, 12, 206, 60)
+const TURN_ACTION_SIZE := Vector2(133, 64)
 const TURN_ACTION := Rect2(LAYOUT.phase - TURN_ACTION_SIZE / 2, TURN_ACTION_SIZE)
 const LIVE_CONTROLS := {
-	"EXIT": Rect2(12, 12, 65, 65), "SOUND": Rect2(88, 12, 65, 65),
-	"RULES": Rect2(355, 12, 65, 65), "CHAT": Rect2(355, 785, 65, 65),
+	"EXIT": Rect2(Vector2(12, 12), HEADER_BUTTON), "SOUND": Rect2(Vector2(79, 12), HEADER_BUTTON),
+	"RULES": Rect2(Vector2(364, 12), HEADER_BUTTON), "CHAT": Rect2(332, 786, 88, 64),
 	"PASS": TURN_ACTION, "TAKE": TURN_ACTION,
 	"UNDO": Rect2(150, 546, 132, 65)
 }
 const BATTLE_COLUMN_GAP := 78.0
 const BATTLE_ROW_GAP := 110.0
-const DISCARD_AT := Vector2(408, 399)
+const DISCARD_AT := Vector2(397, 421)
 const ART_DENSITY := 3.0
 const PROP_RIM_ANGLES := [deg_to_rad(229.0), deg_to_rad(311.0)]
 const PROP_RIM_INSET := 0.85
@@ -123,9 +131,9 @@ const GESTURE_MS := 190
 const FLICK_SPEED := 540.0
 const FLICK_DISTANCE := 48.0
 const CONTROL_FADE := 0.14
-const DEAL_STEP_MS := 38
-const OPENING_MS := 1800
-const OPENING_TRAVEL_MS := 350
+const DEAL_STEP_MS := 42
+const OPENING_MS := 2500
+const DEAL_TRAVEL_MS := 350
 const ONLINE_LOCAL_SEAT_Y := 628.0
 
 const SHELL_MAX_WIDTH := 512
@@ -145,6 +153,14 @@ static func action_height(view: Node) -> int:
 		pixels *= 160.0 / maxf(1.0, DisplayServer.screen_get_dpi())
 	var scale := maxf(pixels, 0.01)
 	return clampi(roundi(56.0 / scale), mini(60, ceili(52.0 / scale)), CTA_HEIGHT)
+
+static func hud(active := false, radius := ThemeKit.CONTROL_RADIUS) -> StyleBoxFlat:
+	var box := ThemeKit.emerald_surface(active)
+	box.set_corner_radius_all(radius)
+	if not active:
+		box.bg_color = Color(E.bg, 0.975)
+		box.border_color = HUD_EDGE
+	return box
 
 static func pearl_panel(state: String = "normal") -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

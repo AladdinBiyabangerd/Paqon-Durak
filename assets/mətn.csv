@@ -316,7 +316,7 @@ GAME_BALANCE,Balans,Balance,Баланс,Bakiye
 GAME_RATING,Reytinq,Ranking,Рейтинг,Sıralama
 GAME_FRIENDS,Dostlarım,My friends,Мои друзья,Arkadaşlarım
 GAME_TRAINING,Botla məşq,Bot practice,Игра с ботом,Botla pratik
-HOME_PLAY,TEZ OYUN,QUICK PLAY,БЫСТРАЯ ИГРА,HIZLI OYUN
+HOME_PLAY,Tez oyun,QUICK PLAY,БЫСТРАЯ ИГРА,HIZLI OYUN
 HOME_BUY,Al,Buy,Купить,Al
 HOME_SHOP,Mağaza,Shop,Магазин,Mağaza
 GOOGLE_CANCELLED,Google girişi tamamlanmadı.,Google sign-in was not completed.,Вход через Google не завершён.,Google ile giriş tamamlanmadı.
@@ -460,7 +460,7 @@ CUP_AGAIN,Yenidən oyna · %s,Play again · %s,Ещё раз · %s,Tekrar oyna �
 CUP_QUARTER,1/4 final,Quarterfinal,1/4 финала,Çeyrek final
 CUP_OPPONENT,Rəqib gözlənilir,Waiting for opponent,Ожидание соперника,Rakip bekleniyor
 CUP_REWARD,Mükafat · %s,Prize · %s,Приз · %s,Ödül · %s
-CUP_COUNT,%d / %d oyunçu yığılıb · %d yer qalıb,%d / %d players · %d spots left,%d / %d игроков · осталось мест: %d,%d / %d oyuncu · %d yer kaldı
+CUP_REMAINING,%d yer qalıb,Spots left · %d,Осталось мест · %d,%d yer kaldı
 CUP_PROPOSE,Vaxt təklif et,Propose a time,Предложить время,Saat öner
 CUP_COUNTER,Əks-təklif et,Counteroffer,Встречный вариант,Karşı teklif
 CUP_CHOOSE,1–3 vaxt seç,Select 1–3 times,Выберите 1–3 варианта,1–3 saat seç
@@ -480,7 +480,7 @@ CUP_LEAVE_CONFIRM,Texniki məğlubiyyəti təsdiqlə,Confirm forfeit,Подтв�
 CUP_NEXT,İrəli,Next,Далее,İleri
 CUP_ROUND_GENERIC,%d-ci mərhələ,Round %d,Этап %d,Tur %d
 CUP_BYE,Rəqibsiz keçid,Bye,Без соперника,Bay geçiş
-CUP_JOINED,Masaya qoşuldun · Rəqib gözlənilir,Joined · Waiting for opponent,Вы за столом · Ждём соперника,Katıldın · Rakip bekleniyor
+CUP_TABLE_JOINED,Masaya qoşuldun · Rəqib gözlənilir,Joined · Waiting for opponent,Вы за столом · Ждём соперника,Katıldın · Rakip bekleniyor
 CUP_RULE_INFO,Hər mərhələ üçün vaxtı rəqiblə razılaşdır. Masaya qoşulmaq üçün 15 dəqiqən var.,Agree on a time each round. Join within 15 minutes.,Согласуйте время каждого этапа. На вход даётся 15 минут.,Her tur için saat belirle. Masaya 15 dakika içinde katıl.
 CUP_NO_REFUND,Çıxsan məğlub sayılacaqsan. Giriş haqqı geri qaytarılmır.,Leaving counts as a loss. Your entry fee will not be refunded.,При выходе засчитывается поражение. Взнос не возвращается.,Çıkarsan yenilmiş sayılırsın. Giriş ücreti iade edilmez.
 CUP_TERMS,Turnir başlayandan sonra çıxsan giriş haqqı qaytarılmır.,No entry fee refund if you leave after the start.,После старта при выходе взнос не возвращается.,Turnuva başladıktan sonra çıkarsan giriş ücreti iade edilmez.
@@ -520,3 +520,6 @@ NOTICE_QUIET,22:00–09:00 arası bonus və yenilik bildirişləri gəlmir.,Bonu
 NOTICE_SYNC,Seçimlərin bütün cihazlarında tətbiq olunur.,Your choices apply across your devices.,Настройки действуют на всех ваших устройствах.,Seçimlerin tüm cihazlarında geçerli.
 NOTICE_FAILED,Seçimləri sinxronlaşdırmaq alınmadı.,Could not sync your choices.,Не удалось обновить настройки.,Ayarlar eşitlenemedi.
 NOTICE_SAVED,Seçim yadda saxlanıldı.,Preference saved.,Настройка сохранена.,Tercih kaydedildi.
+HUD_ATTACK,Hücum,Attack,Атака,Hücum
+HUD_DEFEND,Müdafiə,Defence,Защита,Savunma
+HUD_CHAT,Çat,Chat,Чат,Sohbet

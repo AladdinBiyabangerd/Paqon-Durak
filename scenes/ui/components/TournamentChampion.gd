@@ -1,10 +1,10 @@
 extends Control
 
 const TreeView = preload("res://scenes/ui/components/TournamentTree.gd")
-const P = preload("res://scripts/lobby_theme.gd").Palette
+const P = preload("res://scripts/lobby_theme.gd").Emerald
 const Design = preload("res://scripts/table_theme.gd")
 const Frame = preload("res://assets/lobby/champion.png")
-const Diamond = preload("res://assets/lobby/almaz.svg")
+const Diamond = preload("res://assets/lobby/gem.png")
 
 var face: Texture2D
 var bold: Font
@@ -42,8 +42,8 @@ func _draw() -> void:
 	var scale_in := ease(minf(1, elapsed / 0.48), 0.32)
 	var portrait := center + Vector2.DOWN * extent * 0.162
 	_square(face, portrait, extent * 0.53)
-	_square(Frame, center - Vector2.DOWN * (1 - scale_in) * 60, extent, Color(P.panel, scale_in))
-	_center_text(tr("CUP_WON"), size * Vector2(0.5,0.635), 46, size.x, P.brand)
+	_square(Frame, center - Vector2.DOWN * (1 - scale_in) * 60, extent, Color(Color.WHITE, scale_in))
+	_center_text(tr("CUP_WON"), size * Vector2(0.5,0.635), 46, size.x, P.text)
 	_reward(size * Vector2(0.5,0.735))
 	_stages()
 
@@ -61,7 +61,7 @@ func _reward(center: Vector2) -> void:
 	var value := "+" + tr("DIAMOND_COUNT") % str(amount)
 	var width := minf(size.x - 58, bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x + 4)
 	_square(Diamond, center - Vector2(width / 2 + 6, 0), 44)
-	_center_text(value, center + Vector2(26, 0), 36, width, P.deep)
+	_center_text(value, center + Vector2(26, 0), 36, width, P.accent)
 
 func _stages() -> void:
 	var y := size.y * 0.89
@@ -71,7 +71,7 @@ func _stages() -> void:
 		var pos := Vector2(width * (i + 0.5), y)
 		draw_circle(pos, 22, P.gold, true, -1, true)
 		TreeView.check(self, pos, 18)
-		_center_text(labels[i], pos + Vector2.DOWN * 37, Design.SHELL_BODY_SIZE, width - 4, P.brand)
+		_center_text(labels[i], pos + Vector2.DOWN * 37, Design.SHELL_BODY_SIZE, width - 4, P.text)
 
 func _rays(center: Vector2) -> void:
 	for i in 18:
@@ -79,7 +79,7 @@ func _rays(center: Vector2) -> void:
 		var reach := minf(size.x * 0.64, size.y * 0.41)
 		var points := PackedVector2Array([center, center + Vector2.from_angle(angle) * reach,
 			center + Vector2.from_angle(angle + 0.17) * reach])
-		draw_polygon(points, PackedColorArray([Color(P.bright,0.24),Color(P.bright,0),Color(P.bright,0)]))
+		draw_polygon(points, PackedColorArray([Color(P.rim,0.24),Color(P.rim,0),Color(P.rim,0)]))
 
 func _confetti() -> void:
 	for i in 28:
@@ -89,5 +89,5 @@ func _confetti() -> void:
 			continue
 		var p := size * Vector2(x,y)
 		var angle := i * 2.37 + elapsed * 3
-		var ink: Color = [P.gold, P.accent, P.bright][i % 3]
+		var ink: Color = [P.gold, P.selected, P.rim][i % 3]
 		draw_polyline([p, p + Vector2.from_angle(angle) * 6, p + Vector2.from_angle(angle + 0.36) * 11], ink, 4, true)

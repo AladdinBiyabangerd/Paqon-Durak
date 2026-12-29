@@ -3,12 +3,13 @@ extends Control
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
+const Emerald = ThemeKit.Emerald
+const Courtyard = preload("res://assets/lobby/courtyard.png")
 const Design = preload("res://scripts/table_theme.gd")
 const Deck = preload("res://scripts/deck.gd")
 const Gift = preload("res://assets/lobby/bonus.svg")
-const Play = preload("res://assets/rule-play.svg")
 
-const Mark = preload("res://assets/lobby/paqon-ace.svg")
+const Mark = preload("res://assets/lobby/brand-mark.png")
 const Wordmark = preload("res://assets/lobby/paqon-type.svg")
 const Suits = [
 	preload("res://assets/lobby/club.svg"), preload("res://assets/lobby/diamond.svg"),
@@ -46,7 +47,7 @@ func _draw_deck() -> void:
 	cards.draw_style_box(ThemeKit.box(Palette.bevel, ThemeKit.CHIP_RADIUS),
 		badge.grow_individual(0, 0, 0, ThemeKit.CONTROL_PADDING))
 	cards.draw_style_box(ThemeKit.box(Palette.accent, ThemeKit.CHIP_RADIUS), badge)
-	cards.draw_texture_rect(Mark, badge.grow(18), false)
+	cards.draw_texture_rect(Mark, badge, false)
 	cards.draw_texture_rect(Wordmark, Rect2(-17, 29, 150, 90), false)
 	var pivot := Vector2(0, 297)
 	var offsets := [Vector2(-133, -90), Vector2(132, -52), Vector2(-148, 59), Vector2(123, 91)]
@@ -68,12 +69,44 @@ func _draw_deck() -> void:
 	Deck.draw_card(cards, "", pivot - Vector2(13, 0), -0.24, 2.08)
 	Deck.draw_card(cards, "A♠", pivot + Vector2(41, 3), 0.24, 1.96)
 
+static func _courtyard(body: VBoxContainer) -> void:
+	var art := Control.new()
+	art.name = "CasualDeck"
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	art.custom_minimum_size.y = 280
+	body.add_child(art)
+	var image := TextureRect.new()
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	image.texture = Courtyard
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.add_child(image)
+	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	image.offset_left = -Design.LOBBY_PADDING
+	image.offset_right = Design.LOBBY_PADDING
+	if art.get_index() == 0:
+		image.offset_top = -Design.LOBBY_PADDING
+	var logo := TextureRect.new()
+	logo.texture = Mark
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.accessibility_name = ProjectSettings.get_setting("application/config/name")
+	logo.size = Vector2.ONE * ThemeKit.BADGE_SIZE
+	logo.position = Vector2(Design.LOBBY_PADDING, Design.LOBBY_PADDING)
+	image.add_child(logo)
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(Emerald.bg, 0), Emerald.bg])
+	var fade := ThemeKit.backdrop(gradient)
+	image.add_child(fade)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	fade.offset_top = -2 * Design.LOBBY_PADDING
+
 static func build(ui) -> void:
 	var body: VBoxContainer = ui._body
 	body.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	var art := new()
-	art.name = "CasualDeck"
-	body.add_child(art)
+	_courtyard(body)
 	var row: HBoxContainer = ui._line(body)
 	for item in [["HOME_BONUS", Gift, "economy"], ["HOME_SHOP", ui._glyph(ui.Glyph.CROWN), "design"],
 			["GAME_RATING", ui._glyph(ui.Glyph.RANK), "ranking"], ["SHELL_RULES", ui._glyph(ui.Glyph.BOOK), "rules"]]:
@@ -82,20 +115,23 @@ static func build(ui) -> void:
 	play_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var play: Button = ui._button(play_row, ui.tr("HOME_PLAY" if ui._room.is_empty() else "HOME_RETURN"), ui._quick_match)
 	play.name = "QuickPlay"
-	play.custom_minimum_size = Vector2(376, Design.action_height(ui))
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	play.custom_minimum_size.y = maxi(Design.action_height(ui), Design.LOBBY_CONTROL_HEIGHT)
 	Motion.pulse(play)
-	_caption(ui, play, Play, Palette.panel, 26 if ui._room.is_empty() else 21)
+	_caption(ui, play, ui._glyph(ui.Glyph.PLAY), Emerald.ink, 26 if ui._room.is_empty() else 21)
 	# The two fixed ends of the nine-patch must fit inside the button.
 	var radius := mini(ThemeKit.PLAY_RADIUS, floori(play.custom_minimum_size.y * 0.5))
 	for state in ["normal", "hover", "pressed"]:
-		play.add_theme_stylebox_override(state, ThemeKit.gradient_box(
-			Palette.accent if state != "pressed" else Palette.deep, Palette.deep, radius, 8, true))
+		play.add_theme_stylebox_override(state, ThemeKit.champagne(radius, state == "pressed"))
+	play.add_theme_stylebox_override("focus", ThemeKit.emerald_focus(radius))
 	if ui._room.is_empty():
 		var actions: HBoxContainer = ui._line(body)
 		var practice: Button = ui._selector(actions, ui.tr("PRACTICE"), ui.Glyph.BOT, false, ui._configure_practice)
 		practice.name = "Practice"
 		var cup: Button = ui._selector(actions, ui.tr("CUP_TITLE"), ui.Glyph.RANK, false, ui._show_page.bind("tournament"))
 		cup.name = "Tournament"
+		for action in [practice, cup]:
+			action.use_emerald()
 
 static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_size: int) -> void:
 	button.accessibility_name = button.text
@@ -106,8 +142,11 @@ static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_si
 	row.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	button.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.add_child(ui._icon(ui.IconContrast.tinted(texture, ink, false), Palette.panel, 26))
-	var label: Label = ui._label(row, button.accessibility_name, font_size, ink, ui._bold)
+	row.add_child(ui._icon(texture, ink, ThemeKit.SMALL_ICON))
+	var title := FontVariation.new()
+	title.base_font = ui.BrandFont
+	title.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): 670}
+	var label: Label = ui._label(row, button.accessibility_name, font_size, ink, title)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -116,25 +155,19 @@ static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, p
 	var button: Button = ui._button(row, "", ui._show_page.bind(page))
 	button.accessibility_name = ui.tr(key)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = 84
+	button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
+	button.add_theme_stylebox_override("focus", ThemeKit.emerald_focus())
 	for state in ["normal", "hover", "pressed"]:
-		button.add_theme_stylebox_override(state, ThemeKit.raised(Palette.tint if state == "pressed" else Palette.panel, ThemeKit.CARD_RADIUS))
+		var fill: Color = Color.TRANSPARENT if state == "normal" else Emerald.panel
+		button.add_theme_stylebox_override(state, ThemeKit.box(fill, ThemeKit.CONTROL_RADIUS))
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	var badge := PanelContainer.new()
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	badge.custom_minimum_size = Vector2.ONE * 44
-	badge.add_theme_stylebox_override("panel", ThemeKit.box(Palette.tint, ThemeKit.CHIP_RADIUS))
-	stack.add_child(badge)
-	var icon: TextureRect = ui._icon(texture, Palette.panel, 28)
-	if page == "ranking":
-		icon.texture = ui.IconContrast.tinted(texture, Palette.gold, false)
-	badge.add_child(icon)
-	var label: Label = ui._label(stack, ui.tr(key), Design.SHELL_META_SIZE, Palette.brand, ui._bold)
+	var icon: Texture2D = ui.IconContrast.tinted(texture, Emerald.text, true, Emerald.bg)
+	stack.add_child(ui._icon(icon, Color.WHITE, Design.SHELL_ICON_SIZE))
+	var label: Label = ui._label(stack, ui.tr(key), Design.SHELL_META_SIZE, Emerald.text, ui._bold)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF

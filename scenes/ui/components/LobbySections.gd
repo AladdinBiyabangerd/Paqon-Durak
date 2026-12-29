@@ -4,6 +4,8 @@ const Deck = preload("res://scripts/deck.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
+const E = ThemeKit.Emerald
+const Cup = preload("res://assets/lobby/cup.png")
 const Design = preload("res://scripts/table_theme.gd")
 
 static func banner(ui, title: String, body: String, picture: int, big := false) -> VBoxContainer:
@@ -36,23 +38,21 @@ static func spotlight(ui, picture: int, limit: int) -> void:
 		art.position = (center.size - art.size) * 0.5)
 
 static func rules(ui) -> void:
-	banner(ui, "GAME_RULE_GOAL", "GAME_RULE_INTRO", Art.BOOK)
-	ui._body.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	for pair in [["ATTACK", ui.Glyph.THROW, "RULES_LEAD"], ["DEFEND", ui.Glyph.CARDS, "RULES_COVER"],
-			["PASS", ui.Glyph.EXIT, "GAME_RULE_PASS"], ["TAKE", ui.Glyph.ADJACENT, "GAME_RULE_TAKE"]]:
-		var panel := ui._card(ui._body) as VBoxContainer
-		var row := ui._line(panel) as HBoxContainer
-		ui._badge(row, ui._glyph(pair[1]), Palette.tint, ThemeKit.SMALL_ICON, Design.ACTION_PADDING * 2)
+	var goal: VBoxContainer = ui._card(ui._body)
+	ui._label(goal, ui.tr("GAME_RULE_GOAL"), Design.SHELL_SECTION_SIZE, E.accent, ui.BrandFont)
+	ui._label(goal, ui.tr("GAME_RULE_INTRO"), Design.SHELL_BODY_SIZE, E.text)
+	var panel: VBoxContainer = ui._card(ui._body)
+	for pair in [["ATTACK", "RULES_LEAD"], ["DEFEND", "RULES_COVER"],
+			["PASS", "GAME_RULE_PASS"], ["TAKE", "GAME_RULE_TAKE"]]:
 		var body := VBoxContainer.new()
-		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(body)
-		ui._label(body, ui.tr(pair[0]), Design.SHELL_BODY_SIZE, Palette.brand, ui._bold)
-		ui._label(body, ui.tr(pair[2]), Design.SHELL_BODY_SIZE)
+		panel.add_child(body)
+		ui._label(body, ui.tr(pair[0]), Design.SHELL_SECTION_SIZE, E.accent, ui.BrandFont)
+		ui._label(body, ui.tr(pair[1]), Design.SHELL_BODY_SIZE, E.text)
 		if pair[0] == "ATTACK":
 			var example := ui._line(panel) as HBoxContainer
 			example.alignment = BoxContainer.ALIGNMENT_CENTER
 			_example(example, ["7♠", "9♠"])
-			var hint := ui._label(example, ui.tr("RULES_MATCH"), Design.SHELL_META_SIZE, Palette.deep, ui._bold) as Label
+			var hint := ui._label(example, ui.tr("RULES_MATCH"), Design.SHELL_META_SIZE, E.accent, ui._bold) as Label
 			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,51 +104,85 @@ static func seats(ui, room: Dictionary) -> int:
 	ui._single_line(heading, "%d / %d" % [count, room.occupied.size()], Palette.deep)
 	return count
 
+static func center_message(ui, message: String, hint := "") -> void:
+	var column := VBoxContainer.new()
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	ui._body.add_child(column)
+	var title: Label = ui._label(column, message, Design.SHELL_TITLE_SIZE, E.text, ui.BrandFont)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not hint.is_empty():
+		ui._label(column, hint).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
 static func ranks(ui, entries: Array) -> void:
-	var first := 0
-	if ui.page == "ranking":
-		if entries.is_empty():
-			banner(ui, "ECONOMY_EMPTY", "RANK_START", Art.CROWN)
-		else:
-			_leader(ui, entries[0])
-			first = 1
 	if entries.is_empty():
 		if ui.page == "ranking":
+			center_message(ui, ui.tr("ECONOMY_EMPTY"), ui.tr("RANK_START"))
 			ui._footer.get_parent().show()
 			var play := ui._button(ui._footer, ui.tr("PLAY_NOW"), ui._quick_match, true) as Button
-			ui._set_icon(play, ui._glyph(ui.Glyph.PLAY), ThemeKit.SMALL_ICON, Palette.panel)
+			ui._set_icon(play, ui._glyph(ui.Glyph.PLAY), ThemeKit.SMALL_ICON, E.ink)
 		else:
 			ui._label(ui._body, ui.tr("ECONOMY_EMPTY")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return
-	if entries.size() == first:
-		return
+	if ui.page == "ranking":
+		_leader(ui, entries[0])
 	var list := ui._card(ui._body) as VBoxContainer
-	for i in range(first, entries.size()):
-		var row := ui._line(list) as HBoxContainer
-		row.custom_minimum_size.y = ThemeKit.BADGE_SIZE
-		ui._stat(row, str(i + 1), ui.Glyph.RANK, Palette.gold_tint if i == 0 else Palette.tint,
-			Palette.gold_ink if i == 0 else Palette.deep)
-		row.add_child(ui._icon(Art.portrait(i + 1), Color.WHITE, 44))
-		var label := ui._single_line(row, str(entries[i].name), Palette.brand) as Label
-		label.add_theme_font_override("font", ui._bold)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		ui._single_line(row, ui.tr("ECONOMY_WINS") % int(entries[i].wins), Palette.deep)
+	for i in entries.size():
+		_rank_row(ui, list, entries[i], i + 1)
+
+static func _rank_row(ui, list: VBoxContainer, entry: Dictionary, place: int) -> void:
+	var row: HBoxContainer = ui._line(list)
+	if place > 1:
+		row.draw.connect(func():
+			var y := -floorf(Design.LOBBY_GAP * 0.5)
+			row.draw_line(Vector2(0, y), Vector2(row.size.x, y), E.edge))
+	var position: Label = ui._single_line(row, str(place), E.accent)
+	position.custom_minimum_size.x = Design.SHELL_SECTION_SIZE
+	position.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	position.add_theme_font_override("font", ui._bold)
+	var portrait: TextureRect = ui._icon(Art.portrait(place), Color.WHITE, ThemeKit.MIN_TOUCH_DP)
+	row.add_child(portrait)
+	portrait.draw.connect(func():
+		portrait.draw_arc(portrait.size * 0.5, portrait.size.x * 0.5, 0, TAU, 64, E.gold, 2, true))
+	var label := ui._single_line(row, str(entry.name), E.text) as Label
+	label.add_theme_font_override("font", ui._bold)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ui._single_line(row, ui.tr("ECONOMY_WINS") % int(entry.wins), E.text)
 
 static func _leader(ui, entry: Dictionary) -> void:
-	var card := ui._card(ui._body) as VBoxContainer
-	var panel := card.get_parent() as PanelContainer
-	panel.add_theme_stylebox_override("panel", ThemeKit.gradient_box(
-		Palette.panel, Palette.gold_tint, ThemeKit.CARD_RADIUS, Design.LOBBY_PADDING, false, true))
-	card.add_child(Art.illustration(Art.CROWN, 104))
-	var portrait := ui._icon(Art.portrait(1), Color.WHITE, 84) as TextureRect
-	card.add_child(portrait)
-	var title := ui._single_line(card, str(entry.name), Palette.brand) as Label
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	title.add_theme_font_override("font", ui._bold)
-	title.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
-	var score := ui._line(card) as HBoxContainer
+	var hero := Control.new()
+	hero.custom_minimum_size.y = Design.SHELL_HERO_HEIGHT
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui._body.add_child(hero)
+	hero.draw.connect(func():
+		var rect := Rect2(Vector2.ZERO, hero.size).grow_individual(Design.LOBBY_PADDING, 0, Design.LOBBY_PADDING, 0)
+		var source := Vector2(Cup.get_width(), Cup.get_width() * rect.size.y / rect.size.x)
+		hero.draw_texture_rect_region(Cup, rect, Rect2(0, 160, source.x, source.y)))
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(E.bg, 0), E.bg])
+	var fade := ThemeKit.backdrop(gradient)
+	hero.add_child(fade)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	fade.offset_top = -Design.SHELL_NAV_HEIGHT
+	fade.offset_left = -Design.LOBBY_PADDING
+	fade.offset_right = Design.LOBBY_PADDING
+	var score := HBoxContainer.new()
+	hero.add_child(score)
+	score.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	score.offset_top = -ThemeKit.MIN_TOUCH_DP
 	score.alignment = BoxContainer.ALIGNMENT_CENTER
-	ui._stat(score, "1", ui.Glyph.RANK, Palette.panel, Palette.gold_ink)
-	ui._single_line(score, ui.tr("ECONOMY_WINS") % int(entry.wins), Palette.gold_ink)
+	var player: Label = ui._single_line(score, str(entry.name), E.text)
+	player.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var wins: Label = ui._single_line(score, " · " + ui.tr("ECONOMY_WINS") % int(entry.wins), E.text)
+	for label in [player, wins]:
+		label.add_theme_font_override("font", ui.BrandFont)
+		label.add_theme_font_size_override("font_size", Design.SHELL_TITLE_SIZE)
+		label.add_theme_color_override("font_shadow_color", E.bg)
+	var width: float = ui.BrandFont.get_string_size(player.text, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_TITLE_SIZE).x
+	var fit := func():
+		var available := score.size.x - wins.get_combined_minimum_size().x - score.get_theme_constant("separation")
+		player.custom_minimum_size.x = clampf(ceilf(width), 0, maxf(available, 0))
+	score.resized.connect(fit)
+	fit.call()

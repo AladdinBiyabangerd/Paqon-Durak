@@ -14,8 +14,8 @@ var design_height := Design.HEIGHT
 var last_usable := Vector2.ZERO
 
 func _ready() -> void:
-	background.color = Design.PALETTE.bg
-	var lobby_background := LobbyTheme.backdrop()
+	background.color = LobbyTheme.Emerald.bg
+	var lobby_background := LobbyTheme.backdrop(board.lobby.backdrop_gradient)
 	lobby_background.z_index = board.lobby.z_index - 1
 	add_child(lobby_background)
 	move_child(lobby_background, background.get_index() + 1)
@@ -30,13 +30,22 @@ func _ready() -> void:
 				safe_override = Vector4i(values[0].to_int(), values[1].to_int(),
 					values[2].to_int(), values[3].to_int())
 	resized.connect(_fit_safe_area)
+	get_window().size_changed.connect(_refresh_display)
+	get_window().dpi_changed.connect(_refresh_display)
+	get_window().focus_entered.connect(_refresh_display)
 	stage.resized.connect(_fit_board)
 	_fit_safe_area()
 	_fit_board()
 
-func _process(_delta: float) -> void:
-	if OS.has_feature("mobile"):
-		_fit_safe_area()
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		_refresh_display.call_deferred()
+
+func _refresh_display() -> void:
+	if not is_inside_tree():
+		return
+	_fit_safe_area()
+	board.lobby.apply_fps_profile()
 
 func _fit_safe_area() -> void:
 	var next := Vector4i(

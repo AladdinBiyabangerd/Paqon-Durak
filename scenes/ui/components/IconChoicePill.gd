@@ -12,6 +12,19 @@ var stacked := false
 var selected_icon: Texture2D
 var regular_icon: Texture2D
 var preserve_icon_color := false
+var emerald := false
+var champagne := false
+
+func use_champagne() -> void:
+	champagne = true
+	glyph.texture = IconContrast.tinted(regular_icon, LobbyTheme.Emerald.ink, false)
+	surface.queue_redraw()
+
+func use_emerald() -> void:
+	emerald = true
+	add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
+	glyph.texture = IconContrast.tinted(regular_icon, LobbyTheme.Emerald.text, true, LobbyTheme.Emerald.bg)
+	surface.queue_redraw()
 
 func _ready() -> void:
 	text = ""
@@ -84,6 +97,20 @@ func _fit_caption() -> void:
 	caption.custom_minimum_size.x = width if wrap else 0
 
 func _draw_surface() -> void:
+	if emerald:
+		var ink: Color = LobbyTheme.Emerald.ink if champagne else LobbyTheme.Emerald.text
+		caption.add_theme_color_override("font_color", LobbyTheme.Emerald.muted if disabled else ink)
+		glyph.modulate.a = 0.6 if disabled else 1.0
+		var style: StyleBox = LobbyTheme.emerald_surface(button_pressed and not disabled)
+		if disabled:
+			style = LobbyTheme.box(LobbyTheme.Emerald.bg, LobbyTheme.CONTROL_RADIUS)
+			style.set_border_width_all(1)
+			style.border_color = LobbyTheme.Emerald.edge
+		elif champagne:
+			style = LobbyTheme.champagne(LobbyTheme.CONTROL_RADIUS, button_pressed)
+		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
+		surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(ink, 0.12), 1.0, true)
+		return
 	var fill: Color = LobbyTheme.Palette.option
 	if disabled:
 		fill = LobbyTheme.Palette.chrome

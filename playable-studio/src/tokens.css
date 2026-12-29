@@ -1,0 +1,8 @@
+:root {
+  --ink:#0F172A; --red:#9c323e; --paper:#fff; --edge:#DCE2EC;
+  --accent:#4F46E5; --bright:#6366F1; --deep:#4338CA; --bevel:#312E81;
+  --tint:#EEF2FF; --cream:#F7F4EE; --shade:#EDE8DE;
+  --wood:#80684A; --rim:#D6C29F;
+  --shadow:0 4px 8px #0f172a30;
+  --radius:16px; --gap:8px; --touch:48px;
+}

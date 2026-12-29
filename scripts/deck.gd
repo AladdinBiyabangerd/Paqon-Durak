@@ -13,8 +13,8 @@ const COURT_ART := {
 const SIZE := Vector2(68, 98)
 const SURFACE_BOUNDS := Rect2(Vector2(-42, -56), Vector2(84, 116))
 const SURFACE_RADIUS := 8.0
-static var paper_surface: ImageTexture
-static var back_surface: ImageTexture
+const PAPER_SURFACE = preload("res://assets/performance/paper.png")
+const BACK_SURFACE = preload("res://assets/performance/back.png")
 static var suit_textures := {}
 
 static func box(color: Color, radius: int) -> StyleBoxFlat:
@@ -100,45 +100,10 @@ static func _draw_tucked_card(board: Node2D, card: String, at: Vector2,
 	draw_suit(board, suit, edge + Vector2(rank_width / 2.0 + 5, -1), 13, ink)
 	board.draw_set_transform(Vector2.ZERO)
 
-static func prepare_surfaces() -> void:
-	if paper_surface != null:
-		return
-	paper_surface = _make_surface(Design.PAPER, Design.PAPER_SHADE, Design.PAPER_EDGE)
-	back_surface = _make_surface(Design.CARD_BACK_LIGHT, Design.CARD_BACK_SHADE, Design.CARD_BACK_LINE)
-
-static func _make_surface(light: Color, shade: Color, bevel: Color) -> ImageTexture:
-	var dimensions := Vector2i(SURFACE_BOUNDS.size * Design.ART_DENSITY)
-	var image := Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_RGBA8)
-	for y in dimensions.y:
-		for x in dimensions.x:
-			var ratio := (Vector2(x, y) + Vector2(0.5, 0.5)) / Vector2(dimensions)
-			var at := SURFACE_BOUNDS.position + ratio * SURFACE_BOUNDS.size
-			var dist := _rounded_distance(at)
-			var depth := _rounded_distance(at - Vector2(0, 2.2))
-			var shadow := _rounded_distance(at - Vector2(1.0, 3.0))
-			var pixel := Color(Design.SHADOW, 0.32 * (1.0 - smoothstep(-1.0, 4.0, shadow)))
-			pixel = pixel.blend(Color(Design.CARD_EDGE_DEPTH, 1.0 - smoothstep(-0.45, 0.45, depth)))
-			var tone := clampf(ratio.y * 0.83 + ratio.x * 0.17, 0.0, 1.0)
-			var surface := light.lerp(shade, tone)
-			var grain := sin(float(x * 31 + y * 43)) * cos(float(x * 17 - y * 13))
-			surface *= 1.0 + grain * 0.012
-			surface.a = 1.0
-			var near_edge := smoothstep(-2.3, -0.3, dist)
-			var rim := light.lerp(bevel, smoothstep(0.20, 0.85, tone))
-			surface = surface.lerp(rim, near_edge)
-			pixel = pixel.blend(Color(surface, 1.0 - smoothstep(-0.25, 0.25, dist)))
-			image.set_pixel(x, y, pixel)
-	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
-
-static func _rounded_distance(at: Vector2) -> float:
-	var corner := at.abs() - SIZE / 2.0 + Vector2.ONE * SURFACE_RADIUS
-	return corner.max(Vector2.ZERO).length() + minf(maxf(corner.x, corner.y), 0.0) - SURFACE_RADIUS
-
 static func _draw_frame(board: Node2D, face: Color, highlight: Color) -> void:
 	if highlight.a > 0.0:
 		board.draw_style_box(box(highlight, 10), Rect2(-SIZE / 2, SIZE).grow(2))
-	board.draw_texture_rect(back_surface if face == Design.CARD_BACK else paper_surface, SURFACE_BOUNDS, false)
+	board.draw_texture_rect(BACK_SURFACE if face == Design.CARD_BACK else PAPER_SURFACE, SURFACE_BOUNDS, false)
 	if face == Design.CARD_BACK:
 		var key := MemberStyle.choice("back")
 		if MemberStyle.DESIGNS.has(key):

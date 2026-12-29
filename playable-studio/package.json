@@ -1,0 +1,16 @@
+{
+  "name": "playable-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "check": "node scripts/check-bundle.mjs",
+    "test": "node scripts/test-playable.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

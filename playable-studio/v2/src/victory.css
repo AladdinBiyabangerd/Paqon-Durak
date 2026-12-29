@@ -1,0 +1,58 @@
+#finish {
+  position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; justify-content:center; align-items:center;
+  background:radial-gradient(ellipse at center,#ffffffed 5%,#eef2ffd9 58%,#e0e7ffb5);
+  backdrop-filter:blur(4px); padding-top:6vh; gap:2.5vh; animation:appear .22s .48s backwards;
+}
+.won .portrait { animation:pop .4s }
+.won #reaction { background:var(--gold-tint); color:var(--gold-ink); rotate:5deg }
+.won .backs i:last-child { display:none }
+.prize,.store,#cta { position:relative; z-index:1 }
+.prize { display:grid; justify-items:center; gap:1vh; animation:pop .42s .54s backwards }
+.prize i {
+  background-image:url(../assets/cup.png); height:min(25vh,56vw,220px); width:100%;
+  filter:drop-shadow(0 6px 4px #78450a38)
+}
+h2 { font-size:clamp(23px,6.5vw,27px); margin:0; color:var(--bevel); font-weight:1000; letter-spacing:-.5px }
+.reward {
+  color:var(--gold-ink); border:2px solid var(--gold); background:var(--gold-tint); border-radius:24px;
+  padding:5px 16px 5px 40px; position:relative; font-size:18px; font-variant-numeric:tabular-nums
+}
+.reward:before { content:""; position:absolute; left:0; top:50%; transform:translateY(-50%); width:42px; height:42px; background:center/contain url(../assets/chip.png) }
+.store { display:flex; gap:12px; align-items:center; margin-top:1vh }
+.store i { background-image:url(../assets/paqon-icon.png); width:56px; height:56px; box-shadow:var(--shadow) }
+.store strong,.store span { display:block }
+.store strong { font-weight:900; font-size:21px }
+.store span { font-size:16px; color:var(--bevel) }
+#cta { min-width:min(70vw,320px); font-weight:900; animation:pulse 1.4s 1.2s 3 }
+.confetti,.coin { position:absolute; top:-6%; pointer-events:none }
+.confetti { width:8px; height:15px; background:var(--bright) }
+.confetti:nth-child(3n) { background:var(--gold) }
+.confetti:nth-child(3n+1) { background:var(--red) }
+.coin { width:44px; height:44px; background-image:url(../assets/chip.png) }
+@keyframes appear { from { opacity:0 } }
+@keyframes pulse { 50% { box-shadow:0 4px var(--bevel),inset 0 2px var(--bright),0 0 0 7px #4f46e529 } }
+@media (max-height:430px), (min-aspect-ratio:1/1) {
+  #finish { display:grid; grid-template:1fr 1fr / 45% 55%; padding:54px 4px 8px; justify-items:center; gap:0 }
+  .prize { grid-row:1/3 }
+  .prize i { height:min(36vh,25vw) }
+  .store { align-self:end; margin:0; gap:6px }
+  #cta { min-width:min(47vw,280px) }
+}
+@media (max-width:600px) and (max-height:430px) {
+  h2 { font-size:17px }
+  .store strong { font-size:15px }
+  .store span { font-size:13px }
+  .store i { width:36px; height:36px }
+  .reward { font-size:14px; padding:4px 10px 4px 34px }
+  .reward:before { width:34px; height:34px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #finish { animation:appear .22s .48s backwards, reveal .48s step-end }
+  @keyframes reveal { from { visibility:hidden } to { visibility:visible } }
+}
+@media (max-height:430px) {
+  .coin { width:22px; height:22px }
+  .confetti { width:5px; height:9px }
+  .coin,.confetti { opacity:.55 }
+  .store,.prize h2 { background:var(--glass); border-radius:8px; box-shadow:0 0 8px 4px var(--glass) }
+}

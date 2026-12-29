@@ -12,6 +12,11 @@ signal cup_command(action: String, slots: Array)
 const Design = preload("res://scripts/table_theme.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Palette = LobbyTheme.Palette
+const Emerald = LobbyTheme.Emerald
+const EMERALD_PAGES := ["tournament", "design", "economy", "ranking", "account", "friends", "rules"]
+const TableStyle = preload("res://scenes/ui/components/TableLobbyStyle.gd")
+const ChipIcon = preload("res://assets/lobby/chip.png")
+const GemIcon = preload("res://assets/lobby/gem.png")
 const InterfaceIcons = preload("res://assets/lobby/interface.svg")
 const GameIcons = preload("res://assets/lobby/game-icons.svg")
 const BrandFont = preload("res://assets/Fraunces.ttf")
@@ -61,12 +66,22 @@ var pages := preload("res://scenes/ui/components/MemberPages.gd").new()
 var rewards := preload("res://scripts/rewarded_ads.gd").new()
 var _profile_uid := ""
 var _checking_reward := false
+signal resumed_play
+signal fps_changed
+var fps_profile := 60
+var _background := false
+var _fullscreen := false
+var _suspended := false
+var _previous_mute := false
+var _previous_pause := false
+var _previous_render := true
 var _entry_tiers: Array = Fees
 var _chip_balance := -1
 var _diamond_balance := -1
 var _tables: Array = []
 var _auto_fill := false
-var _next_tables_ms := 0
+var _tables_timer := Timer.new()
+var _keyboard_timer := Timer.new()
 var _loading := false
 var _data_error := ""
 var _room_error := ""
@@ -77,6 +92,12 @@ var profile_page := preload("res://scenes/ui/components/ProfilePage.gd").new()
 var _nickname := ""
 var _layout := VBoxContainer.new()
 var _header := HBoxContainer.new()
+var backdrop_gradient := Gradient.new()
+var _emerald := false
+var _wallet := PanelContainer.new()
+var _amounts := BoxContainer.new()
+var _chip_icon: TextureRect
+var _gem_icon: TextureRect
 var _keyboard_settings := false
 var settings_page := preload("res://scenes/ui/components/SettingsPage.gd").new()
 var motion_preference := false
@@ -105,6 +126,16 @@ var _code_error: Label
 var _waiting := ""
 
 func _ready() -> void:
+	set_process(false)
+	add_child(_tables_timer)
+	_tables_timer.one_shot = true
+	_tables_timer.timeout.connect(_refresh_open_tables)
+	add_child(_keyboard_timer)
+	_keyboard_timer.wait_time = 0.1
+	_keyboard_timer.timeout.connect(_check_keyboard)
+	visibility_changed.connect(_sync_polling)
+	if OS.has_feature("mobile"):
+		get_viewport().gui_focus_changed.connect(_focus_changed)
 	add_child(feedback)
 	add_child(portrait)
 	add_child(members)
@@ -112,9 +143,12 @@ func _ready() -> void:
 	members.refresh_profile.connect(_member_refresh)
 	add_child(rewards)
 	rewards.changed.connect(_reward_changed)
+	rewards.fullscreen.connect(_ad_visibility)
+	visibility_changed.connect(_sync_ad_placement)
 	rewards.refresh_requested.connect(_refresh_reward)
 	Motion.refresh_system()
 	_load_preferences()
+	apply_fps_profile()
 	_bold = LobbyTheme.embolden(ThemeDB.fallback_font)
 	theme = _make_theme()
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -149,33 +183,88 @@ func _ready() -> void:
 	settings_page.setup(self)
 	_fit_width()
 	select_tab(Tab.PROFILE, false)
+	_sync_ad_placement.call_deferred()
+
+func _sync_ad_placement() -> void:
+	if not is_node_ready():
+		return
+	var eligible := is_visible_in_tree() and not _suspended and not settings_page.opened and _room.is_empty() and _waiting.is_empty()
+	rewards.set_eligible(eligible and (page == "economy" or (page.is_empty() and tab == Tab.PROFILE)))
+
+func _ad_visibility(active: bool) -> void:
+	_fullscreen = active
+	_sync_suspension()
+
+func _sync_suspension() -> void:
+	var suspend := _background or _fullscreen
+	if suspend == _suspended:
+		return
+	_suspended = suspend
+	if suspend:
+		_previous_mute = AudioServer.is_bus_mute(0)
+		_previous_pause = get_tree().paused
+		_previous_render = RenderingServer.is_render_loop_enabled()
+		AudioServer.set_bus_mute(0, true)
+		get_tree().paused = true
+		RenderingServer.set_render_loop_enabled(false)
+	else:
+		AudioServer.set_bus_mute(0, _previous_mute)
+		get_tree().paused = _previous_pause
+		RenderingServer.set_render_loop_enabled(_previous_render)
+		apply_fps_profile()
+		resumed_play.emit()
+	_sync_polling()
+	_sync_ad_placement()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_RESUMED:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_background = true
+		_sync_suspension()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_background = false
+		_sync_suspension()
 		Motion.refresh_system()
 		if settings_page.opened and settings_page.showing_notices:
 			members.sync_notices()
 
-func _refresh_open_tables() -> void:
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused and _body.is_ancestor_of(focused):
+func _sync_polling() -> void:
+	if not is_node_ready():
 		return
-	if is_visible_in_tree() and not settings_page.opened \
-			and not _loading and _waiting.is_empty() and _expanded_filter.is_empty() \
-			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		_next_tables_ms = Time.get_ticks_msec() + 5000
-		_loading = true
-		data_requested.emit("tables")
+	if _auto_fill and _can_refresh_tables():
+		if _tables_timer.is_stopped():
+			_tables_timer.start(5.0)
+	else:
+		_tables_timer.stop()
+	if OS.has_feature("mobile"):
+		_check_keyboard.call_deferred()
 
-func _process(_delta: float) -> void:
-	if _auto_fill and tab == Tab.OPEN and Time.get_ticks_msec() >= _next_tables_ms:
-		_refresh_open_tables()
-	if not OS.has_feature("mobile"):
+func _can_refresh_tables() -> bool:
+	return is_visible_in_tree() and not _suspended and tab == Tab.OPEN and not settings_page.opened and _waiting.is_empty()
+
+func _refresh_open_tables() -> void:
+	if not _auto_fill or not _can_refresh_tables():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if (focused and _body.is_ancestor_of(focused)) or _loading or not _expanded_filter.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_tables_timer.start(0.5)
+		return
+	_loading = true
+	data_requested.emit("tables")
+
+func _focus_changed(_control: Control) -> void:
+	_check_keyboard.call_deferred()
+
+func _check_keyboard() -> void:
+	if not is_inside_tree():
 		return
 	var field := get_viewport().gui_get_focus_owner() as LineEdit
-	if not is_visible_in_tree() or not field or not _body.is_ancestor_of(field):
+	if _suspended or not is_visible_in_tree() or not field or not _body.is_ancestor_of(field):
+		_keyboard_timer.stop()
 		_fit_keyboard(null, 0)
 		return
+	# IME height can change asynchronously after focus, including when dismissed by Back.
+	if _keyboard_timer.is_stopped():
+		_keyboard_timer.start()
 	var keyboard := DisplayServer.virtual_keyboard_get_height()
 	# The lobby uses canvas units. Android reports IME height in window pixels.
 	var transform := get_window().get_stretch_transform() * _scroll.get_global_transform_with_canvas()
@@ -337,7 +426,7 @@ func accept_data(view: Dictionary) -> void:
 			_filters.entry = -1
 	if view.has("tables"):
 		_auto_fill = view.get("auto_fill", false)
-		_next_tables_ms = Time.get_ticks_msec() + 5000
+		_tables_timer.stop()
 		_tables = view.tables
 	else:
 		_diamond_balance = int(view.get("diamonds", -1))
@@ -382,30 +471,26 @@ func _fit_width() -> void:
 	for side in ["top", "bottom"]:
 		var padding := LobbyTheme.CONTROL_PADDING if tab == Tab.CREATE else Design.LOBBY_PADDING
 		_content.add_theme_constant_override("margin_" + side, padding + (_keyboard_overlap if side == "bottom" else 0))
+	var bar_inset := inset - Design.LOBBY_PADDING + LobbyTheme.CONTROL_PADDING if _emerald else inset
 	for bar in _bar_insets:
 		var surface := bar.get_theme_stylebox("panel")
-		surface.set_content_margin(SIDE_LEFT, inset)
-		surface.set_content_margin(SIDE_RIGHT, inset)
-	_fit_balance(width - 2 * inset)
+		var side := inset if bar in [_footer.get_parent(), _pinned_code.get_parent()] else bar_inset
+		surface.set_content_margin(SIDE_LEFT, side)
+		surface.set_content_margin(SIDE_RIGHT, side)
+	_fit_balance(width - 2 * bar_inset)
 
 func _build_header() -> void:
-	_header.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING * 2)
 	var avatar := _button(_header, "", _show_page.bind("account"))
 	_set_icon(avatar, Art.portrait(0), 46)
 	avatar.custom_minimum_size.x = Design.LOBBY_CONTROL_HEIGHT
 	avatar.accessibility_name = tr("ACCOUNT")
 	AvatarRim.attach(avatar, 23)
-	for state in ["normal", "hover", "pressed"]:
-		var frame := LobbyTheme.card()
-		frame.set_corner_radius_all(LobbyTheme.CHIP_RADIUS)
-		frame.bg_color = Palette.tint if state != "normal" else Palette.panel
-		for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-			frame.set_content_margin(side, LobbyTheme.CONTROL_PADDING)
-		avatar.add_theme_stylebox_override(state, frame)
+	avatar.draw.connect(func():
+		if _emerald and Style.choice("frame").is_empty():
+			avatar.draw_arc(avatar.size * 0.5, 23, 0, TAU, 64, Emerald.gold, 1.5, true))
 	_header.add_child(_name)
 	Motion.bind_button(_name)
 	_name.flat = true
-	_name.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_name.custom_minimum_size.x = Design.TOUCH
 	_name.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
 	_name.add_theme_font_override("font", _bold)
@@ -420,34 +505,25 @@ func _build_header() -> void:
 	settings.gui_input.connect(func(event: InputEvent):
 		if event.is_pressed():
 			_keyboard_settings = event is InputEventKey or event is InputEventJoypadButton)
-	var ring := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CHIP_RADIUS)
-	ring.set_border_width_all(2)
-	ring.border_color = Palette.accent
-	settings.add_theme_stylebox_override("focus", ring)
 	settings.accessibility_name = tr("SHELL_SETTINGS")
 	settings.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 	settings.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_set_icon(settings, _glyph(Glyph.GEAR), 26)
-	settings.add_theme_stylebox_override("normal", LobbyTheme.raised(Palette.panel, 24))
-	_update_header()
 
 func _build_wallet() -> void:
-	var pill := PanelContainer.new()
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var surface := LobbyTheme.raised(Palette.panel, LobbyTheme.CHIP_RADIUS, 0)
-	surface.set_content_margin(SIDE_LEFT, LobbyTheme.BAR_PADDING)
-	pill.add_theme_stylebox_override("panel", surface)
-	_header.add_child(pill)
-	var row := _line(pill)
+	_wallet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_header.add_child(_wallet)
+	var row := _line(_wallet)
 	row.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
-	var amounts := VBoxContainer.new()
-	amounts.add_theme_constant_override("separation", 0)
-	amounts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(amounts)
+	_amounts.vertical = true
+	_amounts.add_theme_constant_override("separation", 0)
+	_amounts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_amounts)
+	_chip_icon = _icon(_glyph(Glyph.COIN), Color.WHITE, LobbyTheme.SMALL_ICON)
+	_gem_icon = _icon(_glyph(Glyph.ALMAZ), Color.WHITE, LobbyTheme.SMALL_ICON)
 	for label: Label in [_balance, _gems]:
-		var line := _line(amounts)
+		var line := _line(_amounts)
 		line.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
-		line.add_child(_icon(_glyph(Glyph.COIN if label == _balance else Glyph.ALMAZ), Palette.panel, LobbyTheme.SMALL_ICON))
+		line.add_child(_chip_icon if label == _balance else _gem_icon)
 		label.add_theme_font_override("font", _bold)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line.add_child(label)
@@ -455,11 +531,73 @@ func _build_wallet() -> void:
 	plus.name = "BuyChips"
 	plus.tooltip_text = tr("SHOP_PACKS")
 	plus.accessibility_name = tr("SHOP_PACKS")
-	_set_icon(plus, _glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON, Palette.panel)
+
+# Keep the waiting screen's existing margins, bevels and touch geometry.
+func _waiting_surface(surface: StyleBoxFlat, fill: Color = Emerald.panel) -> StyleBoxFlat:
+	surface.bg_color = fill
+	surface.border_color = Emerald.edge
+	surface.shadow_color = Emerald.shadow
+	return surface
+
+func _waiting_button(button: Button, states: Array) -> void:
+	for state in states:
+		var skin := theme.get_stylebox(state, "Button").duplicate() as StyleBoxFlat
+		skin.bg_color = Emerald.panel if state == "normal" else Emerald.selected
+		button.add_theme_stylebox_override(state, skin)
+
+func _style_header() -> void:
+	_header.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING * (1 if _emerald else 2))
+	var avatar: Button = _header.get_child(0)
+	var settings: Button = _header.get_node("Settings")
+	var ring := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CHIP_RADIUS)
+	ring.set_border_width_all(2)
+	ring.border_color = Emerald.rim
+	_set_icon(settings, _glyph(Glyph.GEAR), 26)
+	settings.icon = IconContrast.tinted(settings.icon, Emerald.text, true, Emerald.bg)
+	for button in [avatar, settings, _name]:
+		button.add_theme_stylebox_override("focus", ring)
+		if _emerald:
+			for state in ["normal", "hover", "pressed"]:
+				var fill: Color = Color.TRANSPARENT if state == "normal" else Emerald.panel
+				button.add_theme_stylebox_override(state, LobbyTheme.box(fill, LobbyTheme.CHIP_RADIUS))
+		else:
+			_waiting_button(button, ["hover", "pressed"])
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_name.add_theme_color_override(state, Emerald.text)
+	if not _emerald:
+		settings.add_theme_stylebox_override("normal", _waiting_surface(LobbyTheme.raised(Emerald.panel, 24)))
+		_name.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		_style_avatar(avatar)
+	_style_wallet()
+	_update_header()
+
+func _style_avatar(avatar: Button) -> void:
 	for state in ["normal", "hover", "pressed"]:
-		var disc := LobbyTheme.gradient_box(Palette.accent, Palette.deep if state == "normal" else Palette.bevel,
-			LobbyTheme.SMALL_ICON, LobbyTheme.CONTROL_PADDING, true)
+		var frame := _waiting_surface(LobbyTheme.card(), Emerald.panel if state == "normal" else Emerald.selected)
+		frame.set_corner_radius_all(LobbyTheme.CHIP_RADIUS)
+		for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+			frame.set_content_margin(side, LobbyTheme.CONTROL_PADDING)
+		avatar.add_theme_stylebox_override(state, frame)
+
+func _style_wallet() -> void:
+	var surface := _waiting_surface(LobbyTheme.raised(Emerald.panel, LobbyTheme.CHIP_RADIUS, 0))
+	surface.set_content_margin(SIDE_LEFT, LobbyTheme.BAR_PADDING)
+	_wallet.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if _emerald else surface)
+	_chip_icon.texture = ChipIcon if _emerald else _glyph(Glyph.COIN)
+	_gem_icon.texture = GemIcon if _emerald else IconContrast.tinted(_glyph(Glyph.ALMAZ), Emerald.text, true, Emerald.gold)
+	var plus: Button = _wallet.find_child("BuyChips", true, false)
+	_set_icon(plus, _glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON, Emerald.rim if _emerald else Emerald.ink)
+	plus.add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
+	for state in ["normal", "hover", "pressed"]:
 		# Inset the visible disc while keeping the full touch target.
+		if _emerald:
+			var add := LobbyTheme.emerald_surface(state == "pressed")
+			add.set_expand_margin_all(-Design.LOBBY_PADDING)
+			add.set_corner_radius_all(LobbyTheme.CHIP_RADIUS)
+			plus.add_theme_stylebox_override(state, add)
+			continue
+		var disc := LobbyTheme.gradient_box(Emerald.rim, Emerald.gold if state == "normal" else Emerald.accent,
+			LobbyTheme.SMALL_ICON, LobbyTheme.CONTROL_PADDING, true, true)
 		disc.set_expand_margin_all(-LobbyTheme.CONTROL_PADDING * 2)
 		plus.add_theme_stylebox_override(state, disc)
 
@@ -471,27 +609,40 @@ func _update_header() -> void:
 		var avatar := _header.get_child(0) as Button
 		if not avatar.has_meta("portrait") or avatar.get_meta("portrait") != face:
 			avatar.set_meta("portrait", face)
-			avatar.icon = _sized_texture(face, 46)
+			avatar.add_theme_constant_override("icon_max_width", 46)
+			avatar.icon = face
 	_name.tooltip_text = _nickname
 	_name.text = _nickname.trim_prefix("Paqon_") if not _nickname.is_empty() else tr("SHELL_GUEST")
 	if not display.is_empty():
 		_name.text = display
 		_name.tooltip_text = display
 	if Style.vip():
-		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Palette.deep)
+		_set_icon(_name, _glyph(Glyph.CROWN), LobbyTheme.SMALL_ICON, Emerald.gold)
 	else:
 		_name.icon = null
-	_gems.add_theme_color_override("font_color", Palette.deep if _diamond_balance >= 0 else Palette.muted)
+	_gems.add_theme_color_override("font_color", Emerald.text if _diamond_balance >= 0 else Emerald.muted)
 	_gems.tooltip_text = tr("DIAMOND_COUNT") % _amount(_diamond_balance) if _diamond_balance >= 0 else tr("SHOP_DIAMONDS")
 	_gems.accessibility_name = _gems.tooltip_text
 	_fit_balance(_header.size.x)
-	_balance.add_theme_color_override("font_color", Palette.ink if _chip_balance >= 0 else Palette.muted)
+	_balance.add_theme_color_override("font_color", Emerald.text if _chip_balance >= 0 else Emerald.muted)
 	_balance.tooltip_text = tr("SHOP_COUNT") % _amount(_chip_balance) if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
 	_balance.accessibility_name = _balance.tooltip_text
 
 func _fit_balance(width: float) -> void:
-	var current := maxf(_balance.get_combined_minimum_size().x, _gems.get_combined_minimum_size().x)
-	var available := width - _header.get_combined_minimum_size().x + current
+	# Use one line only when both full amounts fit beside the existing purchase button.
+	var room := width - _header.get_combined_minimum_size().x + _amounts.get_combined_minimum_size().x
+	var icon_width := LobbyTheme.SMALL_ICON + LobbyTheme.CONTROL_PADDING
+	var available := room - icon_width
+	if _emerald:
+		var font_size := _balance.get_theme_font_size("font_size")
+		var needed := 2 * icon_width + Design.LOBBY_GAP
+		for amount in [_chip_balance, _diamond_balance]:
+			var value := _amount(amount) if amount >= 0 else "—"
+			needed += ceili(_bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+		_amounts.vertical = needed > room
+	else:
+		_amounts.vertical = true
+	_amounts.add_theme_constant_override("separation", 0 if _amounts.vertical else Design.LOBBY_GAP)
 	_balance.text = _wallet_text(_chip_balance, available)
 	_gems.text = _wallet_text(_diamond_balance, available)
 
@@ -520,6 +671,7 @@ func _navigate(index: int) -> void:
 
 func _render_nav() -> void:
 	_clear(_nav)
+	_sync_chrome()
 	for i in TabKeys.size():
 		var label := tr(TabKeys[i])
 		if i == 0:
@@ -532,12 +684,6 @@ func _render_nav() -> void:
 		button.disabled = not _waiting.is_empty()
 		button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 		var active: bool = i == (4 if page == "friends" else [0, 1, 3, 2][tab])
-		var ink: Color = Palette.deep if active else Palette.muted
-		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			var fill: Color = Palette.tint if active or state == "hover" else Palette.panel
-			button.add_theme_stylebox_override(state, LobbyTheme.box(fill, LobbyTheme.CARD_RADIUS, 2))
-		for color in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
-			button.add_theme_color_override(color, ink)
 		if active:
 			button.add_theme_font_override("font", _bold)
 		button.set_pressed_no_signal(active)
@@ -545,16 +691,67 @@ func _render_nav() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		if i == 2:
-			_set_icon(button, _glyph(Glyph.PLUS), 26, Palette.panel)
-			button.draw.connect(func():
-				var center := Vector2(button.size.x / 2, 15)
-				button.draw_circle(center, 29, Palette.panel, true, -1, true)
-				button.draw_circle(center, 26, Palette.deep, true, -1, true)
-				button.draw_circle(center - Vector2(0, 2), 24, Palette.accent, true, -1, true)
-				button.draw_texture(button.icon, center - Vector2(13, 15)))
-		else:
-			_set_icon(button, _glyph([Glyph.HOME, Glyph.CARDS, Glyph.PLUS, Glyph.KEY, Glyph.PEOPLE][i]), 26)
+			button.draw.connect(_draw_create.bind(button))
+	_style_nav()
+
+func _draw_create(button: Button) -> void:
+	var center := Vector2(button.size.x / 2, 15)
+	button.draw_circle(center, 29, Emerald.bg, true, -1, true)
+	button.draw_circle(center, 26, Emerald.rim, true, -1, true)
+	var offset := 0 if _emerald else 2
+	button.draw_circle(center - Vector2(0, offset), 24, Emerald.gold, true, -1, true)
+	button.draw_texture(button.icon, center - Vector2(13, 13 + offset))
+
+func _style_nav() -> void:
+	var icons := [Glyph.HOME, Glyph.CARDS, Glyph.PLUS, Glyph.KEY, Glyph.PEOPLE]
+	for button: Button in _nav.get_children():
+		var i := button.get_index()
+		var active := button.button_pressed
+		var tint: Color = Emerald.ink if i == 2 else Color.TRANSPARENT
+		button.add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
+		if not _emerald:
+			button.add_theme_color_override("font_disabled_color", Emerald.muted)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			button.add_theme_stylebox_override(state, _nav_surface(i, active, state == "hover"))
+		for color in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(color, Emerald.text)
+		_set_icon(button, _glyph(icons[i]), 26, tint)
+		if i != 2:
+			button.icon = IconContrast.tinted(button.icon, Emerald.rim, true, Emerald.bg)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _nav_surface(index: int, active: bool, hovered: bool) -> StyleBoxFlat:
+	if not _emerald:
+		return LobbyTheme.box(Emerald.selected if active or hovered else Emerald.bg, LobbyTheme.CARD_RADIUS, 2)
+	var surface := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CONTROL_RADIUS)
+	if active or hovered:
+		surface = LobbyTheme.emerald_surface(active)
+	if index != 2:
+		surface.set_content_margin(SIDE_TOP, LobbyTheme.CONTROL_PADDING + 2)
+		surface.set_content_margin(SIDE_BOTTOM, LobbyTheme.CONTROL_PADDING)
+	return surface
+
+func _emerald_page() -> bool:
+	return _emerald and (settings_page.opened or page in EMERALD_PAGES or tab != Tab.PROFILE)
+
+func _sync_chrome() -> void:
+	var use_emerald := settings_page.opened or page in EMERALD_PAGES or (page.is_empty() and _waiting.is_empty())
+	if use_emerald == _emerald:
+		return
+	_emerald = use_emerald
+	backdrop_gradient.colors = PackedColorArray([Emerald.bg, Emerald.bg])
+	for bar in [_header, _nav, _footer, _pinned_code]:
+		var surface: StyleBoxFlat = bar.get_parent().get_theme_stylebox("panel")
+		surface.bg_color = Emerald.bg
+		surface.border_color = Emerald.edge
+		var padding := LobbyTheme.BAR_PADDING
+		if use_emerald:
+			surface.border_color = Emerald.bg if bar in [_footer, _pinned_code] else Emerald.edge
+			padding = 0 if bar == _header else 2 * LobbyTheme.CONTROL_PADDING
+		surface.set_content_margin(SIDE_TOP, padding)
+		surface.set_content_margin(SIDE_BOTTOM, padding)
+	_style_header()
+	_style_nav()
 
 func _tap_feedback() -> void:
 	feedback.play(feedback.tap, 30 if vibration else 0)
@@ -587,10 +784,15 @@ func _finish_scroll(offset: int) -> void:
 var _animate_page := false
 
 func _render(reset_scroll := true) -> void:
+	_sync_polling()
+	_sync_ad_placement()
+	if page != "design" and page != "economy":
+		Style.trim()
+	_sync_chrome()
 	_animate_page = reset_scroll
 	_fit_keyboard(null, 0)
 	_fit_width()
-	_body.add_theme_constant_override("separation", Design.LOBBY_PADDING)
+	_body.add_theme_constant_override("separation", Design.LOBBY_GAP if _emerald_page() else Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
 	_clear(_body)
 	_clear(_pinned_code)
@@ -612,7 +814,11 @@ func _render(reset_scroll := true) -> void:
 		_status_card(tr(_waiting), Glyph.CLOCK)
 		_footer.get_parent().show()
 		var cancel := _button(_footer, tr("CANCEL"), func(): room_left.emit())
-		_set_icon(cancel, _glyph(Glyph.BACK))
+		if not _emerald_page():
+			_waiting_button(cancel, ["normal", "hover", "pressed"])
+			cancel.add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
+			cancel.add_theme_color_override("font_color", Emerald.text)
+		_set_icon(cancel, _glyph(Glyph.BACK), Design.SHELL_ICON_SIZE, Emerald.rim)
 		_finish_scroll(0)
 		return
 	if not _room_error.is_empty():
@@ -631,18 +837,18 @@ func _build_profile() -> void:
 		"friends":
 			pages.friends(self)
 		"account":
-			_section_header(tr("PROFILE_TITLE"), _glyph(Glyph.AVATAR))
+			TableStyle.heading(self, tr("PROFILE_TITLE"), _glyph(Glyph.AVATAR))
 			profile_page.build()
 		"economy":
-			_section_header(tr("ECONOMY_TITLE"), Home.Gift)
+			TableStyle.heading(self, tr("ECONOMY_TITLE"), Home.Gift)
 			_build_economy()
 		"ranking":
-			_section_header(tr("GAME_RATING"), _glyph(Glyph.RANK))
+			TableStyle.heading(self, tr("GAME_RATING"), _glyph(Glyph.RANK))
 			_build_economy()
 		"design":
 			pages.store(self)
 		"rules":
-			_section_header(tr("SHELL_RULES"), _glyph(Glyph.BOOK))
+			TableStyle.heading(self, tr("SHELL_RULES"), _glyph(Glyph.BOOK))
 			Sections.rules(self)
 		_:
 			if not cup_notice.is_empty():
@@ -650,17 +856,16 @@ func _build_profile() -> void:
 			Home.build(self)
 
 func _build_open() -> void:
-	var title_row := _section_header(tr("SHELL_OPEN_TITLE"), _glyph(Glyph.CARDS))
+	var title_row := TableStyle.heading(self, tr("SHELL_OPEN_TITLE"), _glyph(Glyph.CARDS), true)
 	var refresh := _button(title_row, "", _fetch_tables)
-	_set_icon(refresh, _glyph(Glyph.REFRESH))
+	TableStyle.round_icon(self, refresh, Glyph.REFRESH)
 	refresh.accessibility_name = tr("SHELL_REFRESH")
 	refresh.tooltip_text = tr("SHELL_REFRESH")
 	refresh.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		refresh.add_theme_stylebox_override(state, LobbyTheme.raised(
-			Palette.panel if state == "normal" else Palette.tint, LobbyTheme.CHIP_RADIUS))
 	refresh.disabled = _loading
-	var filter_card := _card(_body)
+	var filter_card := VBoxContainer.new()
+	filter_card.add_theme_constant_override("separation", Design.ACTION_GAP)
+	_body.add_child(filter_card)
 	var strip := _line(filter_card)
 	_selector(strip, tr("FIND_FILTERS"), Glyph.ANY, _show_filters, func():
 		_show_filters = not _show_filters
@@ -671,18 +876,18 @@ func _build_open() -> void:
 	_filter_choices(strip, filter_card, "entry", Glyph.COIN,
 		[-1] + _entry_tiers, [tr("SHELL_ANY")] + _fee_labels())
 	if _show_filters:
-		_extra_filters(filter_card)
+		_extra_filters(_card(filter_card))
 	if _auto_fill:
 		_label(filter_card, tr("AUTO_RIVALS"), Design.SHELL_META_SIZE, Palette.muted).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_table_list()
 
 func _extra_filters(filter_card: Container) -> void:
-	_label(filter_card, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Palette.muted, _bold)
+	_label(filter_card, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Emerald.accent, BrandFont)
 	var mode := _line(filter_card)
 	_selector(mode, tr("SHELL_ANY"), Glyph.ANY, _filters.mode == "", _filter.bind("mode", ""), true)
 	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _filters.mode == "podkidnoy", _filter.bind("mode", "podkidnoy"), true)
 	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _filters.mode == "perevodnoy", _filter.bind("mode", "perevodnoy"), true)
-	_label(filter_card, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Palette.muted, _bold)
+	_label(filter_card, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Emerald.accent, BrandFont)
 	var throw_rules := _line(filter_card)
 	_selector(throw_rules, tr("FIND_ANY"), Glyph.ANY, _filters.get("throw", "") == "", _filter.bind("throw", ""), true)
 	_selector(throw_rules, tr("LOBBY_NEIGHBORS"), Glyph.ADJACENT,
@@ -692,8 +897,10 @@ func _extra_filters(filter_card: Container) -> void:
 
 func _status_card(message: String, glyph: int) -> void:
 	var row := _line(_card(_body))
-	row.add_child(_icon(_glyph(glyph), Palette.panel, Design.SHELL_ICON_SIZE))
-	var label := _label(row, message, Design.SHELL_BODY_SIZE, Palette.brand, _bold)
+	var texture := _glyph(glyph) as Texture2D
+	texture = TableStyle.icon(texture) if _emerald_page() else IconContrast.tinted(texture, Emerald.accent, true, Emerald.bg)
+	row.add_child(_icon(texture, Color.WHITE, Design.SHELL_ICON_SIZE))
+	var label := _label(row, message, Design.SHELL_BODY_SIZE, Emerald.text, _bold)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -717,11 +924,8 @@ func _table_list() -> void:
 		_room_item(table)
 	if shown == 0 and not _loading and _data_error.is_empty():
 		var filtered: bool = _filters.mode != "" or _filters.players != 0 or _filters.entry >= 0 or _filters.get("throw", "") != ""
-		if _show_filters or not _expanded_filter.is_empty():
-			if not filtered:
-				_body.add_child(Art.illustration(Art.ROOM, Design.TOUCH))
-		else:
-			Sections.spotlight(self, Art.ROOM, 264)
+		var short := _show_filters or not _expanded_filter.is_empty()
+		TableStyle.scene(_body, Design.SHELL_TILE_HEIGHT if short else Design.SHELL_HERO_HEIGHT)
 		_label(_body, tr("SHELL_NO_TABLES"), Design.SHELL_SECTION_SIZE, Palette.brand, _bold).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if filtered:
 			var reset := _button(_body, tr("CLEAR_FILTERS"), _reset_filters, true)
@@ -743,41 +947,50 @@ func _room_item(table: Dictionary) -> void:
 	var options: Dictionary = table.options
 	var panel := _card(_body)
 	var row := _line(panel)
-	_badge(row, _glyph(Glyph.AVATAR))
+	TableStyle.host_badge(row, str(table.host).trim_prefix("Paqon_"))
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(details)
 	var host := _label(details, str(table.host).trim_prefix("Paqon_"), Design.SHELL_BODY_SIZE, Palette.brand, _bold)
 	host.autowrap_mode = TextServer.AUTOWRAP_OFF
 	host.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_label(details, "%s · %s" % [_mode_name(options.mode), _throw_name(options.throw)], Design.SHELL_BODY_SIZE)
+	_label(details, "%s · %s" % [_mode_name(options.mode), _throw_name(options.throw)], Design.SHELL_META_SIZE - 2)
 	var join := _button(row, tr("LOBBY_JOIN"), _send.bind("public_join", str(table.get("id", ""))), true)
 	_set_icon(join, _glyph(Glyph.ENTER), LobbyTheme.SMALL_ICON, Palette.panel)
 	join.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 	join.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if int(options.entry) > 0:
-		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE, Palette.brand)
+	var rule := ColorRect.new()
+	rule.color = Emerald.edge
+	rule.custom_minimum_size.y = 1
+	panel.add_child(rule)
 	var specs := _line(panel)
-	_stat(specs, _amount(int(options.entry)), Glyph.COIN, Palette.gold_tint, Palette.gold_ink)
-	_stat(specs, str(options.deck), Glyph.CARDS, Palette.tint, Palette.brand)
-	var seats := _line(specs)
-	seats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seats.alignment = BoxContainer.ALIGNMENT_END
-	_stat(seats, "%d/%d" % [int(table.occupied), int(options.players)], Glyph.PEOPLE, Palette.tint, Palette.brand)
+	_table_stat(specs, _amount(int(options.entry)), ChipIcon, BoxContainer.ALIGNMENT_BEGIN)
+	_table_stat(specs, str(options.deck), TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
+	var seats := "%d/%d" % [int(table.occupied), int(options.players)]
+	_table_stat(specs, seats, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
+	if int(options.entry) > 0:
+		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE - 2)
+
+func _table_stat(parent: Container, value: String, texture: Texture2D, alignment: int) -> void:
+	var group := _line(parent)
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	group.alignment = alignment
+	group.add_child(_icon(texture, Color.WHITE, LobbyTheme.SMALL_ICON))
+	_single_line(group, value, Emerald.text).add_theme_font_override("font", _bold)
 
 func _build_private() -> void:
 	if not _room.is_empty() and (not _room.host or not _room.occupied.has(false)):
 		_show_invites = false
 	if _show_invites:
-		_section_header(tr("FRIEND_INVITE"), _glyph(Glyph.PEOPLE))
+		TableStyle.heading(self, tr("FRIEND_INVITE"), _glyph(Glyph.PEOPLE))
 	else:
-		_section_header(tr("ROOM_WAIT" if not _room.is_empty() else "SHELL_PRIVATE_TITLE"), _glyph(Glyph.LOCK))
+		TableStyle.heading(self, tr("ROOM_WAIT" if not _room.is_empty() else "SHELL_PRIVATE_TITLE"), _glyph(Glyph.LOCK))
 	if not _room.is_empty():
 		_build_room()
 		return
-	Sections.spotlight(self, Art.INVITE, 284)
+	TableStyle.scene(_body, Design.SHELL_HERO_HEIGHT)
 	var join := _card(_body)
-	_emblem_title(join, tr("SHELL_JOIN_CODE"), Glyph.KEY, Palette.tint)
+	_label(join, tr("SHELL_JOIN_CODE"), Design.SHELL_SECTION_SIZE, Emerald.accent, BrandFont)
 	_code_field(join)
 	var join_actions := _line(join)
 	var enter := _button(join_actions, tr("LOBBY_JOIN"), _submit_code.bind("join"), true)
@@ -786,7 +999,7 @@ func _build_private() -> void:
 	var watch := _button(join_actions, tr("LOBBY_WATCH"), _submit_code.bind("watch"))
 	watch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_set_icon(watch, _glyph(Glyph.EYE), LobbyTheme.SMALL_ICON, Palette.accent)
-	_code_error = _label(join, "", Design.SHELL_META_SIZE, Palette.accent)
+	_code_error = _label(join, "", Design.SHELL_META_SIZE, Emerald.rim, _bold)
 	_code_error.hide()
 	_footer.get_parent().show()
 	_set_icon(_button(_footer, tr("SHELL_CREATE_ROOM"), _configure_private, true),
@@ -804,12 +1017,16 @@ func _build_room() -> void:
 	code.add_theme_font_override("font", _bold)
 	code.add_theme_font_size_override("font_size", LobbyTheme.CODE_SIZE)
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var options: Dictionary = _room.options
 	_label(panel, _match_summary(options))
 	if int(options.entry) > 0:
 		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE, Palette.brand)
 	_label(panel, "%s %s  ·  %s" % [_amount(int(options.entry)), tr("LOBBY_CHIPS"),
 		_throw_name(options.throw)], Design.SHELL_META_SIZE)
+	for line in panel.get_children():
+		if line is Label:
+			line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if pin:
 		_selector(_pinned_code, tr("ROOM_WAIT"), Glyph.BACK, false, _toggle_invites)
 		pages.friends(self, true)
@@ -824,7 +1041,8 @@ func _build_room() -> void:
 	for action in actions.get_children():
 		action.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 	if _room.host and occupied < _room.occupied.size():
-		_selector(_body, tr("FRIEND_INVITE"), Glyph.PEOPLE, false, _toggle_invites)
+		var invite := _selector(_body, tr("FRIEND_INVITE"), Glyph.PEOPLE, false, _toggle_invites)
+		invite.use_champagne()
 
 func _toggle_invites() -> void:
 	_show_invites = not _show_invites
@@ -832,37 +1050,28 @@ func _toggle_invites() -> void:
 
 func _build_configurator() -> void:
 	var compact := LobbyTheme.touch_minimum(get_window()).y > Design.TOUCH
-	_body.add_theme_constant_override("separation", Design.ACTION_GAP if compact else Design.LOBBY_GAP)
-	_section_header(tr("PRACTICE" if _room_type == "practice" else "TABLE_NEW"), _glyph(Glyph.BOT if _room_type == "practice" else Glyph.CARDS))
+	var local := _room_type == "practice"
+	_body.add_theme_constant_override("separation", Design.ACTION_GAP)
+	var title_key := "PRACTICE" if local else ("SHELL_CREATE_ROOM" if _room_type == "create" else "TABLE_NEW")
+	TableStyle.heading(self, tr(title_key), _glyph(Glyph.BOT if local else Glyph.CARDS))
 	var room_types := _line(_body)
 	_selector(room_types, tr("TABLE_PUBLIC"), Glyph.GLOBE, _room_type == "public_create", _change_room_type.bind("public_create"), true)
 	_selector(room_types, tr("TABLE_PRIVATE"), Glyph.LOCK, _room_type == "create", _change_room_type.bind("create"), true)
-	_selector(room_types, tr("SHELL_TRAINING_SHORT"), Glyph.BOT, _room_type == "practice", _change_room_type.bind("practice"), true)
-	if _room_type == "practice":
-		var deck_preview := Home.new()
-		deck_preview.compact = true
-		_body.add_child(deck_preview)
-		if compact:
-			deck_preview.custom_minimum_size.y = Design.SHELL_TILE_HEIGHT
-	var form := _card(_body)
-	var panel: StyleBox = form.get_parent().get_theme_stylebox("panel")
-	panel.set_content_margin_all(Design.LOBBY_GAP)
-	if compact:
-		panel.set_content_margin(SIDE_TOP, Design.ACTION_GAP)
-		panel.set_content_margin(SIDE_BOTTOM, Design.ACTION_GAP)
-	var local := _room_type == "practice"
+	_selector(room_types, tr("PRACTICE_SHORT"), Glyph.BOT, local, _change_room_type.bind("practice"), true)
+	if local:
+		TableStyle.scene(_body, Design.SHELL_TILE_HEIGHT, true, true)
+	var form := VBoxContainer.new()
+	form.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING if compact else Design.ACTION_GAP)
+	_body.add_child(form)
 	if not local:
-		form.add_theme_constant_override("separation", Design.ACTION_GAP)
-		_label(form, tr("SHELL_BET") + (" · " + tr("TABLE_FEE") if _settings.entry > 0 else ""), Design.SHELL_META_SIZE, Palette.brand, _bold)
+		if not _advanced_table and not compact:
+			form.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			TableStyle.scene(form, Design.SHELL_NAV_HEIGHT, false, true)
 		_bet_selector(form)
-		_label(form, tr("SHELL_PLAYERS"), Design.SHELL_META_SIZE, Palette.brand, _bold)
-		var players := _line(form)
-		for count in range(2, 7):
-			_selector(players, str(count), Glyph.PEOPLE, _settings.players == count, _change.bind("players", count))
+		_player_choices(form)
 	if local:
 		_speed_choices(form)
-	var mode_header: Container = _line(form) if compact and not local and not _advanced_table else form
-	_single_line(mode_header, tr("TABLE_MODE"), Palette.brand).add_theme_font_override("font", _bold)
+		_label(form, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Emerald.accent, BrandFont)
 	var mode := _line(form)
 	_selector(mode, tr("PODKIDNOY"), Glyph.THROW, _settings.mode == "podkidnoy", _change.bind("mode", "podkidnoy"))
 	_selector(mode, tr("TRANSFER_SHORT"), Glyph.TRANSFER, _settings.mode == "perevodnoy", _change.bind("mode", "perevodnoy"))
@@ -875,20 +1084,46 @@ func _build_configurator() -> void:
 		else:
 			var summary := "%s  ·  %s  ·  %s" % [tr("SHELL_SECONDS") % (12 if _settings.speed == "fast" else 18),
 				tr("SHELL_CARD_COUNT") % int(_online_options().deck), _throw_name(_settings.throw)]
-			var details := _label(mode_header, summary)
+			var details := _label(form, summary)
 			details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			details.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if compact else HORIZONTAL_ALIGNMENT_CENTER
+			details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if local or _advanced_table:
 		_deck_choices(form, local)
 	_footer.get_parent().show()
 	var title := tr("TABLE_NEW" if _room_type == "public_create" else "SHELL_CREATE_ROOM")
 	var cost := "%s · %s" % [title, tr("SHOP_COUNT") % _amount(int(_settings.entry))]
 	var start := _button(_footer, tr("TABLE_PRACTICE") if local else cost, _launch, true)
-	start.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
-	_set_icon(start, _glyph(Glyph.PLAY), LobbyTheme.SMALL_ICON, Palette.panel)
+	var point := Design.SHELL_SECTION_SIZE + 2
+	var limit := float(Design.WIDTH) - 2 * (Design.LOBBY_PADDING + Design.LOBBY_GAP) - LobbyTheme.SMALL_ICON - Design.LOBBY_GAP
+	while point > Design.SHELL_META_SIZE and BrandFont.get_string_size(start.text, HORIZONTAL_ALIGNMENT_LEFT, -1, point).x > limit:
+		point -= 1
+	start.add_theme_font_size_override("font_size", point)
+	_set_icon(start, _glyph(Glyph.PLAY if local else Glyph.CARDS), LobbyTheme.SMALL_ICON, Palette.panel)
 	if not local and _chip_balance >= 0 and _settings.entry > _chip_balance:
 		start.disabled = true
 		_label(form, tr("SHELL_LOW_BALANCE"), Design.SHELL_META_SIZE, Palette.muted)
+
+func _player_choices(form: Container) -> void:
+	var group := BoxContainer.new()
+	group.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+	form.add_child(group)
+	var title := _label(group, tr("SHELL_PLAYERS"), Design.SHELL_META_SIZE, Emerald.text, _bold)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.custom_minimum_size.x = Design.SHELL_NAV_HEIGHT + Design.LOBBY_PADDING
+	var players := _line(group)
+	players.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	players.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+	for count in range(2, 7):
+		var choice := _selector(players, str(count), Glyph.PEOPLE, _settings.players == count, _change.bind("players", count))
+		choice.custom_minimum_size.x = LobbyTheme.MIN_TOUCH_DP
+		choice.glyph.custom_minimum_size = Vector2.ONE * Design.SHELL_SECTION_SIZE
+	# Reflow the heading before the five touch targets can widen the entire lobby.
+	var fit := func():
+		var width := minf(get_viewport_rect().size.x, Design.SHELL_MAX_WIDTH) - 2 * Design.LOBBY_PADDING
+		var needed := players.get_combined_minimum_size().x + title.custom_minimum_size.x + LobbyTheme.CONTROL_PADDING
+		group.vertical = needed > width
+	players.minimum_size_changed.connect(fit)
+	fit.call()
 
 func _toggle_advanced() -> void:
 	_advanced_table = not _advanced_table
@@ -906,10 +1141,12 @@ func _speed_choices(form: Container) -> void:
 
 func _deck_choices(form: Container, local: bool) -> void:
 	if not local:
-		_label(form, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Palette.brand, _bold)
+		_label(form, tr("TABLE_THROW"), Design.SHELL_META_SIZE, Emerald.accent, BrandFont)
 		var rules := _line(form)
 		_selector(rules, tr("LOBBY_ALL"), Glyph.CROWN, _settings.throw == "all", _change.bind("throw", "all"))
 		_selector(rules, tr("LOBBY_NEIGHBORS"), Glyph.ADJACENT, _settings.throw == "neighbors", _change.bind("throw", "neighbors"))
+	if local:
+		_label(form, tr("TABLE_DECK"), Design.SHELL_META_SIZE, Emerald.accent, BrandFont)
 	var decks := _line(form) if local else _setting_row(form, "TABLE_DECK", Glyph.CARDS)
 	var locked: bool = not local and _settings.players >= 4
 	var small := _selector(decks, tr("SHELL_CARD_COUNT") % 24, Glyph.LOCK if locked else Glyph.CARDS,
@@ -925,55 +1162,81 @@ func _deck_choices(form: Container, local: bool) -> void:
 
 func _setting_row(form: Container, title: String, icon: int) -> HBoxContainer:
 	var row := _line(form)
-	row.add_child(_icon(_glyph(icon), Palette.panel, 20))
+	row.add_child(_icon(TableStyle.icon(_glyph(icon)), Color.WHITE, 20))
 	var label := _label(row, tr(title), Design.SHELL_META_SIZE, Palette.brand, _bold)
-	label.custom_minimum_size.x = 80
+	label.custom_minimum_size.x = Design.SHELL_TILE_HEIGHT
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return row
 
 func _bet_selector(form: Container) -> void:
 	var stepper := BetStepper.new()
+	stepper.emerald = true
 	stepper.set_state(_settings.entry, _chip_balance, _entry_tiers)
 	stepper.value_changed.connect(func(amount: int): _change("entry", amount))
 	form.add_child(stepper)
+	var notes := PackedStringArray()
+	if _settings.entry > 0:
+		notes.append(tr("TABLE_FEE"))
 	if _chip_balance >= 0:
 		var suggested := BetStepper.recommended(_chip_balance, _entry_tiers)
 		var text := tr("SHOP_COUNT") % _amount(suggested) if suggested else tr("STYLE_FREE")
-		_label(form, tr("BET_SUGGESTED") % text, Design.SHELL_META_SIZE, Palette.deep, _bold)
+		notes.append(tr("BET_SUGGESTED") % text)
+	if not notes.is_empty():
+		var note := _label(form, "  ·  ".join(notes), Design.SHELL_META_SIZE - 2, Emerald.muted)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_economy() -> void:
+	var empty := _profile.is_empty()
+	if empty and page == "economy":
+		pages.Tile.banner(self, "", Design.SHELL_HERO_HEIGHT)
 	if not _data_error.is_empty():
-		_status_card(tr(_data_error), Glyph.REFRESH)
-		_selector(_body, tr("ECONOMY_RETRY"), Glyph.REFRESH, false, _request_data.bind("profile"))
+		if empty:
+			Sections.center_message(self, tr(_data_error))
+			_footer.get_parent().show()
+		else:
+			_status_card(tr(_data_error), Glyph.REFRESH)
+		var actions := _footer if empty else _body
+		_selector(actions, tr("ECONOMY_RETRY"), Glyph.REFRESH, false, _request_data.bind("profile"))
 		if _data_error == "ONLINE_OFFLINE":
-			_selector(_body, tr("PRACTICE"), Glyph.BOT, false, _configure_practice)
-	if _profile.is_empty():
+			var practice := _selector(actions, tr("PRACTICE"), Glyph.BOT, false, _configure_practice)
+			if empty:
+				practice.use_champagne()
+	if empty:
 		if _loading:
 			_status_card(tr("SHELL_TABLES_LOADING"), Glyph.CLOCK)
 		return
-	if page != "ranking":
-		var panel := _card(_body)
-		var wallet := _line(panel)
-		var balance := _label(wallet, tr("SHOP_COUNT") % _amount(int(_profile.balance)), 24, Palette.brand, _bold)
-		balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		wallet.add_child(Art.illustration(Art.COINS, 80))
-		var label := tr("ECONOMY_CLAIMED") if _profile.daily_claimed else tr("ECONOMY_BONUS") % int(_profile.daily_chips)
-		if _profile.get("first_daily_diamond", false) and not _profile.daily_claimed:
-			label = tr("FIRST_BONUS") % int(_profile.daily_chips)
-		var bonus := _selector(panel, label, Glyph.COIN, false, _request_data.bind("bonus"))
-		bonus.disabled = _profile.daily_claimed or _loading
-		bonus.custom_minimum_size.y = Design.action_height(self)
-		if not bonus.disabled:
-			Motion.pulse(bonus.surface)
-		_build_reward(panel)
-		_selector(_body, tr("GAME_RATING"), Glyph.RANK, false, _show_page.bind("ranking"))
-		return
+	if page == "economy":
+		_build_bonus()
 	var filters := _line(_body)
 	_selector(filters, tr("ECONOMY_WEEKLY"), Glyph.CLOCK, _weekly, _rank_period.bind(true))
 	_selector(filters, tr("ECONOMY_OVERALL"), Glyph.CROWN, not _weekly, _rank_period.bind(false))
-	var ranks: Array = _profile.weekly if _weekly else _profile.overall
-	Sections.ranks(self, ranks)
+	var ranks: Array = _profile.get("weekly" if _weekly else "overall", [])
+	Sections.ranks(self, ranks.slice(0, 2) if page == "economy" else ranks)
+
+func _build_bonus() -> void:
+	var compact := LobbyTheme.touch_minimum(get_window()).y > Design.TOUCH
+	if compact:
+		_body.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+	var height := Design.SHELL_TILE_HEIGHT if compact else Design.SHELL_HERO_HEIGHT
+	pages.Tile.banner(self, tr("SHOP_COUNT") % _amount(int(_profile.balance)), height)
+	var label := tr("ECONOMY_CLAIMED") if _profile.daily_claimed else tr("ECONOMY_BONUS") % int(_profile.daily_chips)
+	if _profile.get("first_daily_diamond", false) and not _profile.daily_claimed:
+		label = tr("FIRST_BONUS") % int(_profile.daily_chips)
+	var bonus := _selector(_body, label, Glyph.COIN, false, _request_data.bind("bonus"))
+	bonus.disabled = _profile.daily_claimed or _loading
+	bonus.custom_minimum_size.y = Design.action_height(self)
+	if not bonus.disabled:
+		bonus.use_champagne()
+		bonus.glyph.texture = ChipIcon
+		Motion.pulse(bonus.surface)
+	_build_reward(_body)
+	var row := _line(_body)
+	var heading := _label(row, tr("GAME_RATING"), Design.SHELL_SECTION_SIZE, Emerald.accent, BrandFont)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var more := _button(row, tr("SHELL_ALL_PLAYERS"), _show_page.bind("ranking"))
+	more.custom_minimum_size.y = LobbyTheme.MIN_TOUCH_DP
+	_set_icon(more, _glyph(Glyph.PEOPLE), LobbyTheme.SMALL_ICON)
 
 func _check_reward() -> void:
 	if not _loading and not rewards.busy():
@@ -996,18 +1259,20 @@ func _build_reward(panel: Container) -> void:
 	if rewards.busy() or rewards.at_limit() or _loading or not _data_error.is_empty():
 		_selector(panel, label, Glyph.LOCK, false, _check_reward).disabled = true
 	else:
-		var button := AdAction.new()
+		var button := IconChoicePill.new()
+		button.set_choice(label, _glyph(Glyph.PLAY), false, false, true)
 		button.custom_minimum_size.y = Design.action_height(self)
-		button.set_content(label, _glyph(Glyph.PLAY))
 		panel.add_child(button)
-		button.caption.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
+		button.use_emerald()
+		button.glyph.texture = IconContrast.tinted(_glyph(Glyph.PLAY), Emerald.text, false)
 		button.pressed.connect(_check_reward)
 		Motion.pulse(button.surface)
 	var remaining := maxi(0, int(offer.limit) - int(offer.used))
 	var text := tr("AD_LIMIT") if rewards.at_limit() else tr("AD_REMAINING") % [remaining, int(offer.limit)]
-	_label(panel, text, Design.SHELL_META_SIZE)
+	_label(panel, text, Design.SHELL_META_SIZE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if not rewards.status.is_empty():
-		_label(panel, tr(rewards.status), Design.SHELL_META_SIZE, Palette.deep)
+		var status := _label(panel, tr(rewards.status), Design.SHELL_META_SIZE, Emerald.accent)
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func handle_back() -> bool:
 	if settings_page.opened:
@@ -1242,7 +1507,7 @@ func _line(parent: Container) -> HBoxContainer:
 
 func _card(parent: Container) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", LobbyTheme.card())
+	panel.add_theme_stylebox_override("panel", TableStyle.card() if _emerald_page() else _waiting_surface(LobbyTheme.card()))
 	parent.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
@@ -1267,6 +1532,13 @@ func _label(parent: Container, text: String, font_size := Design.SHELL_BODY_SIZE
 		color: Color = Palette.muted, type: Font = null) -> Label:
 	var label := Label.new()
 	label.text = text
+	if _emerald_page():
+		if color == Palette.brand or color == Palette.ink:
+			color = Emerald.text
+		elif color == Palette.muted:
+			color = Emerald.muted
+		elif color == Palette.accent or color == Palette.deep:
+			color = Emerald.accent
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
@@ -1284,7 +1556,9 @@ func _button(parent: Container, text: String, action: Callable, primary := false
 	button.pressed.connect(_tap_feedback)
 	button.pressed.connect(action)
 	parent.add_child(button)
-	if primary:
+	if _emerald_page() and parent != _nav:
+		TableStyle.action(button, primary, parent == _footer)
+	elif primary:
 		_style_primary(button)
 	return button
 
@@ -1308,11 +1582,16 @@ func _style_primary(button: Button) -> void:
 
 func _section_header(title: String, icon: Texture2D, font: Font = null) -> HBoxContainer:
 	var row := _line(_body)
+	if _emerald_page():
+		row.add_child(_icon(TableStyle.icon(icon), Color.WHITE, LobbyTheme.SMALL_ICON))
+		var text := _label(row, title, Design.SHELL_SECTION_SIZE, Emerald.accent, BrandFont)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return row
 	row.custom_minimum_size.y = Design.SHELL_ICON_SIZE + Design.LOBBY_GAP
-	_badge(row, icon, Palette.tint, LobbyTheme.SMALL_ICON, 32, Palette.accent)
+	_badge(row, TableStyle.icon(icon), Emerald.panel, LobbyTheme.SMALL_ICON, 32)
 	var compact := LobbyTheme.touch_minimum(get_window()).y > Design.TOUCH
 	var heading := Design.SHELL_TITLE_SIZE if compact else Design.SHELL_SECTION_SIZE
-	var label := _label(row, title, 26 if font else heading, Palette.brand, font if font else _bold)
+	var label := _label(row, title, 26 if font else heading, Emerald.accent, font if font else _bold)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return row
@@ -1330,6 +1609,9 @@ func _badge(parent: Container, texture: Texture2D, fill: Color = Palette.tint,
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.custom_minimum_size = Vector2.ONE * diameter
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _emerald_page() and fill == Palette.tint:
+		fill = Emerald.bg
+		texture = TableStyle.icon(texture)
 	badge.add_theme_stylebox_override("panel", LobbyTheme.box(fill, LobbyTheme.CHIP_RADIUS))
 	parent.add_child(badge)
 	badge.add_child(_icon(texture, tint, extent))
@@ -1377,7 +1659,7 @@ func _filter_choices(row: Container, parent: Container, key: String, glyph: int,
 	if not expanded:
 		return
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3 if key == "players" else 2
 	for axis in ["h_separation", "v_separation"]:
 		grid.add_theme_constant_override(axis, Design.LOBBY_GAP)
 	parent.add_child(grid)
@@ -1403,6 +1685,11 @@ func _selector(parent: Container, title: String, glyph: int, active: bool, actio
 		var point := button.caption.get_theme_font_size("font_size")
 		var text_width := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, point).x
 		button.custom_minimum_size.x = maxi(Design.TOUCH, ceili(text_width) + 2 * LobbyTheme.CONTROL_PADDING)
+	if _emerald_page():
+		button.use_emerald()
+		if glyph == Glyph.COIN:
+			button.glyph.texture = ChipIcon
+		button.custom_minimum_size.y = LobbyTheme.MIN_TOUCH_DP if not stacked else Design.LOBBY_CONTROL_HEIGHT
 	if tab in [Tab.CREATE, Tab.OPEN]:
 		button.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 	return button
@@ -1431,7 +1718,7 @@ func _code_field(parent: Container) -> void:
 	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code.add_theme_font_override("font", _bold)
 	code.add_theme_font_size_override("font_size", LobbyTheme.CODE_SIZE)
-	code.add_theme_color_override("font_color", Palette.brand)
+	TableStyle.code_field(code)
 	bind_keyboard(code)
 	parent.add_child(code)
 	code.text_changed.connect(func(value: String):
@@ -1474,9 +1761,12 @@ func _fit_icon(icon: Texture2D, extent: int) -> Texture2D:
 	return _game_glyphs[key]
 
 # Keep the original pixels for high-density displays. Only resize the layout box.
-func _sized_texture(icon: Texture2D, extent: int) -> ImageTexture:
-	var image := icon.get_image()
+func _sized_texture(icon: Texture2D, extent: int) -> Texture2D:
+	var image := IconContrast.pixels(icon)
+	if image == null:
+		return icon
 	var fitted := ImageTexture.create_from_image(image)
+	fitted.set_meta("icon_pixels", image)
 	var ratio := float(extent) / maxi(image.get_width(), image.get_height())
 	fitted.set_size_override(Vector2i((Vector2(image.get_size()) * ratio).round()))
 	return fitted
@@ -1484,6 +1774,11 @@ func _sized_texture(icon: Texture2D, extent: int) -> ImageTexture:
 func _set_icon(button: Button, icon: Texture2D, extent := Design.SHELL_ICON_SIZE,
 		ink := Color.TRANSPARENT) -> void:
 	var fitted := _fit_icon(icon, extent)
+	if _emerald_page() and not button.text.is_empty() and button != _name and button.get_parent() != _nav:
+		ink = button.get_theme_color("font_color")
+		if ink == Emerald.text:
+			fitted = TableStyle.icon(fitted)
+			ink = Color.TRANSPARENT
 	button.icon = fitted if ink.a == 0.0 else IconContrast.tinted(fitted, ink, ink != Color.WHITE)
 	if button.text.is_empty() or button == _name or button.get_parent() == _nav:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if button.text.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
@@ -1512,9 +1807,10 @@ func _center_action(button: Button, extent: int) -> void:
 	var ink := button.get_theme_color("font_color")
 	var glyph := row.get_child(0) as TextureRect
 	var original := glyph.texture
-	var muted := IconContrast.tinted(original, Palette.muted, false)
+	var disabled_ink: Color = Emerald.muted if _emerald_page() else Palette.muted
+	var muted := IconContrast.tinted(original, disabled_ink, false)
 	button.draw.connect(func():
-		var color: Color = Palette.muted if button.disabled else ink
+		var color: Color = disabled_ink if button.disabled else ink
 		if caption.get_theme_color("font_color") != color:
 			caption.add_theme_color_override("font_color", color)
 		var texture := muted if button.disabled else original
@@ -1578,12 +1874,25 @@ func _make_theme() -> Theme:
 	skin.set_color("font_accelerator_color", "PopupMenu", Palette.muted)
 	skin.set_icon("checked", "CheckButton", LobbyTheme.switch_icon(true))
 	skin.set_icon("unchecked", "CheckButton", LobbyTheme.switch_icon(false))
+	for state in ["checked", "unchecked"]:
+		skin.set_icon(state + "_disabled", "CheckButton", skin.get_icon(state, "CheckButton"))
 	return skin
+
+func supports_high_fps() -> bool:
+	return DisplayServer.screen_get_refresh_rate() >= 119.0
+
+func apply_fps_profile() -> void:
+	var target := 60 if fps_profile == 120 and not supports_high_fps() else fps_profile
+	if Engine.max_fps != target:
+		Engine.max_fps = target
+		fps_changed.emit()
 
 func _load_preferences() -> void:
 	var config := ConfigFile.new()
 	if config.load(preferences_path) != OK:
 		return
+	var saved_fps := int(config.get_value("app", "fps", 60))
+	fps_profile = saved_fps if saved_fps in [30, 60, 120] else 60
 	_settings.players = clampi(int(config.get_value("table", "players", 2)), 2, 6)
 	_settings.deck = int(config.get_value("table", "deck", 36))
 	if _settings.deck not in [24, 36, 52]:
@@ -1602,9 +1911,10 @@ func save_preferences() -> bool:
 	var config := ConfigFile.new()
 	for key in _settings:
 		config.set_value("table", key, _settings[key])
+	config.set_value("app", "fps", fps_profile)
 	config.set_value("app","reduced_motion",motion_preference)
 	config.set_value("app", "vibration", vibration)
-	config.set_value("app", "mute", AudioServer.is_bus_mute(0))
+	config.set_value("app", "mute", _previous_mute if _suspended else AudioServer.is_bus_mute(0))
 	config.set_value("app", "language", TranslationServer.get_locale())
 	var error := config.save(preferences_path)
 	if error != OK:

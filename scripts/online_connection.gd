@@ -22,7 +22,15 @@ var _economy_http := HTTPRequest.new()
 
 var thumbnail := ""
 var timing := preload("res://scripts/online_timing.gd").new()
-var socket := WebSocketPeer.new()
+const PACKET_BUDGET_US := 2000
+var packets_left := 0
+var batch_received_ms := 0
+var transitions: Array[Dictionary] = []
+var socket := WebSocketPeer.new():
+	set(value):
+		packets_left = 0
+		transitions.clear()
+		socket = value
 var active := false
 var pending := false
 var _first_snapshot := true
@@ -36,6 +44,7 @@ var _attempts := 0
 var _next_attempt := 0
 var _connect_until := 0
 var _next_command := 0
+var _resume_due := false
 
 func _ready() -> void:
 	add_child(_economy_http)
@@ -60,6 +69,7 @@ func start(kind: String, options: Dictionary, temporary_photo := "") -> void:
 	_request_token()
 
 func stop() -> void:
+	_resume_due = false
 	thumbnail = ""
 	timing.reset()
 	_options = {}
@@ -144,19 +154,61 @@ func _process(_delta: float) -> void:
 	if not _socket_started and _connect_until == 0:
 		return
 	socket.poll()
-	while socket.get_available_packet_count() > 0 and active:
-		var value: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
-		if value is Dictionary:
-			_handle_message(value)
+	if not _drain_packets():
+		return
+	now = Time.get_ticks_msec()
 	match socket.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
 			if active and _socket_started:
-				_poll_health(now)
+				if _resume_due and not pending and socket.get_available_packet_count() == 0:
+					_retry()
+				else:
+					_poll_health(now)
 		WebSocketPeer.STATE_CLOSED:
 			if _socket_started:
 				_retry()
 	if _connect_until != 0 and now >= _connect_until:
 		_retry()
+
+func _drain_packets() -> bool:
+	# Freeze the poll boundary. A later poll must not extend this batch indefinitely.
+	var peer := socket
+	var deadline := Time.get_ticks_usec() + PACKET_BUDGET_US
+	if packets_left == 0:
+		batch_received_ms = Time.get_ticks_msec()
+		packets_left = peer.get_available_packet_count()
+	while packets_left > 0:
+		var value: Variant = JSON.parse_string(peer.get_packet().get_string_from_utf8())
+		packets_left -= 1
+		if value is Dictionary:
+			# Once a state transition starts, defer the entire FIFO suffix as one commit.
+			if not transitions.is_empty() or value.get("type", "") in [
+				"snapshot", "lobby", "waiting", "saving", "rematch", "tournament", "error"]:
+				transitions.append(value)
+			else:
+				_handle_message(value)
+				if not active or socket != peer:
+					return false
+		if packets_left > 0 and Time.get_ticks_usec() >= deadline:
+			return false
+	# Synchronous signals must never expose a partial transition group to rendering.
+	if not transitions.is_empty():
+		var batch := transitions
+		transitions = []
+		for message in batch:
+			if message.get("type") == "snapshot" and message.has("remaining_ms"):
+				var delay := Time.get_ticks_msec() - batch_received_ms
+				message.remaining_ms = maxi(0, int(message.remaining_ms) - delay)
+			_handle_message(message)
+			if not active or socket != peer:
+				return false
+	return true
+
+func resume_clock() -> void:
+	# Use the existing resume handshake for an authoritative deadline. Never replay an action.
+	if not active or _resume_id.is_empty() or not _socket_started or _next_attempt != 0:
+		return
+	_resume_due = true
 
 func _poll_health(now: int) -> void:
 	if timing.expired(now):
@@ -323,6 +375,7 @@ func _open(endpoint: String, token: String) -> void:
 		_socket_started = true
 
 func _retry() -> void:
+	_resume_due = false
 	timing.reset()
 	_socket_started = false
 	socket.close()

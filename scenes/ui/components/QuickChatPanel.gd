@@ -5,6 +5,7 @@ signal chosen(reaction: String)
 
 const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
+const Style = preload("res://scenes/ui/components/TableLobbyStyle.gd")
 const Pill = preload("res://scenes/ui/components/IconChoicePill.gd")
 const ChatIcon = preload("res://assets/craft/chat.svg")
 const ExitIcon = preload("res://assets/craft/exit.svg")
@@ -17,6 +18,7 @@ const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
 var hand_id := ""
 var muted := false
 var next_send := 0
+var heading := Label.new()
 var close := Pill.new()
 var mute := Pill.new()
 var choices: Array[Button] = []
@@ -26,20 +28,25 @@ var emoji_font := SystemFont.new()
 func _ready() -> void:
 	hide()
 	z_index = 8
-	draw.connect(func(): draw_rect(Rect2(Vector2.ZERO, size), Color(Design.PALETTE.ink, 0.38)))
+	draw.connect(func(): draw_rect(Rect2(Vector2.ZERO, size), Color(Style.E.ink, 0.52)))
 	emoji_font.font_names = PackedStringArray(["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"])
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_IGNORE
 	var panel := PanelContainer.new()
-	var style := Design.pearl_panel()
-	style.set_content_margin_all(Design.LOBBY_GAP)
+	var style := Design.hud()
+	style.set_content_margin_all(Design.LOBBY_PADDING)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	panel.add_child(column)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_override("font", Style.Title)
+	heading.add_theme_font_size_override("font_size", Design.SHELL_TITLE_SIZE)
+	heading.add_theme_color_override("font_color", Style.E.text)
+	column.add_child(heading)
 	var phrases := _grid(column, 2)
 	for key in PHRASES:
 		_choice(phrases, key)
@@ -51,12 +58,13 @@ func _ready() -> void:
 	_add(actions, close, tr("CHAT_CLOSE"), ExitIcon, hide)
 
 func open() -> void:
+	heading.text = tr("CHAT")
 	for i in PHRASES.size():
 		choices[i].caption.text = _caption(PHRASES[i])
 		choices[i].accessibility_name = choices[i].caption.text
 		choices[i]._fit_caption()
-	mute.set_choice(tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon, false)
-	close.set_choice(tr("CHAT_CLOSE"), ExitIcon, false)
+	_style(mute, tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon)
+	_style(close, tr("CHAT_CLOSE"), ExitIcon)
 	for i in range(16, choices.size()):
 		choices[i].visible = MemberStyle.vip()
 	show()
@@ -70,23 +78,24 @@ func open() -> void:
 func _grid(parent: Control, count: int) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = count
-	grid.custom_minimum_size.x = Design.WIDTH - Design.SHELL_SPACING * 2
+	grid.custom_minimum_size.x = Design.WIDTH - 4 * Design.LOBBY_PADDING
 	for axis in ["h_separation", "v_separation"]:
 		grid.add_theme_constant_override(axis, Design.LOBBY_GAP)
 	parent.add_child(grid)
 	return grid
 
 func _add(grid: GridContainer, item: Pill, title: String, icon: Texture2D, action: Callable) -> void:
-	item.set_choice(title, icon, false)
-	var ring := StyleBoxFlat.new()
-	ring.draw_center = false
-	ring.set_corner_radius_all(Design.LOBBY_PADDING)
-	ring.set_border_width_all(2)
-	ring.border_color = Design.CARD_BACK
-	item.add_theme_stylebox_override("focus", ring)
+	_style(item, title, icon)
 	item.size_flags_horizontal = SIZE_EXPAND_FILL
 	item.pressed.connect(action)
 	grid.add_child(item)
+
+func _style(item: Pill, title: String, icon: Texture2D) -> void:
+	item.set_choice(title, icon, false, false, true)
+	item.use_emerald()
+	Style.Contrast.apply(item.glyph, Style.E.text)
+	item.custom_minimum_size.y = maxf(Design.TOUCH, Style.ThemeKit.touch_minimum(get_window()).y)
+	item.glyph.custom_minimum_size = Vector2.ONE * Design.ACTION_ICON_SIZE
 
 func _choice(grid: GridContainer, key: String) -> void:
 	var item := Pill.new()
@@ -94,7 +103,7 @@ func _choice(grid: GridContainer, key: String) -> void:
 	if EMOJI.has(key):
 		item.glyph.hide()
 		item.caption.add_theme_font_override("font", emoji_font)
-		item.caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
+		item.caption.add_theme_font_size_override("font_size", Design.SHELL_TITLE_SIZE)
 	choices.append(item)
 
 func _caption(key: String) -> String:
@@ -121,7 +130,7 @@ func _refresh_choices() -> void:
 
 func _toggle() -> void:
 	muted = not muted
-	mute.set_choice(tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon, false)
+	_style(mute, tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon)
 	clear_chat()
 
 func clear_chat() -> void:
@@ -139,7 +148,9 @@ func display(seat: int, key: String, at: Vector2, local: bool, reduced := false)
 	bubbles[seat] = bubble
 	bubble.mouse_filter = MOUSE_FILTER_IGNORE
 	bubble.z_index = 5
-	bubble.add_theme_stylebox_override("panel", Design.pearl_panel("pressed"))
+	var surface := Design.hud(local)
+	surface.set_content_margin_all(Design.HUD_ICON_GAP)
+	bubble.add_theme_stylebox_override("panel", surface)
 	var label := Label.new()
 	label.text = _caption(key)
 	if not EMOJI.has(key):
@@ -147,7 +158,7 @@ func display(seat: int, key: String, at: Vector2, local: bool, reduced := false)
 		label.custom_minimum_size.x = 180
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", Design.INK_CARD)
+	label.add_theme_color_override("font_color", Style.E.text)
 	label.add_theme_font_size_override("font_size", Design.TIMER_FONT_SIZE)
 	if EMOJI.has(key):
 		label.add_theme_font_override("font", emoji_font)
@@ -158,8 +169,8 @@ func display(seat: int, key: String, at: Vector2, local: bool, reduced := false)
 	bubble.size = bubble.get_combined_minimum_size().max(Vector2(Design.ONLINE_SEAT_SIZE.x, Design.SHELL_SPACING + Design.LOBBY_GAP))
 	bubble.position = at - bubble.size / 2
 	if local:
-		bubble.position.x += Design.ONLINE_SEAT_GAP
-		bubble.position.y = minf(bubble.position.y, size.y - bubble.size.y - Design.LOBBY_GAP)
+		bubble.position.x = (Design.WIDTH - bubble.size.x) / 2
+		bubble.position.y = Design.LAYOUT.hint.y + size.y - Design.HEIGHT - bubble.size.y
 	else:
 		bubble.position.y = at.y + Design.ONLINE_SEAT_SIZE.y / 2 + Design.HUD_ICON_GAP
 	bubble.position.x = clampf(bubble.position.x, 0, Design.WIDTH - bubble.size.x)

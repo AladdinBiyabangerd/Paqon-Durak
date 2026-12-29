@@ -47,6 +47,11 @@ func run() -> void:
 	assert(not gate.mandatory and not gate.started and gate.notice.visible)
 	for language in ["az", "en", "tr", "ru"]:
 		TranslationServer.set_locale(language)
+		gate.notice.loading()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert(gate.notice.title.get_global_rect().end.y <= gate.size.y)
+		assert(not gate.notice.primary.visible and not gate.notice.secondary.visible)
 		for required in [false, true]:
 			gate.notice.present(required)
 			await get_tree().process_frame
@@ -54,6 +59,13 @@ func run() -> void:
 			assert(not gate.notice.title.text.begins_with("UPDATE_"))
 			assert(gate.notice.secondary.get_global_rect().end.y <= gate.size.y)
 			assert(gate.notice.primary.size.y >= 48)
+			assert(absf(gate.notice.panel.get_global_rect().get_center().y - gate.size.y / 2) <= 1)
+			gate.notice.store_failed()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			assert(gate.notice.detail.text == tr("UPDATE_ERROR"))
+			assert(gate.notice.secondary.get_global_rect().end.y <= gate.size.y)
+			assert(gate.notice.secondary.caption.text == tr("ECONOMY_RETRY" if required else "UPDATE_LATER"))
 	gate.notice.present(false)
 	gate.notice.secondary.pressed.emit()
 	assert(gate.started)

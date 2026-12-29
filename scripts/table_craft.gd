@@ -36,3 +36,37 @@ static func draw_timer_pill(canvas: Node2D, rect: Rect2) -> void:
 static func icon(canvas: CanvasItem, key: String, center: Vector2, size: float) -> void:
 	var extent := Vector2.ONE * size
 	canvas.draw_texture_rect(ICONS[key], Rect2(center - extent / 2.0, extent), false)
+
+static func prepare_tool(button: Button, chat: bool) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := Design.hud(state == "pressed")
+		if state == "hover":
+			style.bg_color = Design.E.panel
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_stylebox_override("focus", Design.ThemeKit.emerald_focus())
+	var glyph := TextureRect.new()
+	glyph.name = "Face"
+	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(glyph)
+	preload("res://scenes/ui/components/IconContrast.gd").apply(glyph, Design.E.text)
+	if chat:
+		button.add_theme_font_size_override("font_size", Design.TIMER_FONT_SIZE)
+		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(state, Design.E.text)
+
+static func set_tool_icon(button: Button, texture: Texture2D, extent: float) -> void:
+	var glyph: TextureRect = button.get_node("Face")
+	glyph.texture = texture
+	glyph.size = Vector2.ONE * extent
+	glyph.position = (button.size - glyph.size) / 2.0
+	if not button.text.is_empty():
+		var label_width := button.get_theme_font("font").get_string_size(button.text, 0, -1, Design.TIMER_FONT_SIZE).x
+		var inset := roundi((button.size.x - label_width - Design.ACTION_ICON_SIZE - Design.ACTION_GAP) / 2.0)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var style := button.get_theme_stylebox(state)
+			if style.content_margin_right != inset:
+				style.content_margin_right = inset
+		glyph.position.x = inset + (Design.ACTION_ICON_SIZE - extent) / 2

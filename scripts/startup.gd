@@ -1,8 +1,12 @@
 extends Control
 
-const Game = preload("res://table.tscn")
+const GAME_PATH := "res://table.tscn"
 const Notice = preload("res://scenes/ui/components/UpdateNotice.gd")
-const Lobby = preload("res://scripts/lobby_shell.gd")
+# Load heavy textures concurrently. Compile the scene's GDScript graph on the main thread.
+const ART_PATHS := ["res://assets/craft/terrace.png", "res://assets/lobby/illustrations.png",
+	"res://assets/lobby/room.png", "res://assets/lobby/tea.png", "res://assets/lobby/game-icons.svg",
+	"res://assets/qiz-qalasi.jpg", "res://assets/lobby/champion.png", "res://assets/lobby/cup.png"]
+var pending_art: Array[String] = []
 const POLICY_URL := "https://appsbackend.up.railway.app/v1/apps/pagon/android/update"
 const STORE_URL := "https://play.google.com/store/apps/details?id=az.paqon.durak"
 const TIMEOUT := 3.0
@@ -23,7 +27,12 @@ func _ready() -> void:
 
 func _begin(provider: Object) -> void:
 	plugin = provider
-	Lobby.load_language()
+	_request_game()
+	var config := ConfigFile.new()
+	var code := "az"
+	if config.load("user://lobby.cfg") == OK:
+		code = str(config.get_value("app", "language", "az"))
+	TranslationServer.set_locale(code if code in ["az", "ru", "tr", "en"] else "az")
 	notice = Notice.new()
 	add_child(notice)
 	notice.update_requested.connect(_open_store)
@@ -99,11 +108,44 @@ func _notification(what: int) -> void:
 		else:
 			_start_game()
 
+func _request_game() -> void:
+	for path in ART_PATHS:
+		if ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
+			pending_art.append(path)
+		else:
+			push_warning("Cannot prefetch " + path)
+
 func _start_game() -> void:
 	if mandatory or checking or started:
 		return
 	started = true
+	var warm: Array[Resource] = []
+	while not pending_art.is_empty():
+		var path: String = pending_art.back()
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			continue
+		pending_art.pop_back()
+		var art := ResourceLoader.load_threaded_get(path)
+		if art:
+			warm.append(art)
+		else:
+			push_warning("Failed to prefetch " + path)
+	var scene := load(GAME_PATH) as PackedScene
+	warm.clear()
+	if not scene:
+		push_error("Unable to load game scene")
+		started = false
+		if is_instance_valid(notice):
+			notice.store_failed()
+		return
 	if is_instance_valid(notice):
 		notice.hide()
 		notice.queue_free()
-	add_child(Game.instantiate())
+	add_child(scene.instantiate())
+
+func _exit_tree() -> void:
+	# Pair every request with a get, even when the update gate closes early.
+	for path in pending_art:
+		ResourceLoader.load_threaded_get(path)
+	pending_art.clear()

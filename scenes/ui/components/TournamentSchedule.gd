@@ -87,7 +87,7 @@ func _locked(ui, panel, event: Dictionary, now: int) -> void:
 		_countdown(ui, panel, event, int(w.match_scheduled_at), false)
 	elif now < w.grace_ends_at:
 		if w.joined[int(event.seat)]:
-			_caption(ui, panel, tr("CUP_JOINED"))
+			_caption(ui, panel, tr("CUP_TABLE_JOINED"))
 		else:
 			_button(ui, panel, tr("CUP_TABLE"), ui.Glyph.PLAY, _send.bind(ui,"cup_join",[]), true).name = "JoinTable"
 		_countdown(ui, panel, event, int(w.grace_ends_at), true)
@@ -118,11 +118,17 @@ func _mode(ui, mode: String) -> void:
 func _picker(ui, panel, w: Dictionary, now: int) -> void:
 	_caption(ui, panel, tr("CUP_CHOOSE") + "  ·  %d/3" % picked.size(), true)
 	var last := int(w.round_ends_at) - 3600
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
+	grid.add_theme_constant_override("v_separation", Design.LOBBY_GAP)
+	panel.add_child(grid)
 	for i in 6:
 		var at := first + (offset + i) * 1800
 		if at > last:
 			break
-		var item = ui._selector(panel, _stamp(at), ui.Glyph.CLOCK, picked.has(at), _toggle.bind(ui, at))
+		var item = ui._selector(grid, _stamp(at).replace(" ", "\n"), ui.Glyph.CLOCK, picked.has(at), _toggle.bind(ui, at))
+		item.custom_minimum_size.y = Design.TOUCH
 		item.disabled = at < now or (picked.size() == 3 and not picked.has(at))
 	var row = ui._line(panel)
 	ui._selector(row, tr("SET_BACK"), ui.Glyph.BACK, false, _page.bind(ui,-6)).disabled = offset == 0
@@ -130,8 +136,12 @@ func _picker(ui, panel, w: Dictionary, now: int) -> void:
 	if not picked.is_empty():
 		_caption(ui, panel, " · ".join(picked.map(_stamp)))
 	ui._footer.get_parent().show()
-	_button(ui, ui._footer, tr("CUP_SEND"), ui.Glyph.ENTER, _send.bind(ui,"cup_offer",picked.duplicate()), true).disabled = picked.is_empty()
-	_button(ui, ui._footer, tr("CANCEL"), ui.Glyph.BACK, _mode.bind(ui,""))
+	var actions = ui._line(ui._footer)
+	var cancel := _button(ui, actions, tr("CANCEL"), ui.Glyph.BACK, _mode.bind(ui,""))
+	cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var send := _button(ui, actions, tr("CUP_SEND"), ui.Glyph.ENTER, _send.bind(ui,"cup_offer",picked.duplicate()), true)
+	send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	send.disabled = picked.is_empty()
 
 func _page(ui, delta: int) -> void:
 	offset += delta

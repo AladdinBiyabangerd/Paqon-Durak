@@ -20,7 +20,7 @@ func update_clock(board) -> void:
 	last_second = seconds
 	countdown.text = tr("MATCH_SECONDS") % seconds if seconds > 0 else tr("MATCH_RUNNING")
 	countdown.add_theme_color_override("font_color",
-		board.Design.RED_CARD if seconds > 0 and seconds <= 5 else board.Design.CARD_BACK_SHADE)
+		board.Design.E.accent if seconds > 0 and seconds <= 5 else board.Design.E.muted)
 
 # Deal, drag, undo and turn deadlines must all use the same practice clock.
 func now() -> int:
@@ -47,7 +47,7 @@ func open(board) -> void:
 		board.get_tree().paused = true
 	var dialog = board.dialog
 	dialog.present(tr("MATCH_MENU" if remote else "PAUSE"),
-		tr("MATCH_RUNNING" if remote else "PAUSED_INFO"), MENU if remote else PAUSE, true)
+		tr("MATCH_RUNNING" if remote else "PAUSED_INFO"), MENU if remote else PAUSE, true, true)
 	if remote:
 		countdown = dialog.message_label
 		last_second = -1

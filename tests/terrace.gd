@@ -159,9 +159,9 @@ func _check_lobby() -> void:
 		if not ui._body.find_child(key,true,false):
 			failures.append("Missing setting " + key)
 	var header: Control = ui._pinned_code.get_child(0)
-	var title := header.get_child(1) as Label
+	var title := header.find_child("PageTitle", true, false) as Label
 	var touch_height := Lobby.LobbyTheme.touch_minimum(get_window()).y
-	if not title or title.get_line_count() != 1 or header.size.y > maxf(72, touch_height):
+	if not title or title.text != tr("SHELL_SETTINGS") or title.get_line_count() != 1 or header.size.y > maxf(72, touch_height):
 		failures.append("Settings header wrapped")
 	if header.get_node("SettingsBack").size.y < touch_height:
 		failures.append("Settings back button below minimum touch height")
@@ -318,6 +318,10 @@ func _check_google_settings() -> void:
 	await _capture("settings-confirm")
 	if not ui.settings_page.dialog.actions.is_visible_in_tree() or ui.settings_page.dialog.actions.get_child_count() != 3:
 		failures.append("Account deletion confirmation incomplete")
+	var minimum := Lobby.LobbyTheme.touch_minimum(get_window())
+	for action: Button in ui.settings_page.dialog.actions.get_children():
+		if action.size.x < minimum.x or action.size.y < minimum.y or action.accessibility_name.is_empty():
+			failures.append("Account confirmation requires named, touch-sized actions")
 	ui.settings_page.dialog.actions.get_child(0).pressed.emit()
 	if ui.settings_page.dialog.closing:
 		await ui.settings_page.dialog.dismissed
@@ -409,11 +413,20 @@ func _check_designs() -> void:
 	await _capture("design-game")
 	if board.velvet_material.get_shader_parameter("artwork") != Lobby.Style.DESIGNS.scene_goygol:
 		failures.append("Scene not applied")
+	for city in cities:
+		Lobby.Style.update({"shop":{"equipped":{"scene":"scene_" + city}}})
+		board._sync_buttons()
+		if board.velvet_material.get_shader_parameter("baku") or board.props.animate_steam:
+			failures.append("Baku overlay on shop scene " + city)
+		if board.velvet_material.get_shader_parameter("artwork") != Lobby.Style.DESIGNS["scene_" + city]:
+			failures.append("Missing shop background " + city)
 	board.preview = ""
 	Lobby.Style.update({})
 	board._sync_buttons()
 	if board.velvet_material.get_shader_parameter("artwork") != preload("res://scenes/ui/components/TerraceArt.gd").TABLE:
 		failures.append("Default scene not restored")
+	if not board.velvet_material.get_shader_parameter("baku"):
+		failures.append("Missing default Baku felt")
 
 func _check_fast_play() -> void:
 	var game := preload("res://scripts/podkidnoy.gd").new()
@@ -457,6 +470,11 @@ func _check_fast_play() -> void:
 		return
 	elif not ui.reduced_motion and board.online_flights["9♣"].end - board.online_flights["J♠"].start > 700:
 		failures.append("Refill used opening timing")
+	if not ui.reduced_motion:
+		for key in ["J♠", "@1:0"]:
+			var flight: Dictionary = board.online_flights[key]
+			if flight.end - flight.start != 350:
+				failures.append("Unexpected stock draw duration: " + key)
 	if game.hand != ["9♣", "Q♣", "10♥", "K♥", "7♠", "J♠"]:
 		failures.append("Refill should group suits with trumps last")
 	if not ui.reduced_motion and board.online_flights["J♠"].start >= board.online_flights["9♣"].start:
@@ -671,6 +689,10 @@ func _check_effects() -> void:
 	if not board.chat.bubbles.has(1):
 		failures.append("No emoji")
 	await _capture("13-reaction")
+	board._receive_chat({"match_id":"effects","seat":0,"reaction":"thanks"})
+	var message = board.chat.bubbles.get(0)
+	if not message or message.get_rect().end.y > board.chat.size.y - board.Design.TOOLBAR_HEIGHT:
+		failures.append("Local chat obscures the turn controls")
 	view.merge({"phase":"complete","result":"win","net_win":35,"revision":2,"remaining_ms":0,"deadline_ms":0},true)
 	board._apply_online_snapshot(view)
 	board.result_modal.set_balance(1035)
@@ -678,6 +700,9 @@ func _check_effects() -> void:
 	if modal.summary.text != "+35 " + tr("LOBBY_CHIPS") or ui._chip_balance == 1035:
 		failures.append("Private receipt must not credit the local wallet")
 	await _capture("13-payout")
+	if not modal.leave.visible or modal.replay.get_rect().intersects(modal.leave.get_rect()) \
+			or not Rect2(Vector2.ZERO, modal.size).encloses(modal.panel.get_rect()):
+		failures.append("Result actions overlap or panel extends outside the table")
 	var before: float = modal.elapsed
 	board._sync_buttons()
 	if modal.elapsed < before or modal.balance != 1035:
@@ -686,6 +711,7 @@ func _check_effects() -> void:
 	await _capture("13-winner")
 	if modal.chip_index != 3:
 		failures.append("Coin landing cues")
+	_check_result_replay()
 	board._reset(false)
 	ui.reduced_motion = true
 	board.state = Match.new()
@@ -695,6 +721,23 @@ func _check_effects() -> void:
 		failures.append("Old server or reduced motion fallback")
 	board._reset(false)
 	ui.reduced_motion = previous
+
+func _check_result_replay() -> void:
+	var modal = board.result_modal
+	var view := {"match_id":"result-replay", "seat":0, "room_code":"K72BA9",
+		"options":{"entry":100, "mode":"podkidnoy"}, "confirm_ms":8000,
+		"seats":[{"seat":0,"role":"waiting","card_count":0},{"seat":1,"role":"ready","card_count":0}]}
+	board._show_rematch(view)
+	board.seat_controls._tick()
+	if not modal.visible or not modal.replay.visible or modal.replay.disabled \
+			or modal.ready_count.text != tr("REPLAY_COUNT") % [1, 2] or modal.gain != 35:
+		failures.append("Rematch lost its receipt, ready count or confirmation")
+	view.entry_failed = true
+	board._show_rematch(view)
+	var exit_button = board.seat_controls.fee_exit
+	if not exit_button.visible or not board.replay_button.visible or modal.visible \
+			or board.replay_button.get_rect().intersects(exit_button.get_rect()):
+		failures.append("Balance retry and exit must be separate actions")
 
 func _check_scan() -> void:
 	var game := preload("res://scripts/podkidnoy.gd").new()
@@ -736,7 +779,7 @@ func _check_opening() -> void:
 		failures.append("Opening hands should start empty")
 	else:
 		var first: Dictionary = flights["9♥"]
-		if flights["@1:5"].end - first.start != 1800 or flights["@1:0"].start - first.start < 120:
+		if flights["@1:5"].end - first.start != 2500 or flights["@1:0"].start - first.start < 180:
 			failures.append("Opening deal cadence")
 		if board.turn_deadline != 0 or board.state.phase != Match.Phase.DEALING:
 			failures.append("Practice clock started during deal")
@@ -825,8 +868,20 @@ func _check_turn_actions() -> void:
 		var rect := action.get_rect()
 		if not action.visible or rect.get_center().x != board.Design.LAYOUT.phase.x:
 			failures.append("Turn action not centered: " + mode)
-		if rect.end.y >= board._hand_pose(0, board.state.hand[0]).origin.y - board.Deck.SIZE.y * board._hand_scale() / 2:
-			failures.append("Turn action overlaps hand: " + mode)
+		if mode != "full" and not is_equal_approx(rect.get_center().y, board.Design.LAYOUT.phase.y + board.extra_height * 0.48):
+			failures.append("Turn action outside central play area: " + mode)
+		var face := Rect2(-board.Deck.SIZE / 2, board.Deck.SIZE)
+		for i in board.state.hand.size():
+			var pose: Transform2D = board._hand_pose(i, board.state.hand[i])
+			if rect.end.y >= (pose * face).position.y:
+				failures.append("Turn action touches hand: " + mode)
+				break
+		if board.header_icons.get_rect().intersects(board.table_badge) or board.buttons.RULES.get_rect().intersects(board.table_badge):
+			failures.append("Toolbar covers stake")
+		for button in [action,board.buttons.EXIT,board.buttons.SOUND,board.buttons.RULES]:
+			var minimum := Lobby.LobbyTheme.touch_minimum(get_window())
+			if button.size.x < minimum.x or button.size.y < minimum.y or button.accessibility_name.is_empty():
+				failures.append("Inaccessible game control: " + button.accessibility_name)
 		var last: int = board.state.center.size() - 1
 		if rect.position.y < board._table_position(last).y + board.Deck.SIZE.y * board._played_card_scale() / 2:
 			failures.append("Turn action overlaps played cards: " + mode)
@@ -896,6 +951,8 @@ func _check_tables() -> void:
 		if not board._can_transfer(board.selected) or board._can_transfer("7♥"):
 			failures.append("Transfer unavailable for selected card")
 		var take: Rect2 = board.buttons.TAKE.get_rect()
+		if not take.has_point(board.Design.LAYOUT.phase + Vector2(0, board.extra_height * 0.48)):
+			failures.append("Online take outside central play area: %d seats" % total)
 		if not board._is_transfer_drop("6♣", board._table_position(2)) or board._is_transfer_drop("6♣", board._table_position(0)):
 			failures.append("Online side drop overlaps cover")
 		if board._is_transfer_drop("7♥", board._table_position(2)) or board._is_transfer_drop("6♣", Vector2(216, 294)):
@@ -906,8 +963,8 @@ func _check_tables() -> void:
 		var seat := Rect2(board._online_seat_origin(0) - board.Design.ONLINE_SEAT_SIZE / 2, board.Design.ONLINE_SEAT_SIZE)
 		if seat.position.x + board.side_space < board.Design.LOBBY_GAP - 0.5:
 			failures.append("Local seat too close to screen edge")
-		if seat.intersects(take):
-			failures.append("Take overlaps local seat")
+		if seat.intersects(take) or board.buttons.CHAT.get_rect().intersects(take):
+			failures.append("Take overlaps local seat or chat")
 	board.selected = ""
 	board.turn_deadline = 0
 	board._preview_result("win")
@@ -920,6 +977,8 @@ func _check_tables() -> void:
 			failures.append("Redundant practice caption")
 		if board.result_modal.panel.size.y > 88 or board.result_modal.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 			failures.append("Result obscures the game")
+		if board.result_modal.leave.visible or board.result_modal.replay.get_parent() != board.result_modal:
+			failures.append("Practice must keep the separate bottom replay button")
 		if not board.result_modal.picture.visible or not board.result_modal.quip.visible:
 			failures.append("No result illustration or caption")
 
@@ -1000,7 +1059,7 @@ func _check_seat_controls() -> void:
 		for button in board.seat_controls.seats:
 			if button.visible and button.size.y * get_window().get_stretch_transform().get_scale().y < 47.99:
 				failures.append("small invite target")
-			if button.visible and button.get_rect().position.y < board.Design.TOP_BET.end.y + board.Design.ACTION_GAP:
+			if button.visible and button.get_rect().position.y < board.table_badge.end.y + board.Design.ACTION_GAP:
 				failures.append("seat button overlaps header")
 	board._reset()
 

@@ -1,5 +1,12 @@
 extends RefCounted
 
+const Emerald := {
+	"bg": Color("#213732"), "panel": Color("#34534A"), "edge": Color("#759587"),
+	"gold": Color("#E4BB83"), "rim": Color("#FFE3B4"), "accent": Color("#EFC991"),
+	"ink": Color("#29302B"), "text": Color("#FFF1DC"), "muted": Color("#D6E3D6"),
+	"selected": Color("#963B49"), "shadow": Color("#0D0B0433"),
+}
+
 const Palette := {
 	"hero_end": Color("#D5DCFF"), "bg": Color("#EEF1F6"), "top": Color("#F5F7FA"), "bottom": Color("#E6EBF2"),
 	"panel": Color.WHITE, "chrome": Color("#F8FAFC"), "edge": Color("#DCE2EC"),
@@ -40,9 +47,10 @@ static func card() -> StyleBoxFlat:
 	style.shadow_offset = Vector2(0, 3)
 	return style
 
-static func backdrop() -> TextureRect:
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Palette.top, Palette.bottom])
+static func backdrop(gradient: Gradient = null) -> TextureRect:
+	if not gradient:
+		gradient = Gradient.new()
+		gradient.colors = PackedColorArray([Palette.top, Palette.bottom])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill_to = Vector2(0, 1)
@@ -54,6 +62,27 @@ static func backdrop() -> TextureRect:
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return view
 
+static func emerald_surface(selected := false) -> StyleBoxFlat:
+	var surface := box(Emerald.selected if selected else Emerald.panel, CONTROL_RADIUS)
+	surface.set_border_width_all(1)
+	surface.border_color = Emerald.rim if selected else Emerald.edge
+	surface.shadow_color = Emerald.shadow
+	surface.shadow_size = 4
+	surface.shadow_offset = Vector2(0, 2)
+	return surface
+
+static func champagne(radius: int, pressed := false) -> StyleBoxTexture:
+	var start: Color = Emerald.gold.lightened(0.05)
+	var end: Color = Emerald.gold.darkened(0.08)
+	return gradient_box(end if pressed else start, start if pressed else end, radius, 2 * CONTROL_PADDING, true, true)
+
+static func emerald_focus(radius := CONTROL_RADIUS) -> StyleBoxFlat:
+	var ring := box(Color.TRANSPARENT, radius)
+	ring.set_border_width_all(2)
+	ring.border_color = Emerald.rim
+	return ring
+
+const RAMPS = preload("res://assets/performance/ramps.res")
 static var gradients: Dictionary = {}
 
 static func touch_minimum(window: Window) -> Vector2:
@@ -68,7 +97,16 @@ static func touch_minimum(window: Window) -> Vector2:
 static func gradient_box(start: Color, end: Color, radius: int, padding: int, glossy := false, soft := false) -> StyleBoxTexture:
 	var key := [start, end, radius, glossy, soft]
 	if not gradients.has(key):
-		var extent := radius * 4
+		var id := "r" + str(hash(key))
+		if RAMPS.has_meta(id):
+			var prepared := Image.new()
+			if prepared.load_png_from_buffer(RAMPS.get_meta(id)) == OK:
+				gradients[key] = ImageTexture.create_from_image(prepared)
+			else:
+				push_warning("Could not decode the button gradient")
+	if not gradients.has(key):
+		# A near-circular gold button needs a continuous ramp across the nine-patch seam.
+		var extent := radius * 2 + 2 if glossy and soft else radius * 4
 		var bitmap := Image.create_empty(extent, extent, false, Image.FORMAT_RGBA8)
 		var center := Vector2.ONE * extent * 0.5
 		for y in extent:
@@ -78,7 +116,10 @@ static func gradient_box(start: Color, end: Color, radius: int, padding: int, gl
 				var travel := float(y) / (extent - 1) if glossy else (
 					0.68 * x + 0.32 * y) / (extent - 1)
 				var color: Color
-				if soft:
+				if soft and glossy:
+					var border := clampf(offset.max(Vector2.ZERO).length() - radius + 1.5, 0.0, 1.0)
+					color = start.lerp(end, travel).lerp(Emerald.rim, border)
+				elif soft:
 					color = start.lerp(end, travel)
 				elif glossy:
 					color = start.lerp(end, travel)
@@ -106,12 +147,17 @@ static func embolden(font: Font) -> FontVariation:
 	return weight
 
 static func switch_icon(enabled: bool) -> ImageTexture:
-	var track: Color = Palette.accent if enabled else Palette.nav
-	var knob := 26 if enabled else 10
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="20"><rect width="36" height="20" rx="10" fill="#%s"/><circle cx="%d" cy="10" r="7" fill="#fff"/></svg>'
+	var track: Color = Emerald.selected if enabled else Emerald.bg
+	var border: Color = Emerald.rim if enabled else Emerald.edge
+	var knob := 35 if enabled else 13
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="26">' + \
+		'<rect x="1" y="1" width="46" height="24" rx="12" fill="#%s" stroke="#%s"/>' + \
+		'<circle cx="%d" cy="13" r="9" fill="#%s"/></svg>'
 	var bitmap := Image.new()
-	bitmap.load_svg_from_string(svg % [track.to_html(false), knob])
-	return ImageTexture.create_from_image(bitmap)
+	bitmap.load_svg_from_string(svg % [track.to_html(false), border.to_html(false), knob, Emerald.text.to_html(false)], 2.0)
+	var texture := ImageTexture.create_from_image(bitmap)
+	texture.set_size_override(Vector2i(48, 26))
+	return texture
 
 static func raised(fill: Color, radius: int, padding := CONTROL_PADDING) -> StyleBoxFlat:
 	var surface := box(fill, radius, padding)

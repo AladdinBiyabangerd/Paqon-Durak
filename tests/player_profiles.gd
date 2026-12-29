@@ -96,6 +96,10 @@ func run(test) -> void:
 	board.dialog.actions.get_child(1).pressed.emit()
 	await host.get_tree().create_timer(0.32).timeout
 	_check(api.requests.size() == 1 and api.requests[0].room == "profile-test" and api.requests[0].item == "abuse" and panel.report.disabled, "Report not scoped")
+	_check(panel.notice.visible and panel.position.y >= 0 and panel.get_rect().end.y <= board.chat.size.y,
+		"Report confirmation pushed the profile outside the table")
+	_check(profiles.modulate.a == 1.0 and panel.close.get_rect().end.y <= panel.notice.position.y,
+		"Report confirmation obscured profile actions")
 	api.fail_next = true
 	await _tap(panel.friend)
 	_check(not panel.friend.disabled and panel.notice.text == tr("PLAYER_FAILURE"), "Failed friend request cannot retry")
