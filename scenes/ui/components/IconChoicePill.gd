@@ -13,6 +13,7 @@ var selected_icon: Texture2D
 var regular_icon: Texture2D
 var preserve_icon_color := false
 var emerald := false
+var panel_color: Color = LobbyTheme.Emerald.panel
 var champagne := false
 
 func use_champagne() -> void:
@@ -20,7 +21,8 @@ func use_champagne() -> void:
 	glyph.texture = IconContrast.tinted(regular_icon, LobbyTheme.Emerald.ink, false)
 	surface.queue_redraw()
 
-func use_emerald() -> void:
+func use_emerald(panel: Color = LobbyTheme.Emerald.panel) -> void:
+	panel_color = panel
 	emerald = true
 	add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
 	glyph.texture = IconContrast.tinted(regular_icon, LobbyTheme.Emerald.text, true, LobbyTheme.Emerald.bg)
@@ -108,6 +110,8 @@ func _draw_surface() -> void:
 			style.border_color = LobbyTheme.Emerald.edge
 		elif champagne:
 			style = LobbyTheme.champagne(LobbyTheme.CONTROL_RADIUS, button_pressed)
+		elif not button_pressed:
+			style.bg_color = panel_color
 		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 		surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(ink, 0.12), 1.0, true)
 		return

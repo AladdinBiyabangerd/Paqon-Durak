@@ -1,5 +1,6 @@
 extends Control
 
+const Renderer = preload("res://scenes/ui/remote/LobbyLayoutRenderer.gd")
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
@@ -69,16 +70,17 @@ func _draw_deck() -> void:
 	Deck.draw_card(cards, "", pivot - Vector2(13, 0), -0.24, 2.08)
 	Deck.draw_card(cards, "A♠", pivot + Vector2(41, 3), 0.24, 1.96)
 
-static func _courtyard(body: VBoxContainer) -> void:
+static func _courtyard(ui, body: VBoxContainer, banner: bool, background: Texture2D) -> void:
 	var art := Control.new()
 	art.name = "CasualDeck"
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art.custom_minimum_size.y = 280
+	art.custom_minimum_size.y = Design.SHELL_HERO_HEIGHT if banner else 280
 	body.add_child(art)
 	var image := TextureRect.new()
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	image.texture = Courtyard
+	var hero: Texture2D = ui.Themes.hero(ui.home_theme, background)
+	image.texture = hero if hero else Courtyard
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.add_child(image)
@@ -87,6 +89,12 @@ static func _courtyard(body: VBoxContainer) -> void:
 	image.offset_right = Design.LOBBY_PADDING
 	if art.get_index() == 0:
 		image.offset_top = -Design.LOBBY_PADDING
+	if not background and (banner or ui.home_theme != "default"):
+		var crop := AtlasTexture.new()
+		crop.atlas = image.texture
+		image.texture = crop
+		image.resized.connect(_frame_courtyard.bind(image, crop))
+		_frame_courtyard(image, crop)
 	var logo := TextureRect.new()
 	logo.texture = Mark
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -96,21 +104,32 @@ static func _courtyard(body: VBoxContainer) -> void:
 	logo.size = Vector2.ONE * ThemeKit.BADGE_SIZE
 	logo.position = Vector2(Design.LOBBY_PADDING, Design.LOBBY_PADDING)
 	image.add_child(logo)
+	if ui.home_theme != "default" and not background:
+		var decor := preload("res://scenes/ui/remote/SeasonDecor.gd").new()
+		image.clip_contents = true
+		image.add_child(decor)
+		decor.configure(ui.home_theme, not ui.reduced_motion)
+	var bg: Color = ui.Themes.colors(ui.home_theme).bg
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(Emerald.bg, 0), Emerald.bg])
+	gradient.colors = PackedColorArray([Color(bg, 0), bg])
 	var fade := ThemeKit.backdrop(gradient)
 	image.add_child(fade)
 	fade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	fade.offset_top = -2 * Design.LOBBY_PADDING
 
+# Keep the neon wordmark inside short hero crops while preserving the image ratio.
+static func _frame_courtyard(image: TextureRect, crop: AtlasTexture) -> void:
+	var original := crop.atlas.get_size()
+	var height := minf(original.y, original.x * image.size.y / maxf(1, image.size.x))
+	var top := minf((original.y - height) * 0.5, original.y * 0.11)
+	crop.region = Rect2(0, top, original.x, maxf(height, 1))
+
 static func build(ui) -> void:
 	var body: VBoxContainer = ui._body
 	body.add_theme_constant_override("separation", Design.LOBBY_GAP)
-	_courtyard(body)
-	var row: HBoxContainer = ui._line(body)
-	for item in [["HOME_BONUS", Gift, "economy"], ["HOME_SHOP", ui._glyph(ui.Glyph.CROWN), "design"],
-			["GAME_RATING", ui._glyph(ui.Glyph.RANK), "ranking"], ["SHELL_RULES", ui._glyph(ui.Glyph.BOOK), "rules"]]:
-		_shortcut(ui, row, item[0], item[1], item[2])
+	Renderer.build(ui, ui.Home)
+
+static func _play(ui, body: VBoxContainer) -> void:
 	var play_row: HBoxContainer = ui._line(body)
 	play_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var play: Button = ui._button(play_row, ui.tr("HOME_PLAY" if ui._room.is_empty() else "HOME_RETURN"), ui._quick_match)
@@ -122,16 +141,25 @@ static func build(ui) -> void:
 	# The two fixed ends of the nine-patch must fit inside the button.
 	var radius := mini(ThemeKit.PLAY_RADIUS, floori(play.custom_minimum_size.y * 0.5))
 	for state in ["normal", "hover", "pressed"]:
-		play.add_theme_stylebox_override(state, ThemeKit.champagne(radius, state == "pressed"))
+		var style := ThemeKit.champagne(radius, state == "pressed")
+		if ui.home_theme != "default":
+			var accent: Color = ui.Themes.colors(ui.home_theme).accent
+			var end := accent.darkened(0.13)
+			var down: bool = state == "pressed"
+			style = ThemeKit.gradient_box(end if down else accent, accent if down else end, radius, 2 * ThemeKit.CONTROL_PADDING, true, true)
+		play.add_theme_stylebox_override(state, style)
 	play.add_theme_stylebox_override("focus", ThemeKit.emerald_focus(radius))
-	if ui._room.is_empty():
-		var actions: HBoxContainer = ui._line(body)
-		var practice: Button = ui._selector(actions, ui.tr("PRACTICE"), ui.Glyph.BOT, false, ui._configure_practice)
-		practice.name = "Practice"
-		var cup: Button = ui._selector(actions, ui.tr("CUP_TITLE"), ui.Glyph.RANK, false, ui._show_page.bind("tournament"))
-		cup.name = "Tournament"
-		for action in [practice, cup]:
-			action.use_emerald()
+
+static func _actions(ui, body: VBoxContainer) -> void:
+	var actions: HBoxContainer = ui._line(body)
+	var practice: Button = ui._selector(actions, ui.tr("PRACTICE"), ui.Glyph.BOT, false, ui._configure_practice)
+	practice.name = "Practice"
+	var cup: Button = ui._selector(actions, ui.tr("CUP_TITLE"), ui.Glyph.RANK, false, ui._show_page.bind("tournament"))
+	cup.name = "Tournament"
+	var colors: Dictionary = ui.Themes.colors(ui.home_theme)
+	var panel: Color = Emerald.panel if ui.home_theme == "default" else colors.bg.lerp(colors.accent, 0.13)
+	for action in [practice, cup]:
+		action.use_emerald(panel)
 
 static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_size: int) -> void:
 	button.accessibility_name = button.text
@@ -144,7 +172,7 @@ static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_si
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.add_child(ui._icon(texture, ink, ThemeKit.SMALL_ICON))
 	var title := FontVariation.new()
-	title.base_font = ui.BrandFont
+	title.base_font = ui._bold if ui.home_theme in ["winter", "summer"] else ui.BrandFont
 	title.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): 670}
 	var label: Label = ui._label(row, button.accessibility_name, font_size, ink, title)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,6 +181,7 @@ static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_si
 
 static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, page: String) -> void:
 	var button: Button = ui._button(row, "", ui._show_page.bind(page))
+	button.name = "Shortcut_" + page
 	button.accessibility_name = ui.tr(key)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
@@ -165,7 +194,9 @@ static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, p
 	button.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	var icon: Texture2D = ui.IconContrast.tinted(texture, Emerald.text, true, Emerald.bg)
+	var colors: Dictionary = ui.Themes.colors(ui.home_theme)
+	var ink: Color = Emerald.text if ui.home_theme == "default" else colors.accent
+	var icon: Texture2D = ui.IconContrast.tinted(texture, ink, true, colors.bg)
 	stack.add_child(ui._icon(icon, Color.WHITE, Design.SHELL_ICON_SIZE))
 	var label: Label = ui._label(stack, ui.tr(key), Design.SHELL_META_SIZE, Emerald.text, ui._bold)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

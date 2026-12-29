@@ -7,6 +7,13 @@ const Emerald := {
 	"selected": Color("#963B49"), "shadow": Color("#0D0B0433"),
 }
 
+const SEASONS := {
+	"novruz": {"bg": Color("#153F32"), "accent": Color("#FFCBAB")},
+	"winter": {"bg": Color("#152D50"), "accent": Color("#BCE7FF")},
+	"summer": {"bg": Color("#074654"), "accent": Color("#FFE385")},
+	"tournament": {"bg": Color("#391E30"), "accent": Color("#FFCD68")},
+}
+
 const Palette := {
 	"hero_end": Color("#D5DCFF"), "bg": Color("#EEF1F6"), "top": Color("#F5F7FA"), "bottom": Color("#E6EBF2"),
 	"panel": Color.WHITE, "chrome": Color("#F8FAFC"), "edge": Color("#DCE2EC"),

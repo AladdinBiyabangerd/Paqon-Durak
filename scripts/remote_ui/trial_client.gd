@@ -1,0 +1,111 @@
+extends Node
+
+# Test releases are scoped to the authenticated account and never enter the public cache.
+const Validator = preload("res://scripts/remote_ui/remote_ui_validator.gd")
+const Client = preload("res://scripts/remote_ui/remote_ui_client.gd")
+const URL := "https://appsbackend.up.railway.app/v1/apps/pagon/ui/trial"
+var version := 0
+var account_uid := ""
+var config := {}
+var expires := 0
+var _request: HTTPRequest
+var _epoch := 0
+var _next := 0
+
+func start(code: int) -> void:
+	version = code
+	GuestIdentity.signed_out.connect(clear)
+	GuestIdentity.ready_for_online_play.connect(_identity)
+	GuestIdentity.id_token_result.connect(_token)
+	GuestIdentity.unavailable.connect(_unavailable)
+	var timer := Timer.new()
+	add_child(timer)
+	timer.timeout.connect(_refresh)
+	timer.start(60)
+	_refresh.call_deferred()
+
+func clear() -> void:
+	_epoch += 1
+	_next = 0
+	account_uid = ""
+	config = {}
+	if _request:
+		_request.queue_free()
+		_request = null
+
+func _identity(uid: String, _name: String) -> void:
+	if uid != account_uid:
+		clear()
+		_refresh.call_deferred()
+
+func _unavailable(_reason: String) -> void:
+	if GuestIdentity.uid != account_uid:
+		clear()
+
+func _refresh() -> void:
+	if not GuestIdentity.uid.is_empty() and not GuestIdentity.changing and not GuestIdentity.offline():
+		GuestIdentity.request_id_token()
+
+func current(uid: String) -> Dictionary:
+	if uid.is_empty() or account_uid != uid or Time.get_ticks_msec() >= expires:
+		return {}
+	return config
+
+func _token(token: String) -> void:
+	if token.is_empty() or GuestIdentity.uid.is_empty() or GuestIdentity.changing:
+		return
+	if _request or Time.get_ticks_msec() < _next:
+		return
+	account_uid = GuestIdentity.uid
+	_next = Time.get_ticks_msec() + 45000
+	var epoch := _epoch
+	_request = HTTPRequest.new()
+	add_child(_request)
+	_request.timeout = 10.0
+	_request.max_redirects = 0
+	var result := await _load(token, epoch)
+	if epoch != _epoch:
+		return
+	_request.queue_free()
+	_request = null
+	if GuestIdentity.uid != account_uid or GuestIdentity.changing:
+		clear()
+		return
+	config = result
+	expires = Time.get_ticks_msec() + 90000
+
+func _load(token: String, epoch: int) -> Dictionary:
+	var path := "?schema_version=%d&version_code=%d" % [Client.Defaults.SCHEMA, version]
+	var raw := await _fetch_bytes(path, token, Client.Defaults.MAX_BYTES + 1024)
+	if raw.is_empty() or epoch != _epoch:
+		return {}
+	var data: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	if not data is Dictionary or data.get("uid") != account_uid or not data.has("config"):
+		return {}
+	var trial := Validator.parse(JSON.stringify(data.config))
+	if trial.is_empty() or not trial.enabled:
+		return {}
+	var textures := {}
+	for key in trial.assets:
+		var item: Dictionary = trial.assets[key]
+		var bytes := await _fetch_bytes("/" + item.path, token, int(item.bytes))
+		if epoch != _epoch:
+			return {}
+		var image := Validator.Assets.decode(item, bytes)
+		if not image:
+			return {}
+		textures[key] = ImageTexture.create_from_image(image)
+	trial.textures = textures
+	return trial
+
+func _fetch_bytes(path: String, token: String, limit: int) -> PackedByteArray:
+	_request.body_size_limit = limit
+	if _request.request(URL + path, ["Authorization: Bearer " + token]) != OK:
+		push_warning("UI trial request could not start")
+		return PackedByteArray()
+	var result: Array = await _request.request_completed
+	if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
+		if result[1] != 204:
+			push_warning("UI trial unavailable (HTTP %d)" % result[1])
+		return PackedByteArray()
+	return result[3]

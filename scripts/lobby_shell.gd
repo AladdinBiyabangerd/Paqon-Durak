@@ -5,6 +5,7 @@ signal requested(kind: String, options: Dictionary)
 signal practice_requested(deck: int, speed: String, mode: String)
 signal account_requested
 signal data_requested(kind: String)
+signal entering_home
 signal room_left
 signal queue_cancelled
 signal cup_command(action: String, slots: Array)
@@ -46,6 +47,10 @@ var preferences_path := PreferencesPath
 var tab := Tab.PROFILE
 var page := ""
 var _history: Array[Dictionary] = []
+const Themes = preload("res://scripts/remote_ui/theme_manager.gd")
+var home_theme := "default"
+var campaigns := preload("res://scripts/remote_ui/campaign_controller.gd").new()
+var remote_config := preload("res://scripts/remote_ui/remote_ui_defaults.gd").config()
 var room_code := ""
 var vibration := true
 var feedback := preload("res://scripts/game_feedback.gd").new()
@@ -126,6 +131,7 @@ var _code_error: Label
 var _waiting := ""
 
 func _ready() -> void:
+	add_child(campaigns)
 	set_process(false)
 	add_child(_tables_timer)
 	_tables_timer.one_shot = true
@@ -717,7 +723,9 @@ func _style_nav() -> void:
 			button.add_theme_color_override(color, Emerald.text)
 		_set_icon(button, _glyph(icons[i]), 26, tint)
 		if i != 2:
-			button.icon = IconContrast.tinted(button.icon, Emerald.rim, true, Emerald.bg)
+			var colors := Themes.colors(home_theme)
+			var rim: Color = Emerald.rim if home_theme == "default" else colors.accent
+			button.icon = IconContrast.tinted(button.icon, rim, true, colors.bg)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _nav_surface(index: int, active: bool, hovered: bool) -> StyleBoxFlat:
@@ -726,6 +734,10 @@ func _nav_surface(index: int, active: bool, hovered: bool) -> StyleBoxFlat:
 	var surface := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CONTROL_RADIUS)
 	if active or hovered:
 		surface = LobbyTheme.emerald_surface(active)
+		if home_theme != "default":
+			var colors := Themes.colors(home_theme)
+			surface.bg_color = colors.bg.lerp(colors.accent, 0.2)
+			surface.border_color = colors.accent
 	if index != 2:
 		surface.set_content_margin(SIDE_TOP, LobbyTheme.CONTROL_PADDING + 2)
 		surface.set_content_margin(SIDE_BOTTOM, LobbyTheme.CONTROL_PADDING)
@@ -736,17 +748,21 @@ func _emerald_page() -> bool:
 
 func _sync_chrome() -> void:
 	var use_emerald := settings_page.opened or page in EMERALD_PAGES or (page.is_empty() and _waiting.is_empty())
-	if use_emerald == _emerald:
+	var home := tab == Tab.PROFILE and page.is_empty() and _room.is_empty() and _waiting.is_empty() and not settings_page.opened
+	var key := Themes.active(remote_config) if home else "default"
+	if use_emerald == _emerald and home_theme == key:
 		return
 	_emerald = use_emerald
-	backdrop_gradient.colors = PackedColorArray([Emerald.bg, Emerald.bg])
+	home_theme = key
+	var bg: Color = Themes.colors(key).bg
+	backdrop_gradient.colors = PackedColorArray([bg, bg])
 	for bar in [_header, _nav, _footer, _pinned_code]:
 		var surface: StyleBoxFlat = bar.get_parent().get_theme_stylebox("panel")
-		surface.bg_color = Emerald.bg
+		surface.bg_color = bg
 		surface.border_color = Emerald.edge
 		var padding := LobbyTheme.BAR_PADDING
 		if use_emerald:
-			surface.border_color = Emerald.bg if bar in [_footer, _pinned_code] else Emerald.edge
+			surface.border_color = bg if bar in [_footer, _pinned_code] else Emerald.edge
 			padding = 0 if bar == _header else 2 * LobbyTheme.CONTROL_PADDING
 		surface.set_content_margin(SIDE_TOP, padding)
 		surface.set_content_margin(SIDE_BOTTOM, padding)
@@ -823,6 +839,10 @@ func _render(reset_scroll := true) -> void:
 		return
 	if not _room_error.is_empty():
 		_status_card(tr(_room_error), Glyph.REFRESH)
+	if reset_scroll and tab == Tab.PROFILE and page.is_empty() and is_visible_in_tree() \
+			and _room.is_empty() and room_code.is_empty() and not _suspended and not settings_page.dialog.visible:
+		entering_home.emit()
+		_sync_chrome()
 	match tab:
 		Tab.PROFILE: _build_profile()
 		Tab.OPEN: _build_open()
@@ -1300,6 +1320,7 @@ func handle_back() -> bool:
 			settings_page.open()
 		elif previous.page.is_empty():
 			select_tab(previous.tab)
+			_restore_home_focus(previous.get("home_focus", ""))
 		else:
 			_show_page(previous.page, previous.section, false)
 		_scroll.set_deferred("scroll_vertical", previous.scroll)
@@ -1403,13 +1424,28 @@ func _online_options() -> Dictionary:
 		options.deck = 36
 	return options
 
+func _home_focus() -> String:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and _body.is_ancestor_of(focused) and (focused.name == "CampaignBanner" or focused.name.begins_with("Shortcut_")):
+		return focused.name
+	return ""
+
+func _restore_home_focus(key: String) -> void:
+	if key.is_empty():
+		return
+	var target := _body.find_child(key, true, false) as Button
+	if not target:
+		target = _body.find_child("QuickPlay", true, false) as Button
+	if target:
+		target.grab_focus()
+
 func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 	cup_notice = ""
 	if next.is_empty():
 		_history.clear()
 	elif remember and page != next:
 		_history.append({"tab": tab, "page": page, "section": pages.section,
-			"settings": settings_page.opened, "scroll": _scroll.scroll_vertical})
+			"home_focus": _home_focus(), "settings": settings_page.opened, "scroll": _scroll.scroll_vertical})
 	settings_page.opened = false
 	if next == "tournament":
 		cup.event = {}

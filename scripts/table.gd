@@ -52,6 +52,8 @@ var seat_faces := {}
 var profiles := preload("res://scenes/ui/components/PlayerProfiles.gd").new()
 var online := OnlineConnection.new()
 var online_status := ""
+const RemoteUI = preload("res://scripts/remote_ui/remote_ui_manager.gd")
+var remote_ui := RemoteUI.new()
 var lobby := LobbyShell.new()
 var dialog := preload("res://scenes/ui/components/GameDialog.gd").new()
 var back_at_result := false
@@ -143,6 +145,7 @@ var opening_frame := -1
 var turn_deadline := 0
 var timed_out := false
 var timeline := AnimationPlayer.new()
+var season_decor := preload("res://scenes/ui/remote/SeasonDecor.gd").new()
 var velvet_background := ColorRect.new()
 var velvet_material := ShaderMaterial.new()
 var frame_budget_ms := 16.6
@@ -208,7 +211,14 @@ func _ready() -> void:
 	_add_button("BACK_SETUP", _reset)
 	_add_button("UNDO", _undo_card)
 	_build_header_icons()
+	add_child(remote_ui)
+	if Engine.has_singleton("PaqonUpdate") and not scenario_mode:
+		var version: int = Engine.get_singleton("PaqonUpdate").installedCode()
+		remote_ui.start(version, RemoteUI.Client.new(), RemoteUI.Cache.new(version))
+		lobby.remote_config = remote_ui.current()
 	add_child(lobby)
+	lobby.entering_home.connect(_apply_home_config)
+	GuestIdentity.signed_out.connect(_clear_trial)
 	lobby.resumed_play.connect(_resume_play)
 	lobby.fps_changed.connect(_refresh_budget)
 	lobby.visibility_changed.connect(queue_redraw)
@@ -221,6 +231,7 @@ func _ready() -> void:
 	replay_button.pressed.connect(_confirm_replay)
 	add_child(result_modal)
 	add_child(dialog)
+	lobby.campaigns.start(self, GuestIdentity.android_available() and not scenario_mode)
 	add_child(seat_controls)
 	add_child(profiles)
 	lobby.members.invitation.connect(_receive_invite)
@@ -527,6 +538,11 @@ func _handle_back() -> void:
 		_reset()
 	elif state.phase != Phase.READY:
 		match_menu.open(self)
+
+func _apply_home_config() -> void:
+	if online.active or dialog.visible or result_modal.visible or profiles.panel.visible or GuestIdentity.changing:
+		return
+	lobby.remote_config = remote_ui.enter_home()
 
 func _confirm_back(message: String, action: Callable) -> void:
 	dialog.present(tr("EXIT"), tr(message), dialog.EXIT, false, true)
@@ -1964,10 +1980,16 @@ func _rival_move(previous: int) -> void:
 func _sync_artwork() -> void:
 	MemberStyle.request(MemberStyle.choice("scene"), _sync_artwork)
 	MemberStyle.request(MemberStyle.choice("back"), queue_redraw)
-	var artwork: Texture2D = MemberStyle.DESIGNS.get(MemberStyle.choice("scene"), Art.TABLE)
+	var scene := MemberStyle.choice("scene")
+	var key: String = lobby.Themes.active(lobby.remote_config) if scene.is_empty() else "default"
+	var felt: Array = lobby.Themes.felt(key)
+	velvet_material.set_shader_parameter("felt_center", felt[0])
+	velvet_material.set_shader_parameter("felt_edge", felt[1])
+	var artwork: Texture2D = MemberStyle.DESIGNS.get(scene, Art.TABLE)
 	if velvet_material.get_shader_parameter("artwork") != artwork:
 		velvet_material.set_shader_parameter("artwork", artwork)
 	var motion := animate_velvet and not effects_limited and not lobby.reduced_motion
+	season_decor.configure(key, motion)
 	velvet_material.set_shader_parameter("animate_light", motion)
 	velvet_material.set_shader_parameter("water", Terrace.water(artwork))
 	velvet_material.set_shader_parameter("baku", artwork == Art.TABLE)
@@ -1989,6 +2011,9 @@ func _build_velvet_background() -> void:
 	props.animate_steam = animate_velvet
 	velvet_background.material = velvet_material
 	add_child(velvet_background)
+	velvet_background.add_child(season_decor)
+	season_decor.anchor_bottom = 0.27
+	season_decor.clip_contents = true
 
 func _resume_play() -> void:
 	_refresh_budget()
@@ -2373,7 +2398,16 @@ func _switch_account() -> void:
 	google_prompt_pending = true
 	GuestIdentity.resolve_google_conflict(true)
 
+func _clear_trial() -> void:
+	if remote_ui.trial:
+		remote_ui.trial.clear()
+		lobby.remote_config = remote_ui.current()
+		if lobby.visible and lobby.is_node_ready():
+			lobby._render(false)
+
 func _on_account_ready(_uid: String, account_name: String) -> void:
+	if remote_ui.trial and remote_ui.trial.account_uid != _uid:
+		_clear_trial()
 	if lobby._profile_uid != _uid:
 		cup_alert = ""
 		cup_announced = ""

@@ -19,6 +19,9 @@ func _ready() -> void:
 	var game := Game.instantiate()
 	add_child(game)
 	ui = game.board.lobby
+	if "--remote-lobby" in OS.get_cmdline_user_args():
+		await _remote_lobby()
+		return
 	if "--catalog" in OS.get_cmdline_user_args() or "--diamonds" in OS.get_cmdline_user_args():
 		for connection in ui.data_requested.get_connections():
 			ui.data_requested.disconnect(connection.callable)
@@ -409,3 +412,34 @@ func _schedule(board) -> void:
 		view.bracket.players.append({"avatar":i % 6})
 	board._tournament_event(view)
 	await _inspect("twelve")
+
+func _remote_lobby() -> void:
+	var validator := preload("res://scripts/remote_ui/remote_ui_validator.gd")
+	var config := validator.parse(FileAccess.get_file_as_string(OS.get_environment("PAQON_TEST_CONFIG")))
+	if config.is_empty() or not config.enabled or not config.features.campaign_banner:
+		push_error("Expected an enabled schema 3 lobby with a banner")
+		get_tree().quit(1)
+		return
+	if not config.assets.is_empty():
+		var assets := preload("res://scripts/remote_ui/assets/asset_manager.gd").new(OS.get_environment("PAQON_TEST_ASSETS"))
+		add_child(assets)
+		config.textures = assets.local(config.assets)
+		if config.textures.size() != config.assets.size():
+			push_error("Missing or invalid test images")
+			get_tree().quit(1)
+			return
+	for lang in Lobby.LANGUAGES:
+		TranslationServer.set_locale(lang)
+		ui._update_header()
+		ui._render_nav()
+		ui.select_tab(Lobby.Tab.PROFILE, false)
+		ui.remote_config = config
+		ui._render(false)
+		await _inspect("home")
+		var banner: Button = ui._body.get_node("CampaignBanner")
+		if not banner.accessibility_name.begins_with(config.layout.copy[lang].title):
+			failures.append(lang + " campaign translation")
+		if ui._body.get_child(-1).get_global_rect().end.y > ui._scroll.get_global_rect().end.y + 1:
+			failures.append(lang + " lobby below viewport")
+	print("Remote lobby: ", checks, " resolution: ", get_window().size, " failures: ", failures)
+	get_tree().quit(0 if failures.is_empty() else 1)

@@ -5,6 +5,12 @@ const E = ThemeKit.Emerald
 const HUD_EDGE := Color("#9CA889")
 const FELT_CENTER := Color("#447669")
 const FELT_EDGE := Color("#235449")
+const SEASONS := {
+	"novruz": [Color("#419561"), Color("#14503B")],
+	"winter": [Color("#477EAF"), Color("#1E395F")],
+	"summer": [Color("#31979F"), Color("#105263")],
+	"tournament": [Color("#984453"), Color("#511B34")],
+}
 const TOOLBAR_HEIGHT := 94.0
 const HEADER_BUTTON := Vector2(56, 60)
 const TOOLBAR_Y := 818.0
