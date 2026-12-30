@@ -56,8 +56,8 @@ func open(board) -> void:
 	dialog.add_action(tr("CLOSE" if remote else "RESUME"), board.RULE_PLAY, dialog.cancel_action, true)
 	var sound := "MUTE" if AudioServer.is_bus_mute(0) else "SOUND"
 	dialog.add_action(tr(board._sound_label()), Craft.ICONS[sound], _sound.bind(board))
-	if remote and board.state.chat_enabled:
-		dialog.add_action(tr("CHAT"), Craft.ICONS.CHAT, board.chat.open)
+	if remote and board.chat.avatar.visible:
+		dialog.add_action(tr("REACTIONS"), Craft.ICONS.CHAT, board.chat.open)
 	dialog.add_action(tr("RULES"), dialog.RULES, board._show_rules.bind(open.bind(board)))
 	dialog.add_action(tr("EXIT"), dialog.EXIT, board._confirm_exit.bind(open.bind(board)))
 

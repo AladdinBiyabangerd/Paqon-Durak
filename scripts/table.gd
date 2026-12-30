@@ -6,7 +6,7 @@ const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Emerald = Design.E
-const TOOLS := ["EXIT", "SOUND", "RULES", "CHAT"]
+const TOOLS := ["EXIT", "SOUND", "RULES"]
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
 const ChipBadge = preload("res://scenes/ui/components/ChipBadge.gd")
@@ -207,8 +207,8 @@ func _ready() -> void:
 	_add_button("EXIT", match_menu.open.bind(self))
 	_add_button("SOUND", _toggle_sound)
 	_add_button("RULES", _show_rules)
-	_add_button("CHAT", chat.open)
 	chat.chosen.connect(_send_chat)
+	chat.faces_changed.connect(queue_redraw)
 	online.chat_received.connect(_receive_chat)
 	_add_button("BACK_SETUP", _reset)
 	_add_button("UNDO", _undo_card)
@@ -229,6 +229,7 @@ func _ready() -> void:
 	lobby.visibility_changed.connect(queue_redraw)
 	lobby.visibility_changed.connect(clock_layer.queue_redraw)
 	lobby.z_index = 10
+	add_child(chat.avatar)
 	add_child(chat)
 	replay_button.emerald = true
 	add_child(replay_button)
@@ -390,7 +391,7 @@ func _add_button(key: String, action: Callable) -> void:
 		button = Motion.TouchButton.new()
 		button.text = tr(key)
 		if key in TOOLS:
-			Craft.prepare_tool(button, key == "CHAT")
+			Craft.prepare_tool(button, false)
 		else:
 			_style_button(button, key)
 		Motion.bind_button(button)
@@ -665,9 +666,9 @@ func _sync_buttons() -> void:
 	clock_layer.queue_redraw()
 	chat.position.x = -side_space
 	chat.size = Vector2(hand_width, Design.HEIGHT + extra_height)
-	var can_chat := state is OnlineMatch and (state as OnlineMatch).chat_enabled and state.phase != Phase.COMPLETE
-	if not can_chat:
-		chat.clear_chat()
+	chat.muted = not lobby.reactions_enabled
+	var can_chat: bool = state is OnlineMatch and state.chat_enabled and state.in_play() and state.seat >= 0 and not lobby.visible
+	chat.sync_avatar(can_chat, MatchSeats.bounds(self, state.seat) if can_chat else Rect2())
 	var setup := state.phase == Phase.READY
 	var watching := state is OnlineMatch and (state as OnlineMatch).seat < 0
 	_sync_artwork()
@@ -713,7 +714,6 @@ func _sync_buttons() -> void:
 			(setup and scenario_mode and not lobby.visible and Design.SETUP_CONTROLS.has(key))
 			or (result_controls_visible and not result_modal.visible and (key == "BACK_SETUP" or key == "DEAL"))
 			or (not setup and not lobby.visible and key in ["EXIT", "SOUND", "RULES"])
-			or (can_chat and not lobby.visible and key == "CHAT")
 			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
 			or (key == "PASS" and (_can_pass() or preview == "full"))
 			or (key == "UNDO" and _can_undo())
@@ -745,11 +745,6 @@ func _sync_buttons() -> void:
 			rect.size = buttons.EXIT.custom_minimum_size
 			rect.position.y = header_icons.position.y
 			rect.position.x = Design.WIDTH + side_space - 12 - rect.size.x
-		elif key == "CHAT":
-			rect.size = rect.size.max(touch)
-			var label_width := font.get_string_size(tr("HUD_CHAT"), 0, -1, Design.TIMER_FONT_SIZE).x
-			rect.size.x = maxf(rect.size.x, label_width + Design.ACTION_ICON_SIZE + 3 * Design.ACTION_GAP)
-			rect.position = Vector2(Design.WIDTH + side_space - 12 - rect.size.x, Design.TOOLBAR_Y + extra_height - rect.size.y / 2)
 		elif key in ["DEAL", "BACK_SETUP"]:
 			rect.position.y += extra_height
 		elif key == "UNDO":
@@ -786,8 +781,8 @@ func _sync_buttons() -> void:
 		elif key == "EXIT":
 			button.text = ""
 			button.accessibility_name = tr("EXIT" if back_at_result else ("MATCH_MENU" if state is OnlineMatch else "PAUSE"))
-		elif key in ["SOUND", "CHAT", "RULES"]:
-			button.text = tr("HUD_CHAT") if key == "CHAT" else ""
+		elif key in ["SOUND", "RULES"]:
+			button.text = ""
 			button.tooltip_text = tr(_sound_label() if key == "SOUND" else key)
 			button.accessibility_name = button.tooltip_text
 		else:
@@ -1133,7 +1128,8 @@ func _apply_online_snapshot(view: Dictionary) -> void:
 	live_seats.receive(match_state, previous_seats, previous_center, match_menu.now(), initial)
 	if initial and not match_state.match_id.is_empty():
 		lobby.analytics.started()
-	chat.hand_id = match_state.match_id
+	if initial:
+		chat.clear_chat()
 	if previous_display != previous_center:
 		_restore_unconfirmed(previous_display, previous_center)
 	if initial and match_state.revision == 1 and state.center.is_empty() and match_state.remote_discard == 0:
@@ -1352,7 +1348,7 @@ func _send_chat(reaction: String) -> void:
 		return
 	if online.send_chat(current.match_id, reaction):
 		chat.next_send = Time.get_ticks_msec() + chat.SEND_INTERVAL_MS
-		chat.display(current.seat, reaction, _online_seat_origin(current.seat), true, lobby.reduced_motion)
+		chat.display(current.seat, reaction, true, lobby.reduced_motion)
 	else:
 		hint_override = "ONLINE_UNAVAILABLE"
 
@@ -1366,7 +1362,7 @@ func _receive_chat(event: Dictionary) -> void:
 	# Local reactions already appeared on send. A late echo could replace a newer one.
 	if seat == current.seat:
 		return
-	chat.display(seat, str(event.get("reaction", "")), _online_seat_origin(seat), false, lobby.reduced_motion)
+	chat.display(seat, str(event.get("reaction", "")), false, lobby.reduced_motion)
 
 func _send_online_action(action: String, card := "", target := "") -> void:
 	if online.send_command(state, action, card, target):
@@ -1533,9 +1529,9 @@ func _input(event: InputEvent) -> void:
 			props.preview_next()
 			get_viewport().set_input_as_handled()
 			return
-	if chat.visible or lobby.visible or profiles.intercept(event):
+	if lobby.visible or profiles.intercept(event) or chat.intercept(event):
 		return
-	if event is InputEventMouseButton and event.pressed and buttons.CHAT.visible and buttons.CHAT.get_rect().has_point(to_local(event.position)):
+	if event is InputEventMouseButton and event.pressed and chat.avatar.visible and chat.avatar.get_rect().has_point(to_local(event.position)):
 		return
 	if state.phase == Phase.RIVAL:
 		if not _can_add() and held.is_empty():
@@ -2498,7 +2494,7 @@ func _sync_hud_icon(button: Button, key: String) -> void:
 	if key == "EXIT" and not back_at_result:
 		texture = MatchMenu.MENU if state is OnlineMatch else MatchMenu.PAUSE
 	# The SVGs include padding around their visible glyphs.
-	Craft.set_tool_icon(button, texture, 22 if key == "EXIT" else (34 if key == "CHAT" else 38))
+	Craft.set_tool_icon(button, texture, 22 if key == "EXIT" else 38)
 
 func _draw_discard() -> void:
 	var count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
@@ -2554,8 +2550,6 @@ func _draw_turn_message(layer: Node2D, text: String) -> void:
 		return
 	var left := _local_origin().x + Design.ONLINE_SEAT_SIZE.x / 2 + Design.ACTION_GAP
 	var right := Design.WIDTH + side_space - Design.LOBBY_GAP
-	if buttons.CHAT.visible:
-		right = buttons.CHAT.position.x - Design.ACTION_GAP
 	var point := Design.SHELL_META_SIZE
 	var height := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, right - left, point).y
 	var baseline := Design.TOOLBAR_Y + extra_height - height / 2 + font.get_ascent(point)
@@ -2795,28 +2789,29 @@ func _verify_match_controls() -> bool:
 	if not _expect(result_modal.replay.glyph.texture != null and Craft.ICONS.EXIT != null,
 			"Result actions keep icons after initialization"):
 		return false
+	chat.muted = false
 	chat.next_send = Time.get_ticks_msec() + chat.SEND_INTERVAL_MS
 	chat.open()
-	if not _expect(chat.choices.size() == 20 and not chat.choices[16].visible and chat.choices[0].disabled, "Chat cooldown"):
+	if not _expect(chat.choices.size() == 20 and chat.choices[0].disabled, "Reaction cooldown"):
 		return false
 	MemberStyle.update({"vip": true, "server_time": 10, "vip_until": 70})
-	chat.open()
-	var vip_ok := chat.choices[19].visible and chat.choices[19].disabled
+	chat.show_pack("vip")
+	var vip_ok := chat.choices.size() == 4 and chat.choices[0].disabled
 	MemberStyle.update({"vip": true, "server_time": 70, "vip_until": 70})
-	chat.open()
-	if not _expect(vip_ok and not chat.choices[19].visible, "VIP emoji expiry and cooldown"):
+	chat.show_pack("vip")
+	if not _expect(vip_ok and chat.pack == "favorites" and not chat.R.allowed("star"), "VIP expiry"):
 		return false
 	chat.next_send = 0
-	chat.mute.pressed.emit()
-	chat.display(0, "hello", Vector2.ZERO, true)
-	if not _expect(chat.muted and chat.bubbles.is_empty(), "Muted chat"):
-		return false
-	chat.open()
-	chat.mute.pressed.emit()
-	chat.open()
-	var ready := not chat.choices[0].disabled and not chat.muted
+	chat.muted = true
 	chat.clear_chat()
-	return _expect(ready, "Chat enabled after unmuting")
+	chat.display(0, "laugh", true)
+	if not _expect(chat.bubbles.is_empty(), "Muted reactions"):
+		return false
+	chat.muted = false
+	chat.open()
+	var ready := not chat.choices[0].disabled
+	chat.clear_chat()
+	return _expect(ready, "Reactions enabled after unmuting")
 
 func _verify_podkidnoy_models() -> bool:
 	for deck_size in Podkidnoy.DECK_SIZES:

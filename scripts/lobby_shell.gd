@@ -106,6 +106,7 @@ var _chip_icon: TextureRect
 var _gem_icon: TextureRect
 var _keyboard_settings := false
 var settings_page := preload("res://scenes/ui/components/SettingsPage.gd").new()
+var reactions_enabled := true
 var motion_preference := false
 var reduced_motion: bool:
 	get: return motion_preference or Motion.system_reduced
@@ -1311,6 +1312,8 @@ func handle_back() -> bool:
 		return false
 	elif _show_invites:
 		_toggle_invites()
+	elif page == "design" and pages.section == "stickers" and not pages.stickers.selected.is_empty():
+		pages._tab(self, "stickers")
 	elif page == "design" and not pages.confirming.is_empty():
 		pages._tab(self, pages.section)
 	elif tab == Tab.OPEN and not _expanded_filter.is_empty():
@@ -1952,6 +1955,7 @@ func _load_preferences() -> void:
 	_settings.speed = "fast" if config.get_value("table", "speed", "normal") == "fast" else "normal"
 	_settings.mode = "perevodnoy" if config.get_value("table", "mode", "podkidnoy") == "perevodnoy" else "podkidnoy"
 	_settings.throw = "neighbors" if config.get_value("table", "throw", "all") == "neighbors" else "all"
+	reactions_enabled = bool(config.get_value("app", "reactions", true))
 	reduced_motion = bool(config.get_value("app","reduced_motion",false))
 	vibration = bool(config.get_value("app", "vibration", true))
 	AudioServer.set_bus_mute(0, bool(config.get_value("app", "mute", false)))
@@ -1961,6 +1965,7 @@ func save_preferences() -> bool:
 	for key in _settings:
 		config.set_value("table", key, _settings[key])
 	config.set_value("app", "fps", fps_profile)
+	config.set_value("app", "reactions", reactions_enabled)
 	config.set_value("app","reduced_motion",motion_preference)
 	config.set_value("app", "vibration", vibration)
 	config.set_value("app", "mute", _previous_mute if _suspended else AudioServer.is_bus_mute(0))

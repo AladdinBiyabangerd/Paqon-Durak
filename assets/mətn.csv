@@ -527,3 +527,36 @@ HUD_TAKING,Götürür,Taking,Берёт,Alıyor
 HUD_TURN,Növbə,Turn,Ход,Sıra
 HUD_ADD,Kart əlavə edə bilərsən,You can add a card,Можно подкинуть карту,Kart ekleyebilirsin
 HUD_CHAT,Çat,Chat,Чат,Sohbet
+SHOP_STICKERS,Stikerlər,Stickers,Стикеры,Çıkartmalar
+STICKER_OWNED,Alınıb,Owned,Куплено,Satın alındı
+STICKER_PACKS,Paketlər,Packs,Наборы,Paketler
+STICKER_NEXT,Növbəti,Next,Далее,Sonraki
+STICKER_BUY,Al,Buy,Купить,Satın al
+STICKER_PREVIEW,Stikerə toxun və hərəkətinə bax,Tap a sticker to preview it,Нажмите на стикер для просмотра,Önizleme için çıkartmaya dokun
+REACTIONS,Reaksiyalar,Reactions,Реакции,Tepkiler
+REACTION_FAV,Sevimlilər və son istifadə edilənlər,Favorites and recent,Избранное и недавние,Favoriler ve son kullanılanlar
+REACTION_PIN,Sevimliləri dəyişmək üçün basıb saxla,Hold to toggle favorite,Удерживайте для изменения избранного,Favorileri değiştirmek için basılı tut
+EMOTE_LAUGH,Gülüş,Laugh,Смех,Kahkaha
+EMOTE_LIKE,Bəyəndim,Like,Нравится,Beğendim
+EMOTE_COOL,Əla,Cool,Круто,Harika
+EMOTE_WOW,Təəccüb,Surprise,Удивление,Şaşkınlık
+EMOTE_CLAP,Alqış,Applause,Аплодисменты,Alkış
+EMOTE_THINK,Düşünürəm,Thinking,Думаю,Düşünüyorum
+EMOTE_SWEAT,Həyəcan,Nervous,Волнуюсь,Heyecan
+EMOTE_FIRE,Alov,Fire,Огонь,Ateş
+EMOTE_ANGRY,Əsəbi,Angry,Злость,Öfkeli
+EMOTE_CRY,Ağlayıram,Crying,Плачу,Ağlıyorum
+EMOTE_WINK,Göz vururam,Wink,Подмигивание,Göz kırpma
+EMOTE_LOVE,Sevgi,Love,Любовь,Sevgi
+EMOTE_SLEEP,Yuxulu,Sleepy,Сонный,Uykulu
+EMOTE_TONGUE,Dil çıxarıram,Tongue out,Показываю язык,Dil çıkarma
+EMOTE_EYEROLL,Göz süzdürürəm,Eye roll,Закатываю глаза,Göz devirme
+EMOTE_FACEPALM,Əlim üzümdə,Facepalm,Рука на лице,Yüzümü kapattım
+EMOTE_KISS,Öpüş,Kiss,Поцелуй,Öpücük
+EMOTE_SCARED,Qorxu,Scared,Страх,Korku
+EMOTE_QUIET,Susuram,Silent,Молчу,Sessiz
+EMOTE_PARTY,Şənlik,Party,Праздник,Parti
+EMOTE_CROWN,Tac,Crown,Корона,Taç
+EMOTE_DIAMOND,Almaz,Diamond,Алмаз,Elmas
+EMOTE_ROCKET,Raket,Rocket,Ракета,Roket
+EMOTE_STAR,Ulduz,Star,Звезда,Yıldız

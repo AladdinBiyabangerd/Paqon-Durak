@@ -75,11 +75,10 @@ func _ready() -> void:
 		ui._show_filters = false
 		ui._configure_practice()
 		await _inspect("practice")
-		for reaction in game.board.chat.PHRASES:
-			for suffix in ["", "2", "3"]:
-				var key: String = "CHAT_" + reaction.to_upper() + suffix
-				if tr(key) == key:
-					failures.append(lang + ": " + key)
+		for reaction in game.board.chat.R.FREE + game.board.chat.R.VIP:
+			var key: String = "EMOTE_" + reaction.to_upper()
+			if tr(key) == key:
+				failures.append(lang + ": " + key)
 	await _check_wallet()
 	ui.select_tab(Lobby.Tab.PROFILE, false)
 	ui.show_waiting("ONLINE_WAITING")
@@ -157,6 +156,7 @@ func _catalog() -> void:
 	await _inspect("guest")
 	if not ui._body.find_child("diamonds_55", true, false).disabled:
 		failures.append("Guest checkout enabled")
+	await preload("res://tests/stickers.gd").new().run(self)
 	await _social_and_tables()
 
 func _check_pack_states() -> void:

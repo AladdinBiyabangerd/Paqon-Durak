@@ -19,6 +19,8 @@ static var equipped := {}
 static var deadline := 0
 
 static func update(profile: Dictionary) -> void:
+	var stickers = preload("res://scripts/stickers.gd")
+	stickers.owned = stickers.PACKS.keys().filter(func(pack): return pack in profile.get("shop", {}).get("owned", []))
 	if is_instance_valid(catalog):
 		catalog.configure(profile.get("shop", {}).get("items", {}))
 	equipped = profile.get("shop", {}).get("equipped", {}).duplicate()

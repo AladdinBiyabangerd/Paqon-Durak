@@ -1,136 +1,203 @@
 extends Control
 
+signal faces_changed
 signal chosen(reaction: String)
 
-const MemberStyle = preload("res://scripts/member_style.gd")
-const Design = preload("res://scripts/table_theme.gd")
-const Style = preload("res://scenes/ui/components/TableLobbyStyle.gd")
+const R = preload("res://scripts/reactions.gd")
+const D = preload("res://scripts/table_theme.gd")
 const Pill = preload("res://scenes/ui/components/IconChoicePill.gd")
-const ChatIcon = preload("res://assets/craft/chat.svg")
-const ExitIcon = preload("res://assets/craft/exit.svg")
 const SEND_INTERVAL_MS := 1000
-const PHRASES := ["hello", "luck", "nice", "thanks", "congrats", "again", "good", "bye"]
-const EMOJI := {"laugh":"😂", "like":"👍", "cool":"😎", "wow":"😮",
-	"clap":"👏", "think":"🤔", "sweat":"😅", "fire":"🔥", "crown":"👑", "diamond":"💎", "rocket":"🚀", "star":"🌟"}
-
-# The wire format stays unchanged. Both clients select the same phrase
-# variant for a given match and reaction, even after reconnecting.
-var hand_id := ""
-var muted := false
+const HOLD_MS := 480
+var library := R.new()
 var next_send := 0
-var heading := Label.new()
-var close := Pill.new()
-var mute := Pill.new()
+var muted := false
+var panel := PanelContainer.new()
+var grid := GridContainer.new()
+var tabs := GridContainer.new()
 var choices: Array[Button] = []
 var bubbles := {}
-var emoji_font := SystemFont.new()
+var pack := ""
+var start := Vector2.ZERO
+var tracking := false
+var pressed_key := ""
+var deadline := 0
+var suppress := false
+var avatar := Button.new()
+var edge := float(D.TOUCH)
 
 func _ready() -> void:
 	hide()
 	z_index = 8
-	draw.connect(func(): draw_rect(Rect2(Vector2.ZERO, size), Color(Style.E.ink, 0.52)))
-	emoji_font.font_names = PackedStringArray(["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"])
-	var center := CenterContainer.new()
-	add_child(center)
-	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	center.mouse_filter = MOUSE_FILTER_IGNORE
-	var panel := PanelContainer.new()
-	var style := Design.hud()
-	style.set_content_margin_all(Design.LOBBY_PADDING)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var style := D.hud()
+	style.set_content_margin_all(D.LOBBY_GAP)
 	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
+	add_child(panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	column.add_theme_constant_override("separation", D.LOBBY_GAP)
 	panel.add_child(column)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_override("font", Style.Title)
-	heading.add_theme_font_size_override("font_size", Design.SHELL_TITLE_SIZE)
-	heading.add_theme_color_override("font_color", Style.E.text)
-	column.add_child(heading)
-	var phrases := _grid(column, 2)
-	for key in PHRASES:
-		_choice(phrases, key)
-	var icons := _grid(column, 4)
-	for key in EMOJI:
-		_choice(icons, key)
-	var actions := _grid(column, 2)
-	_add(actions, mute, tr("CHAT_MUTE"), ChatIcon, _toggle)
-	_add(actions, close, tr("CHAT_CLOSE"), ExitIcon, hide)
+	for group in [grid, tabs]:
+		column.add_child(group)
+		group.columns = 5
+		for axis in ["h_separation","v_separation"]:
+			group.add_theme_constant_override(axis, D.LOBBY_GAP)
+	resized.connect(_place)
+	panel.minimum_size_changed.connect(_place)
+	visibility_changed.connect(_reset_press)
+	avatar.flat = true
+	avatar.hide()
+	avatar.accessibility_name = tr("REACTIONS")
+	avatar.add_theme_stylebox_override("focus", D.ThemeKit.emerald_focus())
+	for state in ["normal","hover","pressed","disabled"]:
+		avatar.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	avatar.pressed.connect(open)
+	avatar.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+
+func sync_avatar(enabled: bool, bounds: Rect2) -> void:
+	avatar.visible = enabled and not muted
+	if not avatar.visible:
+		clear_chat()
+		return
+	avatar.size = bounds.size.max(D.ThemeKit.touch_minimum(get_window()))
+	avatar.position = bounds.get_center() - avatar.size / 2
+	avatar.accessibility_name = tr("REACTIONS")
 
 func open() -> void:
-	heading.text = tr("CHAT")
-	for i in PHRASES.size():
-		choices[i].caption.text = _caption(PHRASES[i])
-		choices[i].accessibility_name = choices[i].caption.text
-		choices[i]._fit_caption()
-	_style(mute, tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon)
-	_style(close, tr("CHAT_CLOSE"), ExitIcon)
-	for i in range(16, choices.size()):
-		choices[i].visible = MemberStyle.vip()
+	if muted:
+		return
+	if visible:
+		hide()
+		return
+	library.restore(GuestIdentity.uid)
 	show()
+	show_pack("favorites")
+
+func _place() -> void:
+	if not visible:
+		return
+	panel.size = panel.get_combined_minimum_size()
+	var bottom: float = D.LAYOUT.hint.y + size.y - D.HEIGHT
+	panel.position = Vector2((size.x - panel.size.x) / 2, maxf(D.LOBBY_GAP, bottom - panel.size.y))
+
+func show_pack(value: String) -> void:
+	_reset_press()
+	var packs := R.packs()
+	pack = value if value in packs else "favorites"
+	choices.clear()
+	for group in [grid, tabs]:
+		for child in group.get_children():
+			group.remove_child(child)
+			child.queue_free()
+	var items := library.keys(pack)
+	grid.columns = 4 if items.size() <= 8 else 5
+	tabs.columns = mini(5, packs.size())
+	var rows := ceili(float(items.size()) / grid.columns) + ceili(float(packs.size()) / tabs.columns)
+	var available: float = D.LAYOUT.hint.y + size.y - D.HEIGHT - D.MATCH_SEAT_Y - D.MATCH_SEAT_HEIGHT / 2
+	var fit := floorf((available - (rows + 2) * D.LOBBY_GAP) / rows)
+	edge = maxf(minf(D.TOUCH, fit), D.ThemeKit.touch_minimum(get_window()).x)
+	edge = minf(edge, floorf((size.x - 6 * D.LOBBY_GAP) / 5))
+	for key in items:
+		var item := _tile(grid, R.texture(key), _name_for(key), key in library.pinned)
+		item.accessibility_description = tr("REACTION_PIN")
+		item.button_down.connect(_hold.bind(key))
+		item.pressed.connect(_select.bind(key))
+		choices.append(item)
+	for id in packs:
+		var image := R.HEART if id == "favorites" else R.texture(library.keys(id)[0])
+		var title: String = R.Art.PACKS.get(id, {"favorites":tr("REACTION_FAV"),"free":tr("REACTIONS"),"vip":"VIP"}.get(id))
+		var tab := _tile(tabs, image, title, id == pack)
+		if id == "favorites":
+			tab.glyph.modulate = D.E.accent
+		tab.pressed.connect(show_pack.bind(id))
 	_refresh_choices()
-	if muted or choices[0].disabled:
-		mute.grab_focus()
-	else:
+	_place()
+	if not choices.is_empty() and not choices[0].disabled:
 		choices[0].grab_focus()
 
-func _grid(parent: Control, count: int) -> GridContainer:
-	var grid := GridContainer.new()
-	grid.columns = count
-	grid.custom_minimum_size.x = Design.WIDTH - 4 * Design.LOBBY_PADDING
-	for axis in ["h_separation", "v_separation"]:
-		grid.add_theme_constant_override(axis, Design.LOBBY_GAP)
-	parent.add_child(grid)
-	return grid
+func _name_for(key: String) -> String:
+	if R.Art.valid(key):
+		return "%s · %d" % [R.Art.PACKS[key.left(-2)], int(key.right(1)) + 1]
+	return tr("EMOTE_" + key.to_upper())
 
-func _add(grid: GridContainer, item: Pill, title: String, icon: Texture2D, action: Callable) -> void:
-	_style(item, title, icon)
-	item.size_flags_horizontal = SIZE_EXPAND_FILL
-	item.pressed.connect(action)
-	grid.add_child(item)
-
-func _style(item: Pill, title: String, icon: Texture2D) -> void:
-	item.set_choice(title, icon, false, false, true)
-	item.use_emerald()
-	Style.Contrast.apply(item.glyph, Style.E.text)
-	item.custom_minimum_size.y = maxf(Design.TOUCH, Style.ThemeKit.touch_minimum(get_window()).y)
-	item.glyph.custom_minimum_size = Vector2.ONE * Design.ACTION_ICON_SIZE
-
-func _choice(grid: GridContainer, key: String) -> void:
+func _tile(parent: GridContainer, image: Texture2D, label: String, selected: bool) -> Pill:
 	var item := Pill.new()
-	_add(grid, item, _caption(key), ChatIcon, _select.bind(key))
-	if EMOJI.has(key):
-		item.glyph.hide()
-		item.caption.add_theme_font_override("font", emoji_font)
-		item.caption.add_theme_font_size_override("font_size", Design.SHELL_TITLE_SIZE)
-	choices.append(item)
+	item.toggle_mode = true
+	item.set_choice("", R.HEART, selected, false, true)
+	parent.add_child(item)
+	item.use_emerald()
+	item.glyph.material = null
+	item.glyph.texture = image
+	item.glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	item.caption.hide()
+	item.accessibility_name = label
+	item.add_theme_stylebox_override("focus", D.ThemeKit.emerald_focus())
+	item.custom_minimum_size = Vector2.ONE * edge
+	item.glyph.custom_minimum_size = Vector2.ONE * (edge - (D.LOBBY_GAP if parent == grid else D.SHELL_SPACING))
+	return item
 
-func _caption(key: String) -> String:
-	if EMOJI.has(key):
-		return EMOJI[key]
-	var variant := posmod((hand_id + ":" + key).hash(), 3)
-	return tr("CHAT_" + key.to_upper() + ("" if variant == 0 else str(variant + 1)))
+func _reset_press() -> void:
+	tracking = false
+	pressed_key = ""
+	suppress = false
+
+func _hold(key: String) -> void:
+	suppress = false
+	pressed_key = key
+	deadline = Time.get_ticks_msec() + HOLD_MS
+
+func intercept(event: InputEvent) -> bool:
+	if not visible:
+		return false
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		if event.pressed:
+			if not panel.get_rect().has_point(point):
+				if not avatar.get_rect().has_point(point + position):
+					hide()
+				return false
+			_reset_press()
+			tracking = true
+			start = point
+		elif tracking:
+			tracking = false
+			pressed_key = ""
+			var delta := point - start
+			if absf(delta.x) > D.MATCH_FACE_SIZE and absf(delta.x) > absf(delta.y):
+				var packs := R.packs()
+				show_pack(packs[posmod(packs.find(pack) - signi(int(delta.x)), packs.size())])
+				get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and tracking and start.distance_to(get_global_transform_with_canvas().affine_inverse() * event.position) > D.LOBBY_GAP:
+		pressed_key = ""
+		suppress = true
+	return true
+
+func _process(_delta: float) -> void:
+	for bubble in bubbles.values():
+		if bubble.has_meta("motion") and bubble.get_meta("motion").is_running():
+			faces_changed.emit()
+			break
+	if not visible:
+		return
+	var now := Time.get_ticks_msec()
+	if not choices.is_empty() and choices[0].disabled and now >= next_send:
+		_refresh_choices()
+	if not pressed_key.is_empty() and now >= deadline:
+		if R.allowed(pressed_key):
+			library.remember(pressed_key, true)
+		show_pack(pack)
+		suppress = true
+
+func _refresh_choices() -> void:
+	for item in choices:
+		item.disabled = muted or Time.get_ticks_msec() < next_send
+		item.surface.queue_redraw()
 
 func _select(key: String) -> void:
-	if not visible or muted or Time.get_ticks_msec() < next_send:
+	pressed_key = ""
+	if suppress or not visible or muted or Time.get_ticks_msec() < next_send or not R.allowed(key):
 		return
 	chosen.emit(key)
 	hide()
-
-func _process(_delta: float) -> void:
-	if visible and not muted and choices[0].disabled and Time.get_ticks_msec() >= next_send:
-		_refresh_choices()
-
-func _refresh_choices() -> void:
-	var blocked := muted or Time.get_ticks_msec() < next_send
-	for item in choices:
-		item.disabled = blocked
-		item.surface.queue_redraw()
-
-func _toggle() -> void:
-	muted = not muted
-	_style(mute, tr("CHAT_UNMUTE" if muted else "CHAT_MUTE"), ChatIcon)
-	clear_chat()
 
 func clear_chat() -> void:
 	hide()
@@ -138,67 +205,30 @@ func clear_chat() -> void:
 		bubble.queue_free()
 	bubbles.clear()
 
-func display(seat: int, key: String, at: Vector2, local: bool, reduced := false) -> void:
-	if muted or (key not in PHRASES and not EMOJI.has(key)):
+func display(seat: int, key: String, local: bool, reduced := false) -> void:
+	if muted:
 		return
+	var image := R.texture(key)
+	if image == null:
+		return
+	if local:
+		library.remember(key)
 	if bubbles.has(seat):
 		bubbles[seat].queue_free()
-	var bubble := PanelContainer.new()
-	bubbles[seat] = bubble
-	bubble.mouse_filter = MOUSE_FILTER_IGNORE
-	bubble.z_index = 5
-	var surface := Design.hud(local)
-	surface.set_content_margin_all(Design.HUD_ICON_GAP)
-	bubble.add_theme_stylebox_override("panel", surface)
-	var label := Label.new()
-	label.text = _caption(key)
-	if not EMOJI.has(key):
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size.x = 180
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", Style.E.text)
-	label.add_theme_font_size_override("font_size", Design.TIMER_FONT_SIZE)
-	if EMOJI.has(key):
-		label.add_theme_font_override("font", emoji_font)
-		label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE + Design.LOBBY_GAP)
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	bubble.add_child(label)
-	get_parent().add_child(bubble)
-	bubble.size = bubble.get_combined_minimum_size().max(Vector2(Design.ONLINE_SEAT_SIZE.x, Design.SHELL_SPACING + Design.LOBBY_GAP))
-	bubble.position = at - bubble.size / 2
-	if local:
-		bubble.position.x = (Design.WIDTH - bubble.size.x) / 2
-		bubble.position.y = Design.LAYOUT.hint.y + size.y - Design.HEIGHT - bubble.size.y
-	else:
-		bubble.position.y = at.y + Design.MATCH_FAN.y + Design.SHELL_SPACING
-	bubble.position.x = clampf(bubble.position.x, position.x, position.x + size.x - bubble.size.x)
-	var tween := bubble.create_tween()
-	if EMOJI.has(key):
-		var compact := not local
-		if compact:
-			label.add_theme_font_size_override("font_size", Design.SHELL_SECTION_SIZE)
-		var extent: float = Design.SHELL_SPACING + Design.LOBBY_GAP if compact else Design.ONLINE_SEAT_SIZE.y - Design.LOBBY_GAP
-		bubble.size = Vector2.ONE * extent
-		bubble.pivot_offset = bubble.size / 2
-		var ceiling := Design.TOP_BET.end.y if local else at.y + Design.MATCH_SEAT_HEIGHT / 2
-		var destination := Vector2(at.x - bubble.pivot_offset.x, bubble.position.y)
-		destination.x = clampf(destination.x, position.x, position.x + size.x - bubble.size.x)
-		bubble.position = destination
-		if not reduced:
-			bubble.scale = Vector2.ONE * 0.35
-			bubble.position.y += 19
-			bubble.rotation = -0.18
-			tween.tween_property(bubble, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tween.parallel().tween_property(bubble, "position", destination, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tween.parallel().tween_property(bubble, "rotation", 0.0, 0.29)
-			tween.tween_property(bubble, "position:y", maxf(ceiling, destination.y - 6), 1.12)
-			tween.tween_property(bubble, "modulate:a", 0.0, 0.26)
-			tween.parallel().tween_property(bubble, "position:y", maxf(ceiling, destination.y - 18), 0.26)
-		else:
-			tween.tween_interval(1.9)
-	else:
-		tween.tween_interval(2.5)
-	tween.tween_callback(func():
-		bubbles.erase(seat)
-		bubble.queue_free())
+	var item := TextureRect.new()
+	item.texture = image
+	item.hide()
+	add_child(item)
+	bubbles[seat] = item
+	R.Art.animate(item, key.left(-2) if R.Art.valid(key) else "sticker_cats", reduced)
+	if item.has_meta("motion"):
+		var motion: Tween = item.get_meta("motion")
+		motion.finished.connect(faces_changed.emit)
+	var life := item.create_tween()
+	life.tween_interval(2.0)
+	life.tween_callback(func():
+		if bubbles.get(seat) == item:
+			bubbles.erase(seat)
+			faces_changed.emit()
+		item.queue_free())
+	faces_changed.emit()

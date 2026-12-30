@@ -182,6 +182,7 @@ func _game() -> void:
 	_toggle(box,"SHELL_SOUND",ui.Glyph.AUDIO,not AudioServer.is_bus_mute(0))
 	_toggle(box,"SHELL_VIBRATION",ui.Glyph.VIBRATE,ui.vibration)
 	_toggle(box,"SET_MOTION",ui.Glyph.BOLT,ui.motion_preference)
+	_toggle(box,"REACTIONS",ui.Glyph.CARDS,ui.reactions_enabled)
 	_frame_rates()
 	ui._label(ui._body, tr("SHELL_LANGUAGE"), Design.SHELL_SECTION_SIZE, E.accent, ui.BrandFont)
 	var grid := GridContainer.new()
@@ -232,6 +233,7 @@ func _toggle(box: Container,key: String,icon: int,value: bool) -> void:
 		match key:
 			"SHELL_SOUND": AudioServer.set_bus_mute(0,not enabled)
 			"SHELL_VIBRATION": ui.vibration = enabled
+			"REACTIONS": ui.reactions_enabled = enabled
 			"SET_MOTION": ui.reduced_motion = enabled
 		ui._tap_feedback()
 		if not ui.save_preferences():

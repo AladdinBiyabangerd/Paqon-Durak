@@ -150,7 +150,16 @@ static func draw_seat(board, view: Dictionary, label: String, portrait: int, vip
 	var texture: Texture2D = board.lobby.portrait.face if local else board.seat_faces.get(i)
 	var extent := Vector2.ONE * D.MATCH_FACE_SIZE
 	var tint := Color(D.PAPER, 0.55) if finished else D.PAPER
-	board.draw_texture_rect(texture if texture else Hud.Art.portrait(portrait), Rect2(face - extent/2, extent), false, tint)
+	var reaction: TextureRect = board.chat.bubbles.get(i)
+	if reaction:
+		board.draw_set_transform(face, reaction.rotation, reaction.scale)
+		board.draw_texture_rect(reaction.texture, Rect2(-extent/2, extent), false)
+		board.draw_set_transform(Vector2.ZERO)
+	else:
+		board.draw_texture_rect(texture if texture else Hud.Art.portrait(portrait), Rect2(face - extent/2, extent), false, tint)
+		if local and board.chat.avatar.visible:
+			var hint := Vector2.ONE * D.SHELL_SECTION_SIZE
+			board.draw_texture_rect(preload("res://assets/stickers/emoji_0.webp"), Rect2(face + Vector2(10, -24), hint), false)
 	if local:
 		Hud.Frame.decorate(board, face, D.MATCH_FACE_SIZE / 2)
 	if vip:

@@ -684,6 +684,7 @@ func _check_hand_order() -> void:
 
 func _check_quick_chat() -> void:
 	var connection = board.online
+	board.chat.library.path = "user://test-reactions-%d.cfg" % OS.get_process_id()
 	var stub := ChatConnection.new()
 	add_child(stub)
 	board.online = stub
@@ -691,7 +692,7 @@ func _check_quick_chat() -> void:
 	if board.chat.modulate.a != 1.0 or board.chat.scale != Vector2.ONE:
 		failures.append("Chat must open fully visible")
 	var start := Time.get_ticks_msec()
-	board.chat._select("thanks")
+	board.chat._select("laugh")
 	var message = board.chat.bubbles.get(0)
 	if not message or board.chat.visible or stub.sent != 1:
 		failures.append("Missing immediate local chat")
@@ -703,13 +704,14 @@ func _check_quick_chat() -> void:
 		failures.append("Chat cooldown bypassed")
 	board.chat.next_send = Time.get_ticks_msec()
 	board.chat._process(0.0)
-	board.chat._select("nice")
+	board.chat._select("wow")
 	var latest = board.chat.bubbles.get(0)
-	board._receive_chat({"match_id":"effects","seat":0,"reaction":"thanks"})
-	board._receive_chat({"match_id":"effects","seat":0,"reaction":"nice"})
+	board._receive_chat({"match_id":"effects","seat":0,"reaction":"laugh"})
+	board._receive_chat({"match_id":"effects","seat":0,"reaction":"wow"})
 	if stub.sent != 2 or latest == message or latest != board.chat.bubbles.get(0):
 		failures.append("Server echo replaced local reaction")
 	board.online = connection
+	DirAccess.remove_absolute(board.chat.library.path)
 	stub.free()
 
 func _check_effects() -> void:
@@ -733,7 +735,7 @@ func _check_effects() -> void:
 	await _capture("13-reaction")
 	_check_quick_chat()
 	var message = board.chat.bubbles.get(0)
-	if not message or message.get_rect().end.y > board.chat.size.y - board.Design.TOOLBAR_HEIGHT:
+	if not message or message.visible or not message.texture:
 		failures.append("Local chat obscures the turn controls")
 	view.merge({"phase":"complete","result":"win","net_win":35,"revision":2,"remaining_ms":0,"deadline_ms":0},true)
 	board._apply_online_snapshot(view)
@@ -1085,7 +1087,7 @@ func _check_tables() -> void:
 		var seat: Rect2 = board.MatchSeats.bounds(board, 0)
 		if not seat.get_center().is_equal_approx(Vector2(board.Design.WIDTH / 2, take.get_center().y)):
 			failures.append("Local seat must stay centered on the toolbar")
-		if seat.intersects(take) or board.buttons.CHAT.get_rect().intersects(take.merge(seat)):
+		if seat.intersects(take) or board.chat.avatar.get_rect().intersects(take) or not board.chat.avatar.get_rect().encloses(seat):
 			failures.append("Take overlaps local seat or chat")
 	board.selected = ""
 	board.turn_deadline = 0

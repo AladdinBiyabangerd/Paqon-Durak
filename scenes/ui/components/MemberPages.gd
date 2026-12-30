@@ -9,6 +9,7 @@ const PLANS := ["weekly", "monthly", "quarterly", "yearly"]
 const GEMS := ["diamonds_55", "diamonds_165", "diamonds_560", "diamonds_1900", "diamonds_6800"]
 const PACKS := ["chips_5000", "chips_25000", "chips_100000"]
 const MANAGE := "https://play.google.com/store/account/subscriptions?sku=paqon_vip&package=az.paqon.durak"
+var stickers := preload("res://scenes/ui/components/StickerShop.gd").new()
 var section := "vip"
 var confirming := ""
 var exchange_amount := 1
@@ -24,6 +25,13 @@ func store(ui) -> void:
 		if not ui._loading:
 			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
 		return
+	if section == "stickers":
+		stickers.render(ui, self)
+		return
+	var entry = ui._selector(ui._body, tr("SHOP_STICKERS"), ui.Glyph.CARDS, false, _tab.bind(ui, "stickers"))
+	entry.glyph.texture = preload("res://assets/stickers/baku_0.webp")
+	entry.glyph.material = null
+	entry.glyph.custom_minimum_size = Vector2.ONE * Design.SHELL_SPACING
 	if section == "style":
 		_cosmetics(ui)
 		return
@@ -84,6 +92,8 @@ func _exchange(ui) -> void:
 		ui._render()
 
 func _tab(ui, key: String) -> void:
+	stickers.selected = ""
+	stickers.quote = 0
 	section = key
 	confirming = ""
 	ui.members.status = ""
