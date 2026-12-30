@@ -14,7 +14,7 @@ static func hero(key: String, custom: Texture2D) -> Texture2D:
 	return load(Registry.ART[key])
 
 static func colors(key: String) -> Dictionary:
-	return Lobby.SEASONS.get(key, Lobby.Emerald)
+	return Lobby.Emerald if key == Lobby.active_key else Lobby.SEASONS.get(key, Lobby.ORIGINAL)
 
 static func felt(key: String) -> Array:
 	return Table.SEASONS.get(key, [Table.FELT_CENTER, Table.FELT_EDGE])

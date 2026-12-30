@@ -4,6 +4,9 @@ extends Node
 const Validator = preload("res://scripts/remote_ui/remote_ui_validator.gd")
 const Client = preload("res://scripts/remote_ui/remote_ui_client.gd")
 const URL := "https://appsbackend.up.railway.app/v1/apps/pagon/ui/trial"
+signal changed_config
+
+var suspended := false
 var version := 0
 var account_uid := ""
 var config := {}
@@ -11,6 +14,7 @@ var expires := 0
 var _request: HTTPRequest
 var _epoch := 0
 var _next := 0
+var _expiry_timer: Timer
 
 func start(code: int) -> void:
 	version = code
@@ -22,13 +26,22 @@ func start(code: int) -> void:
 	add_child(timer)
 	timer.timeout.connect(_refresh)
 	timer.start(60)
+	_expiry_timer = Timer.new()
+	_expiry_timer.one_shot = true
+	add_child(_expiry_timer)
+	_expiry_timer.timeout.connect(_expire)
 	_refresh.call_deferred()
+
+func _expire() -> void:
+	if not config.is_empty():
+		config = {}
+		changed_config.emit()
 
 func clear() -> void:
 	_epoch += 1
 	_next = 0
 	account_uid = ""
-	config = {}
+	_expire()
 	if _request:
 		_request.queue_free()
 		_request = null
@@ -43,7 +56,7 @@ func _unavailable(_reason: String) -> void:
 		clear()
 
 func _refresh() -> void:
-	if not GuestIdentity.uid.is_empty() and not GuestIdentity.changing and not GuestIdentity.offline():
+	if not suspended and not GuestIdentity.uid.is_empty() and not GuestIdentity.changing and not GuestIdentity.offline():
 		GuestIdentity.request_id_token()
 
 func current(uid: String) -> Dictionary:
@@ -52,7 +65,7 @@ func current(uid: String) -> Dictionary:
 	return config
 
 func _token(token: String) -> void:
-	if token.is_empty() or GuestIdentity.uid.is_empty() or GuestIdentity.changing:
+	if suspended or token.is_empty() or GuestIdentity.uid.is_empty() or GuestIdentity.changing:
 		return
 	if _request or Time.get_ticks_msec() < _next:
 		return
@@ -71,8 +84,13 @@ func _token(token: String) -> void:
 	if GuestIdentity.uid != account_uid or GuestIdentity.changing:
 		clear()
 		return
+	var changed := result != config or (not result.is_empty() and Time.get_ticks_msec() >= expires)
 	config = result
 	expires = Time.get_ticks_msec() + 90000
+	if _expiry_timer and not result.is_empty():
+		_expiry_timer.start(90)
+	if changed:
+		changed_config.emit()
 
 func _load(token: String, epoch: int) -> Dictionary:
 	var path := "?schema_version=%d&version_code=%d&experiments=1" % [Client.Defaults.SCHEMA, version]

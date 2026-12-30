@@ -37,13 +37,18 @@ static func icon(canvas: CanvasItem, key: String, center: Vector2, size: float) 
 	var extent := Vector2.ONE * size
 	canvas.draw_texture_rect(ICONS[key], Rect2(center - extent / 2.0, extent), false)
 
-static func prepare_tool(button: Button, chat: bool) -> void:
+static func style_tool(button: Button) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := Design.hud(state == "pressed")
 		if state == "hover":
 			style.bg_color = Design.E.panel
 		button.add_theme_stylebox_override(state, style)
 	button.add_theme_stylebox_override("focus", Design.ThemeKit.emerald_focus())
+	if button.has_node("Face"):
+		preload("res://scenes/ui/components/IconContrast.gd").apply(button.get_node("Face"), Design.E.text)
+
+static func prepare_tool(button: Button, chat: bool) -> void:
+	style_tool(button)
 	var glyph := TextureRect.new()
 	glyph.name = "Face"
 	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

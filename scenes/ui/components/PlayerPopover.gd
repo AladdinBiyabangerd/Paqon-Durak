@@ -5,7 +5,7 @@ const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Style = preload("res://scenes/ui/components/TableLobbyStyle.gd")
 const Action = preload("res://scenes/ui/components/GameActionButton.gd")
 const Sheet = preload("res://assets/craft/profile-icons.svg")
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 const PAD := Design.LOBBY_PADDING
 const WIDTH := Design.WIDTH - 3 * PAD
 const INNER := WIDTH - 2 * PAD
@@ -93,6 +93,9 @@ func _layout() -> void:
 func present(nickname: String, data: Dictionary) -> void:
 	code = str(data.get("code", ""))
 	vip = data.get("vip", false)
+	title.add_theme_color_override("font_color", E.text)
+	id_label.add_theme_color_override("font_color", E.muted)
+	notice.add_theme_color_override("font_color", E.accent)
 	title.text = nickname
 	copy.visible = not code.is_empty()
 	copy.set_content("ID " + code, icon(Icon.COPY))
@@ -154,8 +157,8 @@ func _draw() -> void:
 	if values.is_empty():
 		return
 	var card := Design.hud()
-	card.bg_color = E.bg
-	card.border_color = E.gold if vip else Design.HUD_EDGE
+	card.bg_color = ThemeKit.tokens.popup if ThemeKit.themed() else E.bg
+	card.border_color = E.gold if vip else (E.edge if ThemeKit.themed() else Design.HUD_EDGE)
 	draw_style_box(card, Rect2(Vector2.ZERO, size))
 	var photo := Rect2((WIDTH - FACE_SIZE) / 2, FACE_Y, FACE_SIZE, FACE_SIZE)
 	if face:

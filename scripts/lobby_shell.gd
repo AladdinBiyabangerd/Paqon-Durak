@@ -13,7 +13,7 @@ signal cup_command(action: String, slots: Array)
 const Design = preload("res://scripts/table_theme.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Palette = LobbyTheme.Palette
-const Emerald = LobbyTheme.Emerald
+static var Emerald = LobbyTheme.Emerald
 const EMERALD_PAGES := ["tournament", "design", "economy", "ranking", "account", "friends", "rules"]
 const TableStyle = preload("res://scenes/ui/components/TableLobbyStyle.gd")
 const ChipIcon = preload("res://assets/lobby/chip.png")
@@ -751,12 +751,14 @@ func _emerald_page() -> bool:
 
 func _sync_chrome() -> void:
 	var use_emerald := settings_page.opened or page in EMERALD_PAGES or (page.is_empty() and _waiting.is_empty())
-	var home := tab == Tab.PROFILE and page.is_empty() and _room.is_empty() and _waiting.is_empty() and not settings_page.opened
-	var key := Themes.active(remote_config) if home else "default"
-	if use_emerald == _emerald and home_theme == key:
+	var key := Themes.active(remote_config)
+	var changed := LobbyTheme.activate(key, remote_config.get("palette", {}) if remote_config.enabled else {})
+	if not changed and use_emerald == _emerald and home_theme == key:
 		return
 	_emerald = use_emerald
 	home_theme = key
+	if changed:
+		theme = _make_theme()
 	var bg: Color = Themes.colors(key).bg
 	backdrop_gradient.colors = PackedColorArray([bg, bg])
 	for bar in [_header, _nav, _footer, _pinned_code]:
@@ -1924,6 +1926,13 @@ func _make_theme() -> Theme:
 	skin.set_color("font_hover_color", "PopupMenu", Palette.deep)
 	skin.set_color("font_separator_color", "PopupMenu", Palette.muted)
 	skin.set_color("font_accelerator_color", "PopupMenu", Palette.muted)
+	if LobbyTheme.themed():
+		var popup := LobbyTheme.emerald_surface()
+		popup.bg_color = LobbyTheme.tokens.popup
+		skin.set_stylebox("panel", "PopupMenu", popup)
+		skin.set_stylebox("hover", "PopupMenu", LobbyTheme.emerald_surface())
+		for state in ["font_color", "font_hover_color"]:
+			skin.set_color(state, "PopupMenu", Emerald.text)
 	skin.set_icon("checked", "CheckButton", LobbyTheme.switch_icon(true))
 	skin.set_icon("unchecked", "CheckButton", LobbyTheme.switch_icon(false))
 	for state in ["checked", "unchecked"]:

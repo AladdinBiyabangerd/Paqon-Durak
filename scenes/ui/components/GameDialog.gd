@@ -35,9 +35,11 @@ func _ready() -> void:
 
 func present(title: String, message: String, emblem: Texture2D, stacked := false, emerald := false) -> void:
 	dismiss()
-	_emerald = emerald
+	_emerald = emerald or Design.ThemeKit.themed()
 	var panel := PanelContainer.new()
 	var style := Style.card() if _emerald else Design.pearl_panel()
+	if Design.ThemeKit.themed():
+		style.bg_color = Design.ThemeKit.tokens.popup
 	style.set_content_margin_all(Design.SHELL_SPACING)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.custom_minimum_size.x = Design.RESULT_MODAL_SIZE.x

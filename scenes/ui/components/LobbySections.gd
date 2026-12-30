@@ -4,7 +4,7 @@ const Deck = preload("res://scripts/deck.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 const Cup = preload("res://assets/lobby/cup.png")
 const Design = preload("res://scripts/table_theme.gd")
 

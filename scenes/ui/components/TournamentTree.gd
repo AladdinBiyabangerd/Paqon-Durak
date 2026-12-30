@@ -1,7 +1,7 @@
 extends Control
 
 const ThemeTokens = preload("res://scripts/lobby_theme.gd")
-const E = ThemeTokens.Emerald
+static var E = ThemeTokens.Emerald
 const Design = preload("res://scripts/table_theme.gd")
 const HEADER := 32
 var column_gap := 28

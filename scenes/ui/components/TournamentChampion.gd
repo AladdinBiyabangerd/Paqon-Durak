@@ -1,7 +1,7 @@
 extends Control
 
 const TreeView = preload("res://scenes/ui/components/TournamentTree.gd")
-const P = preload("res://scripts/lobby_theme.gd").Emerald
+static var P = preload("res://scripts/lobby_theme.gd").Emerald
 const Design = preload("res://scripts/table_theme.gd")
 const Frame = preload("res://assets/lobby/champion.png")
 const Diamond = preload("res://assets/lobby/gem.png")

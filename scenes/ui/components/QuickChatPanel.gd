@@ -62,6 +62,13 @@ func sync_avatar(enabled: bool, bounds: Rect2) -> void:
 	avatar.position = bounds.get_center() - avatar.size / 2
 	avatar.accessibility_name = tr("REACTIONS")
 
+func refresh_palette() -> void:
+	var style := D.hud()
+	if D.ThemeKit.themed():
+		style.bg_color = D.ThemeKit.tokens.popup
+	style.set_content_margin_all(D.LOBBY_GAP)
+	panel.add_theme_stylebox_override("panel", style)
+
 func open() -> void:
 	if muted:
 		return

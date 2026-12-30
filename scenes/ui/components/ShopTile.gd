@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 const D = preload("res://scripts/table_theme.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const Frame = preload("res://scenes/ui/components/AvatarFrame.gd")

@@ -2,7 +2,7 @@ extends RefCounted
 
 const Design = preload("res://scripts/table_theme.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 
 static func build(ui, layout: Dictionary, item: Array, picture: Texture2D, action := Callable()) -> void:
 	var accent: Color = ui.Themes.colors(ui.home_theme).accent

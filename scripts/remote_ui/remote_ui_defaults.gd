@@ -1,6 +1,6 @@
 extends RefCounted
 
-const SCHEMA := 5
+const SCHEMA := 6
 const SECTIONS := ["hero", "banner", "shortcuts", "play", "actions"]
 const TARGETS := ["tournament", "bonus", "shop", "ranking", "rules"]
 const LANGUAGES := ["az", "en", "ru", "tr"]

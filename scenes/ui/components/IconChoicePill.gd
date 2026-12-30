@@ -101,6 +101,8 @@ func _fit_caption() -> void:
 func _draw_surface() -> void:
 	if emerald:
 		var ink: Color = LobbyTheme.Emerald.ink if champagne else LobbyTheme.Emerald.text
+		if LobbyTheme.themed() and not champagne and not button_pressed:
+			ink = LobbyTheme.tokens.on_secondary
 		caption.add_theme_color_override("font_color", LobbyTheme.Emerald.muted if disabled else ink)
 		glyph.modulate.a = 0.6 if disabled else 1.0
 		var style: StyleBox = LobbyTheme.emerald_surface(button_pressed and not disabled)
@@ -111,7 +113,7 @@ func _draw_surface() -> void:
 		elif champagne:
 			style = LobbyTheme.champagne(LobbyTheme.CONTROL_RADIUS, button_pressed)
 		elif not button_pressed:
-			style.bg_color = panel_color
+			style.bg_color = LobbyTheme.tokens.secondary if LobbyTheme.themed() else panel_color
 		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 		surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(ink, 0.12), 1.0, true)
 		return

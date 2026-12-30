@@ -2,7 +2,7 @@ extends RefCounted
 
 const Design = preload("res://scripts/table_theme.gd")
 const CupArt = preload("res://assets/lobby/cup.png")
-const E = preload("res://scripts/lobby_theme.gd").Emerald
+static var E = preload("res://scripts/lobby_theme.gd").Emerald
 const TreePanel = preload("res://scenes/ui/components/TournamentTree.gd")
 const Champion = preload("res://scenes/ui/components/TournamentChampion.gd")
 var event := {}

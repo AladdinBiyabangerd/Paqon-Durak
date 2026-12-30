@@ -15,7 +15,11 @@ static func parse(raw: String) -> Dictionary:
 	if json.parse(raw) != OK or not json.data is Dictionary:
 		return {}
 	var data: Dictionary = json.data
-	if data.size() != 10 or not _integer(data.get("schema_version"), Defaults.SCHEMA, Defaults.SCHEMA):
+	if not _integer(data.get("schema_version"), 5, Defaults.SCHEMA):
+		return {}
+	if data.has("palette") and (data.schema_version < 6 or not preload("res://scripts/remote_ui/theme_tokens.gd").valid(data.palette)):
+		return {}
+	if data.size() != (11 if data.has("palette") else 10):
 		return {}
 	if not _integer(data.get("revision"), 0, 9007199254740991) or not _integer(data.get("cache_ttl"), 60, 86400):
 		return {}
@@ -39,6 +43,8 @@ static func parse(raw: String) -> Dictionary:
 	if not data.enabled:
 		var fallback := Defaults.config()
 		fallback.revision = data.revision
+		fallback.schema_version = data.schema_version
+		fallback.cache_ttl = data.cache_ttl
 		return fallback
 	return data
 

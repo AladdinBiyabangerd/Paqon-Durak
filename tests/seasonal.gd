@@ -43,6 +43,7 @@ func inspect(key: String) -> void:
 	if key == "novruz":
 		await campaigns(board, ui)
 	if key == "winter":
+		await check_pages(ui, board, config)
 		config.hidden = ["actions"]
 		ui.select_tab(ui.Tab.PROFILE, false)
 		await capture("trial-home")
@@ -70,6 +71,34 @@ func inspect(key: String) -> void:
 	MemberStyle.equipped = previous
 	MemberStyle.DESIGNS.erase("scene_seki")
 	game.queue_free()
+	await get_tree().process_frame
+
+func check_pages(ui, board, config: Dictionary) -> void:
+	for lang in ["az", "en", "ru", "tr"]:
+		TranslationServer.set_locale(lang)
+		for page in ["account", "design", "friends", "ranking", "economy", "rules", "tournament"]:
+			ui._show_page(page)
+			if ui.home_theme != "winter" or ui.LobbyTheme.Emerald.bg != Color("#152D50"):
+				failures.append(lang + page)
+		ui._build_settings()
+		if ui.home_theme != "winter":
+			failures.append(lang + " settings")
+		for tab in [ui.Tab.OPEN, ui.Tab.PRIVATE, ui.Tab.CREATE, ui.Tab.PROFILE]:
+			ui.select_tab(tab, false)
+			if ui.home_theme != "winter":
+				failures.append(lang + " tab " + str(tab))
+	TranslationServer.set_locale("az")
+	config.palette = {"name":"Şüşə", "colors":{"popup":"#162D50", "surface":"#123355"}}
+	ui.remote_config = config.duplicate(true)
+	ui._render(false)
+	board._confirm_back("APP_EXIT_BODY", func(): pass)
+	var panel: StyleBoxFlat = board.dialog._panel.get_theme_stylebox("panel")
+	if panel.bg_color != Color("#162D50") or ui.LobbyTheme.Emerald.panel != Color("#123355"):
+		failures.append("custom popup")
+	board.dialog.dismiss()
+	config.erase("palette")
+	ui.remote_config = config.duplicate(true)
+	ui._render(false)
 	await get_tree().process_frame
 
 func capture(key: String) -> void:

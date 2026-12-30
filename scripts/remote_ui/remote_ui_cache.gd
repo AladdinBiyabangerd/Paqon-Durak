@@ -3,19 +3,27 @@ extends RefCounted
 const Validator = preload("res://scripts/remote_ui/remote_ui_validator.gd")
 const Defaults = preload("res://scripts/remote_ui/remote_ui_defaults.gd")
 var _path: String
+var _legacy: String
 var asset_path: String
 var using_backup := false
 
 func _init(version: int, prefix := "user://remote_ui") -> void:
 	asset_path = prefix + "_assets"
+	_legacy = "%s_android_5_%d.json" % [prefix, version]
 	_path = "%s_android_%d_%d.json" % [prefix, Defaults.SCHEMA, version]
 
 func entries() -> Array[Dictionary]:
-	return [_read(_path), _read(_path + ".bak")]
+	var candidates: Array[Dictionary] = [_read(_path), _read(_path + ".bak")]
+	if candidates[0].is_empty() and candidates[1].is_empty():
+		candidates.append(_read(_legacy))
+		candidates.append(_read(_legacy + ".bak"))
+	return candidates
 
 func restore() -> Dictionary:
-	var entry := _read(_path)
-	return _read(_path + ".bak") if entry.is_empty() else entry
+	for entry in entries():
+		if not entry.is_empty():
+			return entry
+	return {}
 
 func _read(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):

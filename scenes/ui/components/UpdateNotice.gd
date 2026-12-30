@@ -13,7 +13,7 @@ const Transfer = preload("res://assets/craft/hud-transfer.svg")
 const Clock = preload("res://assets/craft/hud-hourglass.svg")
 const Title = preload("res://assets/Fraunces.ttf")
 const Gap = Design.LOBBY_GAP
-const E = Kit.Emerald
+static var E = Kit.Emerald
 
 var art := TextureRect.new()
 var shade := ColorRect.new()

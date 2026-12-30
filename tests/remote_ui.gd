@@ -59,9 +59,9 @@ func run() -> void:
 	manager.start(13, client, cache)
 	board.lobby.remote_config = manager.current()
 	check(manager.current().revision == 1, "instant offline bootstrap")
-	board.online.active = true
+	board.lobby.hide()
 	await test_network(client)
-	board.online.active = false
+	board.lobby.show()
 	await test_transitions()
 	await test_layout()
 	await test_live_home()
@@ -77,6 +77,15 @@ func test_validation() -> void:
 	for raw in ["", "{", "[]", "{}", payload(1).repeat(30)]:
 		check(Validator.parse(raw).is_empty(), "invalid or oversized body")
 	var data := Defaults.config()
+	var legacy := data.duplicate(true)
+	legacy.schema_version = 5
+	check(not Validator.parse(JSON.stringify(legacy)).is_empty(), "v5 projection")
+	legacy.palette = {"name":"Qış","colors":{"bg":"#152D50"}}
+	check(Validator.parse(JSON.stringify(legacy)).is_empty(), "no palette in v5")
+	legacy.schema_version = 6
+	check(not Validator.parse(JSON.stringify(legacy)).is_empty(), "partial v6 tokens")
+	legacy.palette.colors.bg = "#FFF"
+	check(Validator.parse(JSON.stringify(legacy)).is_empty(), "invalid RGB")
 	for theme in Validator.Themes.ART:
 		var themed := Defaults.config()
 		themed.theme = theme
@@ -140,12 +149,21 @@ func test_network(client: LocalClient) -> void:
 	var raw := payload(3)
 	var tag := '"%s"' % raw.sha256_text()
 	var request := await exchange(200, raw, tag)
-	check(request.contains("platform=android&schema_version=5&version_code=13"), "client tuple")
+	check(request.contains("platform=android&schema_version=6&version_code=13"), "client tuple")
 	check(cache.restore().config.revision == 3 and manager.current().revision == 1, "stage without interrupt")
 	manager._refresh()
 	request = await exchange(304, "", tag)
 	check(request.contains("If-None-Match: " + tag), "conditional GET")
-	check(manager._timer.is_stopped(), "304 stops retries without foreground polling")
+	check(not manager._timer.is_stopped() and manager._timer.wait_time == 900, "304 rearms TTL")
+	board.online.active = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	manager._timer.stop()
+	manager._timer.timeout.emit()
+	check(not manager._busy and manager._due, "TTL deferred while playing")
+	board.online.active = false
+	request = await exchange(304, "", tag)
+	check(request.contains(tag) and not manager._due, "pending request after match")
 	for invalid in ["{", payload(2), payload(4)]:
 		manager._refresh()
 		await exchange(200, invalid, tag)

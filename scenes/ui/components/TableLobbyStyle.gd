@@ -3,7 +3,7 @@ extends RefCounted
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Design = preload("res://scripts/table_theme.gd")
 const Contrast = preload("res://scenes/ui/components/IconContrast.gd")
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 const Balcony = preload("res://assets/lobby/balcony.png")
 const Room = preload("res://assets/lobby/room.png")
 const Tea = preload("res://assets/lobby/tea.png")
@@ -135,10 +135,13 @@ static func action(button: Button, primary: bool, footer: bool) -> void:
 			surface = ThemeKit.box(E.bg, radius)
 			surface.set_border_width_all(1)
 			surface.border_color = E.edge
+		if ThemeKit.themed() and not primary and state != "disabled":
+			surface.bg_color = ThemeKit.tokens.secondary
 		button.add_theme_stylebox_override(state, surface)
 	button.add_theme_stylebox_override("focus", ThemeKit.emerald_focus(radius))
 	for state in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
-		button.add_theme_color_override(state, E.ink if primary else E.text)
+		var secondary: Color = ThemeKit.tokens.on_secondary if ThemeKit.themed() else E.text
+		button.add_theme_color_override(state, E.ink if primary else secondary)
 
 static func code_field(field: LineEdit) -> void:
 	var box := ThemeKit.box(E.bg.darkened(0.2), ThemeKit.CONTROL_RADIUS, Design.LOBBY_GAP)

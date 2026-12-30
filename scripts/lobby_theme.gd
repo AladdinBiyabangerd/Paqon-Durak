@@ -1,11 +1,35 @@
 extends RefCounted
 
-const Emerald := {
+const Tokens = preload("res://scripts/remote_ui/theme_tokens.gd")
+const ORIGINAL := {
 	"bg": Color("#213732"), "panel": Color("#34534A"), "edge": Color("#759587"),
 	"gold": Color("#E4BB83"), "rim": Color("#FFE3B4"), "accent": Color("#EFC991"),
 	"ink": Color("#29302B"), "text": Color("#FFF1DC"), "muted": Color("#D6E3D6"),
 	"selected": Color("#963B49"), "shadow": Color("#0D0B0433"),
 }
+
+# Shared controls keep references to this dictionary, so update it in place.
+static var Emerald: Dictionary = ORIGINAL.duplicate()
+static var active_key := "default"
+static var custom := {}
+static var tokens := {}
+
+static func activate(key: String, palette: Dictionary) -> bool:
+	if active_key == key and custom == palette and not tokens.is_empty():
+		return false
+	active_key = key
+	custom = palette.duplicate(true)
+	gradients.clear()
+	tokens = Tokens.resolve(SEASONS.get(key, ORIGINAL), key, custom)
+	Emerald.merge(ORIGINAL, true)
+	if themed():
+		Emerald.merge({"bg":tokens.bg, "panel":tokens.surface, "text":tokens.text, "muted":tokens.muted,
+			"accent":tokens.accent, "rim":tokens.accent, "gold":tokens.accent, "edge":tokens.border,
+			"ink":tokens.on_primary, "selected":tokens.surface.lerp(tokens.accent, 0.12)}, true)
+	return true
+
+static func themed() -> bool:
+	return active_key != "default" or not custom.is_empty()
 
 const SEASONS := {
 	"novruz": {"bg": Color("#153F32"), "accent": Color("#FFCBAB")},
@@ -79,6 +103,8 @@ static func emerald_surface(selected := false) -> StyleBoxFlat:
 	return surface
 
 static func champagne(radius: int, pressed := false) -> StyleBoxTexture:
+	if themed():
+		return gradient_box(tokens.primary, tokens.primary, radius, 2 * CONTROL_PADDING, true, true)
 	var start: Color = Emerald.gold.lightened(0.05)
 	var end: Color = Emerald.gold.darkened(0.08)
 	return gradient_box(end if pressed else start, start if pressed else end, radius, 2 * CONTROL_PADDING, true, true)

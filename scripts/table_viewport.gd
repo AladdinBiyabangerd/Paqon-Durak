@@ -15,6 +15,7 @@ var last_usable := Vector2.ZERO
 
 func _ready() -> void:
 	background.color = LobbyTheme.Emerald.bg
+	board.lobby.backdrop_gradient.changed.connect(func(): background.color = LobbyTheme.Emerald.bg)
 	var lobby_background := LobbyTheme.backdrop(board.lobby.backdrop_gradient)
 	lobby_background.z_index = board.lobby.z_index - 1
 	add_child(lobby_background)

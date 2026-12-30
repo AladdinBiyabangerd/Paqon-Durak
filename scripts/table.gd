@@ -5,7 +5,7 @@ var match_menu := MatchMenu.new()
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
-const Emerald = Design.E
+static var Emerald = Design.E
 const TOOLS := ["EXIT", "SOUND", "RULES"]
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
@@ -92,6 +92,7 @@ const LAYOUT = Design.LAYOUT
 var buttons: Dictionary = {}
 var table_badge := Design.TOP_BET
 var _badge_style := Design.hud()
+var _hud_tokens := {}
 var _badge_text := ""
 var _badge_icon: Texture2D
 var _badge_width := 0.0
@@ -287,7 +288,8 @@ func _ready() -> void:
 		_run_checks.call_deferred()
 
 func _process(delta: float) -> void:
-	if remote_ui.change_pending and lobby.can_update_home() and _home_unblocked() \
+	remote_ui.set_match_active(online.active or (not lobby.visible and state.phase != Phase.READY))
+	if not remote_ui.match_active and remote_ui.change_pending and lobby.can_update_home() and _home_unblocked() \
 			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		lobby.refresh_home(remote_ui.enter_home())
 	_check_cup_notice()
@@ -2031,6 +2033,14 @@ func _rival_move(previous: int) -> void:
 	current_animation.tween_callback(func(): _set_phase(Phase.DEFEND if attack else Phase.TAKE))
 
 func _sync_artwork() -> void:
+	if _hud_tokens != Design.ThemeKit.tokens:
+		_hud_tokens = Design.ThemeKit.tokens
+		_badge_style = Design.hud()
+		for tool in TOOLS:
+			if buttons.has(tool):
+				Craft.style_tool(buttons[tool])
+		if chat.is_node_ready():
+			chat.refresh_palette()
 	MemberStyle.request(MemberStyle.choice("scene"), _sync_artwork)
 	MemberStyle.request(MemberStyle.choice("back"), queue_redraw)
 	MemberStyle.request(MemberStyle.choice("frame"), queue_redraw)

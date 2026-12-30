@@ -4,7 +4,7 @@ const Renderer = preload("res://scenes/ui/remote/LobbyLayoutRenderer.gd")
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
 const Palette = ThemeKit.Palette
-const Emerald = ThemeKit.Emerald
+static var Emerald = ThemeKit.Emerald
 const Courtyard = preload("res://assets/lobby/courtyard.png")
 const Design = preload("res://scripts/table_theme.gd")
 const Deck = preload("res://scripts/deck.gd")
@@ -142,11 +142,6 @@ static func _play(ui, body: VBoxContainer) -> void:
 	var radius := mini(ThemeKit.PLAY_RADIUS, floori(play.custom_minimum_size.y * 0.5))
 	for state in ["normal", "hover", "pressed"]:
 		var style := ThemeKit.champagne(radius, state == "pressed")
-		if ui.home_theme != "default":
-			var accent: Color = ui.Themes.colors(ui.home_theme).accent
-			var end := accent.darkened(0.13)
-			var down: bool = state == "pressed"
-			style = ThemeKit.gradient_box(end if down else accent, accent if down else end, radius, 2 * ThemeKit.CONTROL_PADDING, true, true)
 		play.add_theme_stylebox_override(state, style)
 	play.add_theme_stylebox_override("focus", ThemeKit.emerald_focus(radius))
 

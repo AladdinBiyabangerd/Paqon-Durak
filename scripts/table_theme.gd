@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 const HUD_EDGE := Color("#9CA889")
 const FELT_CENTER := Color("#447669")
 const FELT_EDGE := Color("#235449")
@@ -183,7 +183,7 @@ static func hud(active := false, radius := ThemeKit.CONTROL_RADIUS) -> StyleBoxF
 	box.set_corner_radius_all(radius)
 	if not active:
 		box.bg_color = Color(E.bg, 0.975)
-		box.border_color = HUD_EDGE
+		box.border_color = E.edge if ThemeKit.themed() else HUD_EDGE
 	return box
 
 static func pearl_panel(state: String = "normal") -> StyleBoxFlat:

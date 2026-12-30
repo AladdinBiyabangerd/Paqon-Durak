@@ -3,7 +3,7 @@ extends RefCounted
 const AvatarRim = preload("res://scenes/ui/components/AvatarFrame.gd")
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 const ThemeKit = preload("res://scripts/lobby_theme.gd")
-const E = ThemeKit.Emerald
+static var E = ThemeKit.Emerald
 const Design = preload("res://scripts/table_theme.gd")
 var ui
 var draft := {}

@@ -21,6 +21,10 @@ func store(ui) -> void:
 	ui.TableStyle.heading(ui, tr("SHELL_DESIGN"), ui._glyph(ui.Glyph.CROWN))
 	Tile.tabs(ui, section, _tab)
 	_message(ui)
+	if ui._profile.get("shop", {}).get("disabled", false):
+		Tile.note(ui, tr("SHOP_EMPTY"), Tile.E.muted)
+		ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+		return
 	if ui._profile.is_empty() and (ui._loading or not ui._data_error.is_empty()):
 		if not ui._loading:
 			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))

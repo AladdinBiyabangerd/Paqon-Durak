@@ -3,7 +3,7 @@ extends Node
 const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Design = preload("res://scripts/table_theme.gd")
-const E = LobbyTheme.Emerald
+static var E = LobbyTheme.Emerald
 const WEB = "https://appsbackend.up.railway.app/apps/paqon-durak/"
 const PLAY = "https://play.google.com/store/account/subscriptions?sku=paqon_vip&package=az.paqon.durak"
 const EMAIL = "mailto:aladdinbiyabangerd@gmail.com?subject="

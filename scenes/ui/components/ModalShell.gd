@@ -13,7 +13,7 @@ const EXIT_ICON = preload("res://assets/craft/exit.svg")
 const CHIP = preload("res://assets/lobby/chip.png")
 const PAD := Design.LOBBY_PADDING
 const WIDTH := Design.WIDTH - 3 * PAD
-const E = Design.E
+static var E = Design.E
 const Art = preload("res://scenes/ui/components/TerraceArt.gd")
 var picture := Art.illustration(Art.CROWN, Design.TOUCH)
 var quip := Label.new()
@@ -117,6 +117,8 @@ func _configure_layout(practice: bool) -> void:
 	surface.bg_color = E.bg
 	surface.border_color = Design.HUD_EDGE if practice else E.gold
 	surface.set_content_margin_all(1 if practice else PAD)
+	if Design.ThemeKit.themed():
+		surface.bg_color = Design.ThemeKit.tokens.popup
 	panel.add_theme_stylebox_override("panel", surface)
 	row.vertical = not practice
 	labels.add_theme_constant_override("separation", 0 if practice else Design.ACTION_GAP)
@@ -185,6 +187,11 @@ func present(value: String, detail := "", face: Texture2D = null, net := 0,
 		summary.add_theme_font_override("font", Style.Title)
 	summary.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE if spectator else Design.SHELL_TITLE_SIZE)
 	title.text = tr(value)
+	if Design.ThemeKit.themed():
+		var tokens := Design.ThemeKit.tokens
+		title.add_theme_color_override("font_color", tokens.success if win else (tokens.error if loss else tokens.warning))
+		for label in [summary, quip, ready_count]:
+			label.add_theme_color_override("font_color", tokens.text)
 	_layout()
 	visible = true
 	if not spectator:

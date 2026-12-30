@@ -34,7 +34,7 @@ func run(host) -> void:
 	draft.assets.background = preload("res://tests/remote_assets.gd").new().descriptor(trial.image, "png")
 	trial.reply = {"uid":"one", "config":draft, "variant":"B"}
 	await trial._token("fixture")
-	var query := "?schema_version=5&version_code=13&experiments=1"
+	var query := "?schema_version=6&version_code=13&experiments=1"
 	host.check(trial.paths == [query, "/" + draft.assets.background.path + query], "trial paths")
 	var active: Dictionary = manager.enter_home()
 	host.check(active.variant == "B", "assigned variant")
