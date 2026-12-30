@@ -42,8 +42,11 @@ static func rules(ui) -> void:
 	ui._label(goal, ui.tr("GAME_RULE_GOAL"), Design.SHELL_SECTION_SIZE, E.accent, ui.BrandFont)
 	ui._label(goal, ui.tr("GAME_RULE_INTRO"), Design.SHELL_BODY_SIZE, E.text)
 	var panel: VBoxContainer = ui._card(ui._body)
-	for pair in [["ATTACK", "RULES_LEAD"], ["DEFEND", "RULES_COVER"],
-			["PASS", "GAME_RULE_PASS"], ["TAKE", "GAME_RULE_TAKE"]]:
+	var rules := [["ATTACK", "RULES_LEAD"], ["DEFEND", "RULES_COVER"]]
+	if ui._settings.mode == "perevodnoy":
+		rules.append(["TRANSFER_SHORT", "GAME_RULE_TRANSFER"])
+	rules.append_array([["MATCH_DONE", "GAME_RULE_LIMIT"], ["PASS", "GAME_RULE_PASS"], ["TAKE", "GAME_RULE_TAKE"]])
+	for pair in rules:
 		var body := VBoxContainer.new()
 		panel.add_child(body)
 		ui._label(body, ui.tr(pair[0]), Design.SHELL_SECTION_SIZE, E.accent, ui.BrandFont)

@@ -63,7 +63,8 @@ func _ready() -> void:
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	resized.connect(_fit_caption)
 	Motion.bind_button(self, surface)
-	toggled.connect(func(_pressed: bool): surface.queue_redraw())
+	toggled.connect(_selection_changed)
+	_selection_changed(button_pressed)
 	accessibility_name = caption.text
 
 func set_choice(label: String, icon: Texture2D, selected: bool, stacked := false,
@@ -82,8 +83,22 @@ func set_choice(label: String, icon: Texture2D, selected: bool, stacked := false
 	_fit_caption()
 	if toggle_mode:
 		set_pressed_no_signal(selected)
+		_selection_changed(selected)
 	custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT + (Design.LOBBY_GAP if stacked else 0)
 	surface.queue_redraw()
+
+func _selection_changed(active: bool) -> void:
+	accessibility_description = tr("CHOICE_SELECTED") if active else ""
+	surface.queue_redraw()
+
+func _draw_check() -> void:
+	if not button_pressed or disabled:
+		return
+	var r := float(Design.ACTION_GAP)
+	var center := Vector2(surface.size.x - r, r)
+	surface.draw_circle(center, r, Design.PAPER)
+	surface.draw_polyline(PackedVector2Array([center + Vector2(-4, 0), center + Vector2(-1, 3),
+		center + Vector2(4, -3)]), Design.INK_CARD, 2.0, true)
 
 func _fit_caption() -> void:
 	if not is_inside_tree() or size.x <= 0:
@@ -116,6 +131,7 @@ func _draw_surface() -> void:
 			style.bg_color = LobbyTheme.tokens.secondary if LobbyTheme.themed() else panel_color
 		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 		surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(ink, 0.12), 1.0, true)
+		_draw_check()
 		return
 	var fill: Color = LobbyTheme.Palette.option
 	if disabled:
@@ -137,3 +153,4 @@ func _draw_surface() -> void:
 	else:
 		surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 	surface.draw_line(Vector2(12, 1), Vector2(surface.size.x - 12, 1), Color(1, 1, 1, 0.68), 1.0, true)
+	_draw_check()

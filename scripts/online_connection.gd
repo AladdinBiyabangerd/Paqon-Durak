@@ -51,6 +51,7 @@ var _attempts := 0
 var _next_attempt := 0
 var _connect_until := 0
 var _next_command := 0
+var _move_id := ""
 var _resume_due := false
 
 func _ready() -> void:
@@ -105,6 +106,7 @@ func send_command(view: RefCounted, action: String, card := "", target := "") ->
 	var sent := socket.send_text(JSON.stringify(command))
 	pending = sent == OK
 	if pending:
+		_move_id = command.command_id
 		timing.track(Time.get_ticks_msec(), view.revision)
 	else:
 		_retry()
@@ -258,7 +260,10 @@ func _handle_message(value: Dictionary) -> void:
 				if _first_snapshot:
 					GuestIdentity.clear_table_notice(_resume_id)
 					_first_snapshot = false
-			pending = not timing.acknowledge(now, int(value.revision))
+			# Another seat may have responded to the same decision window.
+			# Keep the outgoing move pending until our private acknowledgement.
+			if not pending or timing.command_revision < 0 or value.get("response_to", _move_id) == _move_id:
+				pending = not timing.acknowledge(now, int(value.revision))
 			snapshot_received.emit(value)
 		"rematch":
 			_resume_id = str(value.match_id)

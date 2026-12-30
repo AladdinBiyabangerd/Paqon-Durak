@@ -98,7 +98,7 @@ func _label(value: String, font_size: int) -> Label:
 		label.add_theme_font_override("font", Style.Title)
 	return label
 
-func add_action(title: String, icon: Texture2D, callback := Callable(), primary := false, disabled := false) -> void:
+func add_action(title: String, icon: Texture2D, callback := Callable(), primary := false, disabled := false, portrait := false) -> void:
 	var button: Button
 	if primary and not _emerald:
 		var action := Action.new()
@@ -114,7 +114,11 @@ func add_action(title: String, icon: Texture2D, callback := Callable(), primary 
 			choice.use_emerald()
 			if primary:
 				choice.use_champagne()
-			IconContrast.apply(choice.glyph, Style.E.ink if primary else Style.E.text)
+			if portrait:
+				choice.glyph.material = null
+				choice.glyph.texture = icon
+			else:
+				IconContrast.apply(choice.glyph, Style.E.ink if primary else Style.E.text)
 		button = choice
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false

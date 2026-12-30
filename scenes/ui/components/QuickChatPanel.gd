@@ -22,7 +22,7 @@ var tracking := false
 var pressed_key := ""
 var deadline := 0
 var suppress := false
-var avatar := Button.new()
+var trigger := Pill.new()
 var edge := float(D.TOUCH)
 
 func _ready() -> void:
@@ -44,23 +44,22 @@ func _ready() -> void:
 	resized.connect(_place)
 	panel.minimum_size_changed.connect(_place)
 	visibility_changed.connect(_reset_press)
-	avatar.flat = true
-	avatar.hide()
-	avatar.accessibility_name = tr("REACTIONS")
-	avatar.add_theme_stylebox_override("focus", D.ThemeKit.emerald_focus())
-	for state in ["normal","hover","pressed","disabled"]:
-		avatar.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	avatar.pressed.connect(open)
-	avatar.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	trigger.hide()
+	trigger.use_emerald()
+	trigger.pressed.connect(open)
+	trigger.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 
-func sync_avatar(enabled: bool, bounds: Rect2) -> void:
-	avatar.visible = enabled and not muted
-	if not avatar.visible:
+func sync_trigger(enabled: bool, right_edge: float, center_y: float) -> void:
+	trigger.visible = enabled and not muted
+	if not trigger.visible:
 		clear_chat()
 		return
-	avatar.size = bounds.size.max(D.ThemeKit.touch_minimum(get_window()))
-	avatar.position = bounds.get_center() - avatar.size / 2
-	avatar.accessibility_name = tr("REACTIONS")
+	var label := tr("MATCH_STICKERS")
+	if trigger.caption.text != label:
+		trigger.set_choice(label, R.texture("laugh"), false, false, true)
+	trigger.custom_minimum_size = Vector2(D.TURN_ACTION_SIZE.x, D.action_height(self)).max(D.ThemeKit.touch_minimum(get_window()))
+	trigger.size = trigger.custom_minimum_size
+	trigger.position = Vector2(right_edge - trigger.size.x, center_y - trigger.size.y / 2)
 
 func refresh_palette() -> void:
 	var style := D.hud()
@@ -159,9 +158,9 @@ func intercept(event: InputEvent) -> bool:
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		if event.pressed:
 			if not panel.get_rect().has_point(point):
-				if not avatar.get_rect().has_point(point + position):
+				if not trigger.get_rect().has_point(point + position):
 					hide()
-				return false
+				return true
 			_reset_press()
 			tracking = true
 			start = point

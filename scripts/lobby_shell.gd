@@ -139,6 +139,7 @@ var _code_error: Label
 var _waiting := ""
 
 func _ready() -> void:
+	Design.read_text_scale()
 	add_child(analytics)
 	add_child(campaigns)
 	set_process(false)
@@ -556,6 +557,7 @@ func _build_wallet() -> void:
 		line.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
 		line.add_child(_chip_icon if label == _balance else _gem_icon)
 		label.add_theme_font_override("font", _bold)
+		label.add_theme_font_size_override("font_size", Design.type_size(Design.SHELL_META_SIZE, true))
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line.add_child(label)
 	var plus := _button(row, "", _show_page.bind("design", "chips"))
@@ -877,8 +879,8 @@ func _render(reset_scroll := true) -> void:
 		_set_icon(cancel, _glyph(Glyph.BACK), Design.SHELL_ICON_SIZE, Emerald.rim)
 		_finish_scroll(0)
 		return
-	if not _room_error.is_empty():
-		_status_card(tr(_room_error), Glyph.REFRESH)
+	if not _room_error.is_empty() and (tab != Tab.PRIVATE or not _room.is_empty()):
+		_status_card(tr(_room_error), Glyph.LOCK)
 	if reset_scroll and can_update_home():
 		entering_home.emit()
 		_sync_chrome()
@@ -926,7 +928,10 @@ func _build_open() -> void:
 	filter_card.add_theme_constant_override("separation", Design.ACTION_GAP)
 	_body.add_child(filter_card)
 	var strip := _line(filter_card)
-	_selector(strip, tr("FIND_FILTERS"), Glyph.ANY, _show_filters, func():
+	var count := int(_filters.mode != "") + int(_filters.get("throw", "") != "")
+	count += int(_filters.players != 0) + int(_filters.entry >= 0)
+	var filter_text := tr("FIND_FILTERS") + (" (%d)" % count if count else "")
+	_selector(strip, filter_text, Glyph.ANY, _show_filters or count > 0, func():
 		_show_filters = not _show_filters
 		_expanded_filter = ""
 		_render(false), true)
@@ -1024,7 +1029,7 @@ func _room_item(table: Dictionary) -> void:
 	panel.add_child(rule)
 	var specs := _line(panel)
 	_table_stat(specs, _amount(int(options.entry)), ChipIcon, BoxContainer.ALIGNMENT_BEGIN)
-	_table_stat(specs, str(options.deck), TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
+	_table_stat(specs, str(int(options.deck)), TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
 	var seats := "%d/%d" % [int(table.occupied), int(options.players)]
 	_table_stat(specs, seats, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
 	if int(options.entry) > 0:
@@ -1052,14 +1057,16 @@ func _build_private() -> void:
 	_label(join, tr("SHELL_JOIN_CODE"), Design.SHELL_SECTION_SIZE, Emerald.accent, BrandFont)
 	_code_field(join)
 	var join_actions := _line(join)
+	join_actions.name = "JoinActions"
 	var enter := _button(join_actions, tr("LOBBY_JOIN"), _submit_code.bind("join"), true)
 	enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_set_icon(enter, _glyph(Glyph.ENTER), LobbyTheme.SMALL_ICON, Palette.panel)
 	var watch := _button(join_actions, tr("LOBBY_WATCH"), _submit_code.bind("watch"))
 	watch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_set_icon(watch, _glyph(Glyph.EYE), LobbyTheme.SMALL_ICON, Palette.accent)
-	_code_error = _label(join, "", Design.SHELL_META_SIZE, Emerald.rim, _bold)
-	_code_error.hide()
+	_code_error = _label(join, tr(_room_error) if not _room_error.is_empty() else "", Design.SHELL_META_SIZE, Emerald.rim, _bold)
+	_code_error.custom_minimum_size.y = _bold.get_height(Design.SHELL_META_SIZE) * 2
+	_code_error.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_footer.get_parent().show()
 	_set_icon(_button(_footer, tr("SHELL_CREATE_ROOM"), _configure_private, true),
 		_glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON, Palette.panel)
@@ -1152,9 +1159,9 @@ func _build_configurator() -> void:
 	var title := tr("TABLE_NEW" if _room_type == "public_create" else "SHELL_CREATE_ROOM")
 	var cost := "%s · %s" % [title, tr("SHOP_COUNT") % _amount(int(_settings.entry))]
 	var start := _button(_footer, tr("TABLE_PRACTICE") if local else cost, _launch, true)
-	var point := Design.SHELL_SECTION_SIZE + 2
+	var point := Design.type_size(Design.SHELL_SECTION_SIZE + 2, true) if local else Design.SHELL_SECTION_SIZE + 2
 	var limit := float(Design.WIDTH) - 2 * (Design.LOBBY_PADDING + Design.LOBBY_GAP) - LobbyTheme.SMALL_ICON - Design.LOBBY_GAP
-	while point > Design.SHELL_META_SIZE and BrandFont.get_string_size(start.text, HORIZONTAL_ALIGNMENT_LEFT, -1, point).x > limit:
+	while not local and point > Design.SHELL_META_SIZE and BrandFont.get_string_size(start.text, HORIZONTAL_ALIGNMENT_LEFT, -1, point).x > limit:
 		point -= 1
 	start.add_theme_font_size_override("font_size", point)
 	_set_icon(start, _glyph(Glyph.PLAY if local else Glyph.CARDS), LobbyTheme.SMALL_ICON, Palette.panel)
@@ -1171,7 +1178,7 @@ func _player_choices(form: Container) -> void:
 	title.custom_minimum_size.x = Design.SHELL_NAV_HEIGHT + Design.LOBBY_PADDING
 	var players := _line(group)
 	players.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	players.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+	players.add_theme_constant_override("separation", ceili(Design.ACTION_GAP * LobbyTheme.touch_minimum(get_window()).x / LobbyTheme.MIN_TOUCH_DP))
 	for count in range(2, 7):
 		var choice := _selector(players, str(count), Glyph.PEOPLE, _settings.players == count, _change.bind("players", count))
 		choice.custom_minimum_size.x = LobbyTheme.MIN_TOUCH_DP
@@ -1180,7 +1187,7 @@ func _player_choices(form: Container) -> void:
 	var fit := func():
 		var width := minf(get_viewport_rect().size.x, Design.SHELL_MAX_WIDTH) - 2 * Design.LOBBY_PADDING
 		var needed := players.get_combined_minimum_size().x + title.custom_minimum_size.x + LobbyTheme.CONTROL_PADDING
-		group.vertical = needed > width
+		group.vertical = needed > width or get_window().size.x <= 430
 	players.minimum_size_changed.connect(fit)
 	fit.call()
 
@@ -1427,6 +1434,8 @@ func _configure_private() -> void:
 	select_tab(Tab.CREATE, false)
 
 func _submit_code(kind: String) -> void:
+	_room_error = ""
+	_code_error.text = ""
 	var code := _join_code.strip_edges().to_upper()
 	var valid := code.length() == 6
 	for character in code:
@@ -1641,7 +1650,7 @@ func _label(parent: Container, text: String, font_size := Design.SHELL_BODY_SIZE
 		elif color == Palette.accent or color == Palette.deep:
 			color = Emerald.accent
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", Design.type_size(font_size, font_size > Design.SHELL_BODY_SIZE))
 	label.add_theme_color_override("font_color", color)
 	if type or font_size == Design.SHELL_SECTION_SIZE:
 		label.add_theme_font_override("font", type if type else _bold)
@@ -1791,6 +1800,9 @@ func _selector(parent: Container, title: String, glyph: int, active: bool, actio
 		if glyph == Glyph.COIN:
 			button.glyph.texture = ChipIcon
 		button.custom_minimum_size.y = LobbyTheme.MIN_TOUCH_DP if not stacked else Design.LOBBY_CONTROL_HEIGHT
+	if Design.text_scale > 1.0 and tab == Tab.CREATE and not title.is_valid_int():
+		button.caption.add_theme_font_size_override("font_size", Design.type_size(Design.SHELL_META_SIZE, true))
+		button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, Design.SHELL_NAV_HEIGHT + (Design.SHELL_ICON_SIZE if stacked else 0))
 	if tab in [Tab.CREATE, Tab.OPEN]:
 		button.glyph.custom_minimum_size = Vector2.ONE * LobbyTheme.SMALL_ICON
 	return button
@@ -1828,8 +1840,9 @@ func _code_field(parent: Container) -> void:
 		if code.text != _join_code:
 			code.text = _join_code
 			code.caret_column = mini(caret, code.text.length())
+		_room_error = ""
 		if is_instance_valid(_code_error):
-			_code_error.hide())
+			_code_error.text = "")
 	code.text_submitted.connect(func(_value: String): _submit_code("join"))
 
 func _interface_icon(column: int, row: int) -> AtlasTexture:
@@ -1929,7 +1942,7 @@ func _clear(parent: Container) -> void:
 
 func _make_theme() -> Theme:
 	var skin := Theme.new()
-	skin.default_font_size = Design.SHELL_BODY_SIZE
+	skin.default_font_size = Design.type_size(Design.SHELL_BODY_SIZE, true)
 	for type in ["Button", "LineEdit", "CheckButton", "PopupMenu", "Label"]:
 		for color in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 			skin.set_color(color, type, Palette.ink)

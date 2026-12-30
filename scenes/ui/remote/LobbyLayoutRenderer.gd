@@ -24,7 +24,7 @@ static func build(ui, home) -> void:
 				elif config.features.campaign_banner:
 					Banner.build(ui, layout, Registry.item(ui, layout.target), textures.get("banner"))
 			"shortcuts":
-				var row: HBoxContainer = ui._line(ui._body)
+				var row: Container = home.shortcut_row(ui)
 				row.name = "Shortcuts"
 				for key in config.lobby.shortcuts:
 					var item := Registry.item(ui, key)

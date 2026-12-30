@@ -33,7 +33,7 @@ func sync_practice(game: Practice, now: int) -> void:
 		view.card_count = game.cards_at(view.seat).size()
 		view.role = "attacker" if game.attacker == view.seat else "defender"
 		view.taking = game.collecting_defender == view.seat
-		_sync_notice(view, view.taking, false, now)
+		_sync_notice(view, view.taking, "PASS")
 
 static func _local_seat(game: Game) -> int:
 	return game.seat if game else Practice.PLAYER
@@ -43,6 +43,9 @@ static func _active_seat(board) -> int:
 	if game:
 		return game.active_seat
 	return board.state.active_seat() if board.turn_deadline > 0 else -1
+
+static func _on_turn(board, view: Dictionary) -> bool:
+	return view.get("deciding", false) or int(view.seat) == _active_seat(board)
 
 static func _step(board, rivals: int) -> float:
 	return minf(D.MATCH_SEAT_STEP, (board.hand_width - D.LOBBY_GAP * 2 + D.MATCH_SEAT_GAP) / rivals)
@@ -64,22 +67,26 @@ static func bounds(board, index: int) -> Rect2:
 static func role(game: Game, view: Dictionary) -> String:
 	if view.role == "defender":
 		return "HUD_DEFEND"
-	if (game and game.attacking_seat() == int(view.seat)) or (not game and view.role == "attacker"):
+	if view.get("deciding", false) or (game and game.attacking_seat() == int(view.seat)) or (not game and view.role == "attacker"):
 		return "HUD_ATTACK"
 	return ""
 
 static func description(board, view: Dictionary) -> String:
 	var game := board.state as Game
 	var words := PackedStringArray([board.tr("COUNT") % int(view.card_count)])
+	if int(view.get("place", 0)) > 0:
+		words.append(board.tr("MATCH_PLACE") % int(view.place))
+	if int(view.get("seat_net", 0)) > 0:
+		words.append("+%d " % int(view.seat_net) + board.tr("LOBBY_CHIPS"))
 	var status := role(game, view)
 	if not status.is_empty():
 		words.append(board.tr(status))
-	if int(view.seat) == _active_seat(board):
+	if _on_turn(board, view):
 		words.append(board.tr("HUD_TURN"))
 	elif int(view.seat) == _local_seat(game) and board._can_add() and (game or board.state.hand.any(board.state.can_play)):
 		words.append(board.tr("HUD_ADD"))
 	if view.get("passed", false):
-		words.append(board.tr("PASS"))
+		words.append(board.tr(game.decision_label() if game else "PASS"))
 	if view.role == "finished":
 		words.append(board.tr("ONLINE_FINISHED"))
 	if view.role == "defender" and (game.picking_up() if game else view.taking):
@@ -88,15 +95,14 @@ static func description(board, view: Dictionary) -> String:
 		words.append(board.tr("ONLINE_DISCONNECT"))
 	return " · ".join(words)
 
-func receive(game: Game, previous: Array, old_center: Array, now: int, initial: bool) -> void:
+func receive(game: Game, _previous: Array, old_center: Array, now: int, initial: bool) -> void:
 	if initial or game.center.is_empty() or not game.in_play() or (not old_center.is_empty() and game.center[0] != old_center[0]):
 		reset()
-	if not game.in_play():
+	if not game.in_play() or game.center.is_empty():
 		return
+	var taking := game.picking_up()
 	for view in game.seats:
-		var i := int(view.seat)
-		var prior: Dictionary = previous[i] if not initial and i < previous.size() else {}
-		_sync_notice(view, view.role == "defender" and game.picking_up(), prior.get("passed", false), now)
+		_sync_notice(view, view.role == "defender" and taking, game.decision_label())
 	if initial:
 		return
 	for slot in range(2, mini(game.center.size(), game.sources.size()), 2):
@@ -131,7 +137,7 @@ static func draw_seat(board, view: Dictionary, label: String, portrait: int, vip
 	var i := int(view.seat)
 	var key := role(game, view)
 	var local := i == _local_seat(game)
-	var active := i == _active_seat(board)
+	var active := _on_turn(board, view)
 	var rect := bounds(board, i)
 	var at := rect.get_center()
 	var count: int = board._visible_count(i, int(view.card_count))
@@ -157,23 +163,23 @@ static func draw_seat(board, view: Dictionary, label: String, portrait: int, vip
 		board.draw_set_transform(Vector2.ZERO)
 	else:
 		board.draw_texture_rect(texture if texture else Hud.Art.portrait(portrait), Rect2(face - extent/2, extent), false, tint)
-		if local and board.chat.avatar.visible:
-			var hint := Vector2.ONE * D.SHELL_SECTION_SIZE
-			board.draw_texture_rect(preload("res://assets/stickers/emoji_0.webp"), Rect2(face + Vector2(10, -24), hint), false)
 	if local:
 		Hud.Frame.decorate(board, face, D.MATCH_FACE_SIZE / 2)
 	if vip:
 		var crown := Hud.ProfileArt.icon(Hud.ProfileArt.Icon.CROWN)
 		var offset := Vector2(-10, -29) if local else Vector2(-27, -26)
 		board.draw_texture_rect(crown, Rect2(face + offset, Vector2.ONE * 20), false)
-	_draw_identity(board, label, key, rect, face, count, local, active)
+	_draw_identity(board, label, key, rect, face, count, local, active, int(view.get("seat_net", 0)))
 
 static func _draw_identity(board, label: String, key: String, rect: Rect2, face: Vector2,
-		count: int, local: bool, active: bool) -> void:
+		count: int, local: bool, active: bool, net: int) -> void:
 	var at := rect.get_center()
 	var caption := at + (Vector2(24, -10 if active else 0) if local else Vector2(0, 27))
 	_label(board, label, caption, 57 if local else rect.size.x - 8)
-	_badge(board, board, str(count), face + Vector2(18, 15), D.INK_CARD, 15)
+	if net > 0:
+		_badge(board, board, "+" + board.lobby._compact_amount(net), face + Vector2(0, 15), D.INK_CARD, 15)
+	else:
+		_badge(board, board, str(count), face + Vector2(18, 15), D.INK_CARD, 15)
 	if key.is_empty():
 		return
 	var badge := face + Vector2(-18, 15)
@@ -224,22 +230,19 @@ static func _wake(board, when: int) -> void:
 	if board.next_clock_draw == 0 or when < board.next_clock_draw:
 		board.next_clock_draw = when
 
-func _sync_notice(view: Dictionary, taking: bool, was_passed: bool, now: int) -> void:
+func _sync_notice(view: Dictionary, taking: bool, decision: String) -> void:
 	var seat := int(view.seat)
 	if view.get("passed", false):
-		if not was_passed:
-			notices[seat] = {"key":"PASS", "end":now + D.MATCH_NOTICE_MS}
+		notices[seat] = decision
 	elif taking:
-		if not notices.has(seat) or notices[seat].key != "HUD_TAKING":
-			notices[seat] = {"key":"HUD_TAKING", "end":now + D.MATCH_NOTICE_MS}
+		notices[seat] = "HUD_TAKING"
 	else:
 		notices.erase(seat)
 
-func _draw_notice(board, i: int, rect: Rect2, local: bool, now: int) -> void:
-	if notices.has(i) and notices[i].end > now:
+func _draw_notice(board, i: int, rect: Rect2, local: bool) -> void:
+	if notices.has(i):
 		var y := -rect.size.y / 2 if local else rect.size.y / 2 + 12
-		_badge(board.clock_layer, board, board.tr(notices[i].key), rect.get_center() + Vector2(0, y), D.INK_CARD, 14)
-		_wake(board, notices[i].end)
+		_badge(board.clock_layer, board, board.tr(notices[i]), rect.get_center() + Vector2(0, y), D.INK_CARD, 14)
 
 func draw_clock(board, view: Dictionary) -> void:
 	var game := board.state as Game
@@ -254,7 +257,7 @@ func draw_clock(board, view: Dictionary) -> void:
 		var seconds: int = board._clock_seconds(game.received_ms + disconnect - game.server_time_ms)
 		_badge(layer, board, board.tr("SECONDS") % seconds, at - Vector2(0, rect.size.y / 2), D.INK_CARD, 15)
 		return
-	_draw_notice(board, i, rect, local, now)
+	_draw_notice(board, i, rect, local)
 	if flashes.get(i, 0) > now:
 		var left: int = flashes[i] - now
 		var halo := D.ThemeKit.box(Color.TRANSPARENT, Radius + 3)
@@ -262,7 +265,7 @@ func draw_clock(board, view: Dictionary) -> void:
 		halo.set_border_width_all(3)
 		layer.draw_style_box(halo, rect.grow(4))
 		_wake(board, flashes[i] if board.lobby.reduced_motion else now + 50)
-	if _active_seat(board) == i and board.turn_deadline > 0:
+	if _on_turn(board, view) and board.turn_deadline > 0:
 		var duration: int = board.online_turn_length if game else board.state.turn_limit_ms()
 		_draw_timer(board, rect, role(game, view), local, now, duration)
 

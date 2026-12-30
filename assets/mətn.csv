@@ -66,16 +66,20 @@ SOUND_ON,Səs açıqdır,Sound on,Звук включён,Ses açık
 SOUND_OFF,Səs bağlıdır,Sound off,Звук выключен,Ses kapalı
 RULES,Qısa qaydalar,Quick rules,Правила,Kısa kurallar
 CHAT,Sürətli söhbət,Quick chat,Быстрый чат,Hızlı sohbet
-PASS,Pas,Pass,Бито,Pas
+PASS,Pas,Pass,Пас,Pas
+MATCH_DONE,Bito,Done,Бито,Bitti
+MATCH_STICKERS,Stikerlər,Stickers,Стикеры,Çıkartma
 BITO,Bito,Discard,Бито,Atılanlar
 STOCK,Dəst,Deck,Колода,Deste
 TABLE_POT,Masa: %d Fiş,Pot · %d chips,Банк · %d фиш.,Pot · %d fiş
 PODKIDNOY,Podkidnoy,Throw-in,Подкидной,Eklemeli
 SURRENDER,Masadan çıxırsan?,Leave the table?,Выходишь из игры?,Masadan kalkıyor musun?
-SURRENDER_BODY,"Çıxsan, bu oyun sənin üçün bitəcək.",Leaving ends this game for you.,"Если выйдешь, для тебя игра закончится.",Çıkarsan bu oyun senin için biter.
+SURRENDER_BODY,Masadan çıxmaq istədiyinə əminsən?,Are you sure you want to leave the table?,Точно хочешь выйти из игры?,Masadan ayrılmak istediğine emin misin?
 CANCEL,Ləğv et,Cancel,Отмена,İptal
 RULES_BODY,Eyni mastın daha böyük kartı və ya kozırla hücumu vurun. Kozırı yalnız daha böyük kozır vurur. Kartı vura bilmirsinizsə «Götür» düyməsinə toxunun. Hücumunuz bitibsə «Pas» düyməsinə toxunun.,Beat a card with a higher card of the same suit or a trump. Only a higher trump beats a trump. Tap Take if you cannot defend. Tap Pass to end your attack.,"Бейте старшей картой той же масти или козырем. Козырь бьётся только старшим козырем. Если не можете отбиться, нажмите «Взять». Для завершения атаки нажмите «Пас».","Aynı türden daha büyük bir kart veya koz oynayın. Kozu yalnız daha büyük bir koz yener. Savunamıyorsanız Al’a, hücumu bitirmek için Pas’a dokunun."
 CLOSE,Bağla,Close,Закрыть,Kapat
+MATCH_PLACE,Yer %d,Place %d,Место %d,Sıra %d
+MATCH_TABLE_FULL,Masa doludur,Table is full,Стол заполнен,Masa dolu
 MATCH_BAD_ATTACK,O kartdan masada yoxdu.,That rank’s not on the table.,Такой карты на столе нет.,Masada o değerden kart yok.
 MATCH_BAD_BEAT,Bu kart onu vurmur.,That won’t beat it.,Этим не побьёшь.,Bu kart yetmez.
 MATCH_WIN,Uddun!,You won!,Победа!,Kazandın!
@@ -95,6 +99,7 @@ ONLINE,Onlayn oyun,Online game,Игра онлайн,Çevrimiçi oyun
 ONLINE_CONNECTING,Onlayn masaya qoşulur…,Joining table…,Подключение к столу…,Masaya katılınıyor…
 ONLINE_WAITING,Masaya rəqib axtarırıq…,Finding you a game…,Ищем соперника…,Rakip arıyoruz…
 ONLINE_RECONNECTING,Yenidən qoşulur…,Reconnecting…,Переподключение…,Yeniden bağlanılıyor…
+MATCH_RECONNECT,Yenidən qoşulur… Vaxt gedir,Reconnecting… Timer running,Переподключение… Время идёт,Yeniden bağlanılıyor… Süre işliyor
 ONLINE_OFFLINE,İnternet yoxdur. Məşq edə bilərsən.,You're offline. Practice is still available.,Нет сети. Тренировка доступна.,İnternet yok. Antrenman yapabilirsin.
 ONLINE_AUTH_FAILED,Giriş alınmadı. Yenidən yoxla.,Couldn't sign in. Try again.,Не удалось войти. Попробуй ещё раз.,Giriş yapılamadı. Tekrar dene.
 ONLINE_PROFILE_FAILED,Profil yüklənmədi. Yenidən yoxla.,Couldn't load your profile. Try again.,Профиль не загрузился. Попробуй ещё раз.,Profil yüklenemedi. Tekrar dene.
@@ -188,7 +193,7 @@ SHELL_SETUP_ROOM,Otağı qur,Set up room,Настроить комнату,Oday�
 SHELL_COPIED,Kod kopyalandı,Code copied,Скопировано,Kod kopyalandı
 SHELL_ROOM_TYPE,Otaq tipi,Room type,Тип комнаты,Oda türü
 SHELL_TRAINING_SHORT,Pulsuz məşq,Practice,Тренировка,Pratik
-TABLE_FEE,Bankdan 10% komissiya,10% fee on the pot,Комиссия 10% от банка,Toplamdan %10 komisyon
+TABLE_FEE,Bankdan 2% komissiya,2% fee on the pot,Комиссия 2% от банка,Toplamdan %2 komisyon
 BET_SUGGESTED,Tövsiyə · %s,Recommended · %s,Рекомендуем · %s,Önerilen · %s
 SHELL_BET,Giriş haqqı,Entry fee,Взнос,Giriş ücreti
 SHELL_PLAYERS,Oyunçu sayı,Players,Игроки,Oyuncular
@@ -231,6 +236,10 @@ SHOP_CHIPS,Fiş,Chips,Фишки,Fiş
 SHOP_STYLE,Dizayn,Style,Дизайн,Tasarım
 SHOP_EMPTY,Hazırda satışda dizayn yoxdur.,No styles are on sale right now.,Сейчас нет доступных дизайнов.,Şu anda satışta tasarım yok.
 SHOP_PACKS,Fiş paketləri,Chip packs,Наборы фишек,Fiş paketleri
+RESTORE_LOGIN,Alışları bərpa etmək üçün Google hesabına daxil ol.,Sign in with Google to restore purchases.,Войди через Google для восстановления покупок.,Satın alımlarını geri yüklemek için Google hesabına giriş yap.
+RESTORE_PLAY,Alışları bərpa etmək üçün Google Play lazımdır.,Google Play is required to restore purchases.,Для восстановления покупок нужен Google Play.,Satın alımları geri yüklemek için Google Play gerekir.
+MOBILE_ONLINE,Onlayn oyun Android-dədir,Online on Android,Онлайн на Android,Çevrimiçi oyun Android’de
+CHOICE_SELECTED,Seçilib,Selected,Выбрано,Seçildi
 SHOP_REFRESH,Alışları bərpa et,Restore purchases,Вернуть покупки,Satın alımları yükle
 SHOP_PENDING,Ödəniş təsdiq gözləyir.,Payment pending.,Ожидается подтверждение оплаты.,Ödeme onay bekliyor.
 SHOP_VERIFIED,Alış təsdiqləndi.,Purchase verified.,Покупка подтверждена.,Satın alma onaylandı.
@@ -307,7 +316,9 @@ GAME_RULE_GOAL,Oyunun məqsədi,Goal,Цель игры,Oyunun amacı
 GAME_RULE_INTRO,"Əlində kart qalmasın. Axırda kart kimdə qalsa, o uduzur.",Get rid of your cards. Last one holding cards loses.,"Скинь все карты. Кто остался с картами, тот и проиграл.",Elindeki kartları bitir. En son kimin elinde kart kalırsa o kaybeder.
 GAME_RULE_ATTACK,"Əvvəl istədiyin kartı at. Sonra masada nə varsa, ondan ata bilərsən. Məsələn, yeddiliyin üstünə doqquzluq vurulubsa, yeddi də ata bilərsən, doqquz da.","Lead with any card. Then match a rank on the table. If a nine covers a seven, you can add a seven or a nine.","Заходи с любой карты. Подкидывай то, что уже есть на столе. Семёрку побили девяткой? Можешь подкинуть и семёрку, и девятку.","İstediğin kartla başla. Sonra masadaki değerlerden atabilirsin. Yediliyi dokuzluyla kapattılarsa yedi de atabilirsin, dokuz da."
 GAME_RULE_DEFEND,"Ya eyni mastdan böyük kartla vur, ya da kozırla. Kozırı ancaq ondan böyük kozır vurur.",Beat it with a higher card of the same suit or a trump. Only a higher trump beats a trump.,Крой старшей картой той же масти или козырем. Козырь берёт только козырь постарше.,Aynı türden daha büyük bir kartla ya da kozla kapat. Kozu ancak daha büyük bir koz geçer.
-GAME_RULE_PASS,"Daha kart atmırsansa, «Pas» de.",Nothing else to throw in? Tap Pass.,Больше не подкидываешь? Жми «Бито».,Başka kart atmayacaksan Pas’a bas.
+GAME_RULE_PASS,"Müdafiəçi götürürsə, əvvəl əsas hücumçu qərar verir. «Pas»dan sonra bu əldə daha kart atmırsan.",The lead attacker decides first when the defender takes. Pass ends your throws for this bout.,При взятии первым решает заходивший. После паса больше нельзя подкидывать в этом розыгрыше.,Savunan alırsa ilk kararı saldırıyı başlatan verir. Pas dedikten sonra bu elde kart atamazsın.
+GAME_RULE_LIMIT,"İlk bitoya qədər ən çox 5 kart atılır, sonra 6. Hamısı bağlananda «Bito» de. Limitdə əl avtomatik bağlanır.","Up to 5 attacks before the first discard, then 6. Tap Done when all are covered. At the limit the bout closes automatically.","До первого отбоя можно подкинуть до 5 карт, затем до 6. Когда всё покрыто, нажми «Бито». На пределе отбой автоматический.",İlk savunma tamamlanana kadar en çok 5 kart atılır. Sonra sınır 6 olur. Hepsi kapanınca Bitti’ye bas. Sınırda el otomatik biter.
+GAME_RULE_TRANSFER,İlk kartı vurmamış eyni dəyərli kartı növbəti boş yerə sürüklə. Növbəti oyunçunun əlində bütün hücum kartlarına çatacaq qədər kart olmalıdır.,Before covering any card drag a matching rank to the next empty spot. The next player must have enough cards for all attacks.,До первой защиты перетащи карту того же достоинства на следующее пустое место. У следующего игрока должно хватать карт на всю атаку.,İlk kartı kapatmadan aynı değerdeki kartı sıradaki boş yere sürükle. Sonraki oyuncunun tüm saldırıları karşılayacak kadar kartı olmalı.
 GAME_RULE_TAKE,"Vura bilmirsən? «Götür»ə bas, masadakı kartları əlinə al.",Can’t cover it? Tap Take to pick up the cards on the table.,Не отбиться? Жми «Беру» и забирай карты со стола.,Kapatamıyor musun? Al’a basıp masadakileri eline al.
 GAME_PREFS,Oyun ayarları,Game settings,Настройки игры,Oyun ayarları
 GAME_PREFS_HINT,Səs və titrəyişi özünə uyğun tənzimlə.,Adjust sound and vibration.,Настройте звук и вибрацию.,Sesi ve titreşimi ayarlayın.

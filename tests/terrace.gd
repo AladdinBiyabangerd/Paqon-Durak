@@ -120,17 +120,53 @@ func _check_back() -> void:
 
 func _check_match_back() -> void:
 	board._start_preview("attack")
-	board.chat.open()
+	board._set_phase(Match.Phase.ATTACK)
 	_back()
-	if board.chat.visible or board.dialog.visible:
-		failures.append("Back must only close the chat")
-	_back()
-	if not board.dialog.visible or not get_tree().paused:
-		failures.append("Back did not pause practice")
+	var frozen: int = board.match_menu.now()
+	var deadline: int = board.turn_deadline
+	await get_tree().create_timer(0.1).timeout
+	if not _exit_prompt() or not get_tree().paused or board.match_menu.now() != frozen:
+		failures.append("Practice Back must open only the exit confirmation and freeze time")
 	_back()
 	await get_tree().create_timer(0.3).timeout
-	if board.dialog.visible or get_tree().paused or ui.visible:
+	if board.dialog.visible or get_tree().paused or ui.visible or board.turn_deadline != deadline or board.match_menu.now() <= frozen:
 		failures.append("Back did not resume practice")
+	board.buttons.EXIT.pressed.emit()
+	if _exit_prompt():
+		board.dialog.actions.get_child(1).pressed.emit()
+		await get_tree().create_timer(0.3).timeout
+	if board.dialog.visible or get_tree().paused or not ui.visible:
+		failures.append("Leaving practice did not resume the lobby")
+	await _check_online_back()
+
+func _exit_prompt() -> bool:
+	return board.dialog.visible and board.dialog.message_label.text == tr("SURRENDER_BODY") and board.dialog.actions.get_child_count() == 2
+
+func _check_online_back() -> void:
+	ui.hide()
+	var sample := table_sample(4)
+	sample.match_id = "exit-test"
+	board.chat.trigger.pressed.emit()
+	if not board.chat.visible:
+		failures.append("Sticker button did not open the picker")
+	_back()
+	if board.chat.visible or board.dialog.visible:
+		failures.append("Back must only close the sticker picker")
+	var start: int = board.match_menu.now()
+	var deadline: int = board.turn_deadline
+	board.buttons.EXIT.pressed.emit()
+	await get_tree().create_timer(0.1).timeout
+	if not _exit_prompt() or get_tree().paused or board.match_menu.now() <= start or board.turn_deadline != deadline:
+		failures.append("Online exit must open a confirmation without pausing or extending the turn")
+	if _exit_prompt():
+		board.dialog.actions.get_child(0).pressed.emit()
+		await get_tree().create_timer(0.3).timeout
+	if board.dialog.visible or board.state != sample or ui.visible:
+		failures.append("Cancel left the online match")
+	sample.chat_enabled = false
+	board._sync_buttons()
+	if board.chat.trigger.visible or board.chat.visible:
+		failures.append("Stickers available in a room with chat disabled")
 	board._reset()
 
 func _check_lobby() -> void:
@@ -909,29 +945,35 @@ func _check_turn_actions() -> void:
 		board._reset(false)
 		board._start_preview(mode)
 		var action: Button = board.buttons.TAKE if mode == "defend" else board.buttons.PASS
+		if board.chat.trigger.visible or board.buttons.has("RULES") or board.buttons.has("MENU_SHORT"):
+			failures.append("Unexpected extra practice controls")
+		if mode == "full":
+			if not board.state.center.is_empty() or board.state.discard.size() != 14 or board._can_pass() or action.visible:
+				failures.append("Six covered pairs still wait for a decision")
 		var rect := action.get_rect()
 		var local: Rect2 = board.MatchSeats.bounds(board, 0)
-		if not action.visible or absf(rect.position.x + board.side_space - board.Design.LOBBY_GAP) > 0.5:
-			failures.append("Practice action outside left toolbar slot: " + mode)
-		if rect.intersects(local) or not is_equal_approx(rect.get_center().y, local.get_center().y):
+		if mode != "full" and (not action.visible or absf(rect.position.x + board.side_space - board.Design.LOBBY_GAP) > 0.5):
+			failures.append("Practice action outside toolbar slot: " + mode)
+		if action.visible and (rect.intersects(local) or not is_equal_approx(rect.get_center().y, local.get_center().y)):
 			failures.append("Practice action or profile out of place: " + mode)
 		var face := Rect2(-board.Deck.SIZE / 2, board.Deck.SIZE)
 		for i in board.state.hand.size():
 			var pose: Transform2D = board._hand_pose(i, board.state.hand[i])
-			if rect.intersects(pose * face) or local.intersects(pose * face):
+			if (action.visible and rect.intersects(pose * face)) or local.intersects(pose * face):
 				failures.append("Turn action touches hand: " + mode)
 				break
-		if board.header_icons.get_rect().intersects(board.table_badge) or board.buttons.RULES.get_rect().intersects(board.table_badge):
+		if board.header_icons.get_rect().intersects(board.table_badge):
 			failures.append("Toolbar covers stake")
-		for button in [action,board.buttons.EXIT,board.buttons.SOUND,board.buttons.RULES]:
+		for button in [action,board.buttons.EXIT,board.buttons.SOUND]:
+			if not button.visible:
+				continue
 			var minimum := Lobby.LobbyTheme.touch_minimum(get_window())
 			if button.size.x < minimum.x or button.size.y < minimum.y or button.accessibility_name.is_empty():
 				failures.append("Inaccessible game control: " + button.accessibility_name)
-		var last: int = board.state.center.size() - 1
-		if rect.position.y < board._table_position(last).y + board.Deck.SIZE.y * board._played_card_scale() / 2:
+		var count: int = 12 if mode == "full" else board.state.center.size()
+		var top := rect.position.y if action.visible else local.position.y
+		if top < board._table_position(count - 1, count).y + board.Deck.SIZE.y * board._played_card_scale(count) / 2:
 			failures.append("Turn action overlaps played cards: " + mode)
-		if mode == "full" and not action.disabled:
-			failures.append("Disabled pass became interactive")
 	board._reset(false)
 
 func _check_practice_clocks() -> void:
@@ -1033,6 +1075,7 @@ func table_sample(total: int) -> Match:
 	return sample
 
 func _check_tables() -> void:
+	await preload("res://tests/decisions.gd").new().run(self)
 	ui.hide()
 	_check_last_cover()
 	_check_turn_actions()
@@ -1087,8 +1130,18 @@ func _check_tables() -> void:
 		var seat: Rect2 = board.MatchSeats.bounds(board, 0)
 		if not seat.get_center().is_equal_approx(Vector2(board.Design.WIDTH / 2, take.get_center().y)):
 			failures.append("Local seat must stay centered on the toolbar")
-		if seat.intersects(take) or board.chat.avatar.get_rect().intersects(take) or not board.chat.avatar.get_rect().encloses(seat):
-			failures.append("Take overlaps local seat or chat")
+		var stickers: Rect2 = board.chat.trigger.get_rect()
+		if not board.chat.trigger.visible or seat.intersects(take) or stickers.position.x <= seat.end.x or stickers.intersects(take):
+			failures.append("Stickers must sit to the right of the local seat: %d seats" % total)
+		if not stickers.size.is_equal_approx(take.size) or not is_equal_approx(stickers.position.y, take.position.y) \
+				or board.chat.trigger.accessibility_name != tr("MATCH_STICKERS"):
+			failures.append("Sticker button alignment or label missing")
+		var face := Rect2(-board.Deck.SIZE / 2, board.Deck.SIZE)
+		for i in sample.hand.size():
+			var bounds: Rect2 = board._hand_pose(i, sample.hand[i]) * face
+			if stickers.intersects(bounds) or take.intersects(bounds):
+				failures.append("Online hand overlaps a toolbar button: %d seats" % total)
+				break
 	board.selected = ""
 	board.turn_deadline = 0
 	board._preview_result("win")
@@ -1132,7 +1185,8 @@ func _check_room_actions(root: Node) -> void:
 			continue
 		var label: String = button.label_az if button is Lobby.AdAction else button.text
 		for text in [label, button.accessibility_name]:
-			if text in [tr("LOBBY_BOTS"), tr("SHELL_START")] or text.begins_with(tr("LOBBY_COPY")):
+			var stray_copy: bool = text.begins_with(tr("LOBBY_COPY")) and button != board.seat_controls.copy_code
+			if text in [tr("LOBBY_BOTS"), tr("SHELL_START")] or stray_copy:
 				failures.append("unexpected manual room action " + text)
 
 func _check_seat_controls() -> void:
@@ -1141,11 +1195,23 @@ func _check_seat_controls() -> void:
 		board._reset(false)
 		board.state = Match.new()
 		var view := {"options":{"players":4,"mode":"podkidnoy","entry":10000000,"deck":36,"speed":"normal","throw":"all"},
-			"match_id":"round","seat":1,"host":false,"room_code":"","confirm_ms":10000,
+			"match_id":"round","chat":true,"seat":1,"host":false,"room_code":"","confirm_ms":10000,
 			"occupied":[true,true,false,false],"ready":[true,false,false,false],
 			"nicknames":["Çox uzun ad Əli Şükürov","Siz","",""]}
 		board._show_waiting_table(view.duplicate(true))
 		await _capture(lang + "-confirm")
+		if not board.chat.trigger.visible or board.state.chat_match_id() != "round":
+			failures.append("Missing waiting stickers or wrong room")
+		board._receive_chat({"match_id":"other","seat":0,"reaction":"laugh"})
+		if not board.chat.bubbles.is_empty():
+			failures.append("Reaction from another room")
+		board._receive_chat({"match_id":"round","seat":0,"reaction":"laugh"})
+		if not board.chat.bubbles.has(0):
+			failures.append("Waiting reaction missing")
+		board.chat.clear_chat()
+		var copy: Button = board.seat_controls.copy_code
+		if copy.visible:
+			failures.append("public table offered a private room code")
 		var invite = board.seat_controls.seats[2]
 		if board.replay_button.visible or board.seat_controls.expires != 0 or invite.disabled or invite.accessibility_name.is_empty():
 			failures.append("premature confirmation or inaccessible invitation")
@@ -1173,6 +1239,10 @@ func _check_seat_controls() -> void:
 		await _capture(lang + "-private")
 		if board.replay_button.visible or not board.seat_controls.seats[2].visible:
 			failures.append("private table must wait for all four seats")
+		if not copy.visible or copy.disabled or copy.accessibility_name != tr("LOBBY_COPY") or not copy.pressed.is_connected(board.seat_controls._copy_code):
+			failures.append("missing accessible private room copy action")
+		if copy.size.y * get_window().get_stretch_transform().get_scale().y < 47.99:
+			failures.append("small copy target")
 		_check_room_actions(board)
 		view.options.players = 6
 		view.occupied.append_array([false,false])

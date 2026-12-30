@@ -65,7 +65,7 @@ static func seat(board, at: Vector2, index: int, label: String, count: int,
 	panel.shadow_size = 3
 	board.draw_style_box(panel, bounds)
 	var center := at + Design.AVATAR_OFFSET
-	var face: Texture2D = board.lobby.portrait.face if local else photo
+	var face: Texture2D = board.lobby.portrait.face if local and not (role in ["waiting", "ready"] and photo) else photo
 	if role == "empty":
 		board.draw_circle(center, 20, Tone.panel, true, -1, true)
 		board.draw_line(center - Vector2(9, 0), center + Vector2(9, 0), Tone.accent, 3, true)

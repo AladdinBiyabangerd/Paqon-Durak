@@ -99,7 +99,7 @@ func _draw_table_action(state: String) -> void:
 		ink = Design.ThemeKit.tokens.on_secondary
 	if caption.get_theme_color("font_color") != ink:
 		caption.add_theme_color_override("font_color", ink)
-	glyph.material.set_shader_parameter("icon_ink", ink if Design.ThemeKit.themed() else (Design.E.accent if quiet else Design.E.ink))
+	IconContrast.apply(glyph, ink if Design.ThemeKit.themed() else (Design.E.accent if quiet else Design.E.ink))
 	glyph.modulate.a = 0.65 if disabled else 1.0
 	surface.draw_style_box(style, Rect2(Vector2.ZERO, surface.size))
 	var strength := 0.36 if state == "hover" else 0.21

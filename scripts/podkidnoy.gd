@@ -45,9 +45,13 @@ func start_with_options(deck_size: int, mode: String, seconds: int, random: Rand
 			if suit_of(card) == suit_of(trump) and rank_value(card) < lowest:
 				lowest = rank_value(card)
 				attacker = seat
-	round_limit = mini(HAND_SIZE, cards_at(1 - attacker).size())
+	round_limit = _capacity(1 - attacker)
 	collecting = false
 	phase = Phase.DEALING
+
+func _capacity(defender: int) -> int:
+	var maximum := 5 if discard.is_empty() else HAND_SIZE
+	return mini(maximum, cards_at(defender).size())
 
 func cards_at(seat: int) -> Array[String]:
 	return hand if seat == PLAYER else opponent
@@ -74,13 +78,18 @@ func uncovered() -> int:
 			return index
 	return -1
 
+func _can_finish_round() -> bool:
+	return winner == -1 and not center.is_empty() and not defending()
+
+func _forced_close() -> bool:
+	return (center.size() + 1) / 2 >= round_limit or cards_at(attacker).is_empty() or (
+		not collecting and cards_at(1 - attacker).is_empty())
+
 func can_pass_round(seat: int) -> bool:
-	return winner == -1 and seat == attacker and not center.is_empty() and not defending()
+	return seat == attacker and _can_finish_round() and not _forced_close()
 
 func should_close_round() -> bool:
-	if not can_pass_round(attacker):
-		return false
-	return cards_at(attacker).is_empty() or (not collecting and cards_at(1 - attacker).is_empty())
+	return _can_finish_round() and _forced_close()
 
 func can_take_round(seat: int) -> bool:
 	return winner == -1 and defending() and seat == 1 - attacker
@@ -93,7 +102,7 @@ func can_transfer(card: String, seat: int) -> bool:
 	for index in range(1, center.size(), 2):
 		if not center[index].is_empty():
 			return false
-	return (center.size() + 3) / 2 <= mini(HAND_SIZE, cards_at(attacker).size())
+	return (center.size() + 3) / 2 <= _capacity(attacker)
 
 func turn_phase() -> int:
 	if winner != -1:
@@ -180,7 +189,7 @@ func opponent_transfer(card: String, seat: int) -> void:
 	if center.size() % 2 == 1:
 		center.append("")
 	attacker = seat
-	round_limit = mini(HAND_SIZE, cards_at(1 - attacker).size())
+	round_limit = _capacity(1 - attacker)
 	center.append(card)
 
 func undo_play() -> String:
@@ -245,8 +254,8 @@ func take_round(seat: int) -> bool:
 		center.append("")
 	return true
 
-func pass_round(seat: int) -> bool:
-	if not can_pass_round(seat):
+func finish_round(seat: int) -> bool:
+	if seat != attacker or not _can_finish_round():
 		return false
 	var defender := collecting_defender if collecting else 1 - attacker
 	for card in center:
@@ -275,5 +284,5 @@ func pass_round(seat: int) -> bool:
 		attacker = 1 - defender
 	collecting = false
 	collecting_defender = -1
-	round_limit = mini(HAND_SIZE, cards_at(1 - attacker).size())
+	round_limit = _capacity(1 - attacker)
 	return true

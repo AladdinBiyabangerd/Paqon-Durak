@@ -27,13 +27,18 @@ func run(test) -> void:
 
 func _chat(test) -> void:
 	var chat := Chat.new()
-	test.add_child(chat.avatar)
+	test.add_child(chat.trigger)
 	test.add_child(chat)
 	chat.size = Vector2(S.D.WIDTH, S.D.HEIGHT)
 	var sent := []
 	chat.chosen.connect(func(key): sent.append(key))
 	chat.library.path = "user://stickers-test-%d.cfg" % OS.get_process_id()
-	chat.open()
+	chat.sync_trigger(true, S.D.WIDTH - S.D.LOBBY_GAP, S.D.TOOLBAR_Y)
+	await test.get_tree().process_frame
+	var button := chat.trigger
+	if button.caption.get_line_count() != 1 or not button.get_global_rect().encloses(button.caption.get_global_rect()):
+		test.failures.append("Sticker label overflow: " + button.caption.text)
+	button.pressed.emit()
 	chat.show_pack("sticker_cats")
 	chat._select("sticker_army:1")
 	if not sent.is_empty() or chat.choices.size() != S.COUNT:
@@ -65,5 +70,5 @@ func _chat(test) -> void:
 	if not chat.bubbles.has(1) or chat.bubbles[1].scale != Vector2.ONE:
 		test.failures.append("Remote sticker with reduced motion")
 	chat.clear_chat()
-	chat.avatar.queue_free()
+	chat.trigger.queue_free()
 	chat.queue_free()

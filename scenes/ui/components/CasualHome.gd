@@ -129,15 +129,22 @@ static func build(ui) -> void:
 	body.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	Renderer.build(ui, ui.Home)
 
+static func _practice_first() -> bool:
+	var local := OS.is_debug_build() and OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:")
+	return not local and not GuestIdentity.android_available()
+
 static func _play(ui, body: VBoxContainer) -> void:
 	var play_row: HBoxContainer = ui._line(body)
 	play_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var play: Button = ui._button(play_row, ui.tr("HOME_PLAY" if ui._room.is_empty() else "HOME_RETURN"), ui._quick_match)
+	var practice: bool = ui._room.is_empty() and _practice_first()
+	var label := "HOME_PLAY" if ui._room.is_empty() else "HOME_RETURN"
+	var play: Button = ui._button(play_row, ui.tr("PRACTICE" if practice else label),
+		ui._configure_practice if practice else ui._quick_match)
 	play.name = "QuickPlay"
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play.custom_minimum_size.y = maxi(Design.action_height(ui), Design.LOBBY_CONTROL_HEIGHT)
 	Motion.pulse(play)
-	_caption(ui, play, ui._glyph(ui.Glyph.PLAY), Emerald.ink, 26 if ui._room.is_empty() else 21)
+	_caption(ui, play, ui._glyph(ui.Glyph.BOT if practice else ui.Glyph.PLAY), Emerald.ink, 26 if ui._room.is_empty() else 21)
 	# The two fixed ends of the nine-patch must fit inside the button.
 	var radius := mini(ThemeKit.PLAY_RADIUS, floori(play.custom_minimum_size.y * 0.5))
 	for state in ["normal", "hover", "pressed"]:
@@ -149,12 +156,18 @@ static func _actions(ui, body: VBoxContainer) -> void:
 	var actions: HBoxContainer = ui._line(body)
 	var practice: Button = ui._selector(actions, ui.tr("PRACTICE"), ui.Glyph.BOT, false, ui._configure_practice)
 	practice.name = "Practice"
+	if _practice_first():
+		practice.set_choice(ui.tr("MOBILE_ONLINE"), ui._glyph(ui.Glyph.GLOBE), false, false, true)
+		practice.disabled = true
 	var cup: Button = ui._selector(actions, ui.tr("CUP_TITLE"), ui.Glyph.RANK, false, ui._show_page.bind("tournament"))
 	cup.name = "Tournament"
 	var colors: Dictionary = ui.Themes.colors(ui.home_theme)
 	var panel: Color = Emerald.panel if ui.home_theme == "default" else colors.bg.lerp(colors.accent, 0.13)
 	for action in [practice, cup]:
 		action.use_emerald(panel)
+		if Design.text_scale > 1.0:
+			action.caption.add_theme_font_size_override("font_size", Design.type_size(Design.SHELL_META_SIZE, true))
+			action.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
 
 static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_size: int) -> void:
 	button.accessibility_name = button.text
@@ -174,7 +187,17 @@ static func _caption(ui, button: Button, texture: Texture2D, ink: Color, font_si
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
-static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, page: String) -> void:
+static func shortcut_row(ui) -> Container:
+	if Design.text_scale <= 1.3:
+		return ui._line(ui._body)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", Design.LOBBY_GAP)
+	grid.add_theme_constant_override("v_separation", Design.LOBBY_GAP)
+	ui._body.add_child(grid)
+	return grid
+
+static func _shortcut(ui, row: Container, key: String, texture: Texture2D, page: String) -> void:
 	var button: Button = ui._button(row, "", ui._show_page.bind(page))
 	button.name = "Shortcut_" + page
 	button.accessibility_name = ui.tr(key)
@@ -196,4 +219,8 @@ static func _shortcut(ui, row: HBoxContainer, key: String, texture: Texture2D, p
 	var label: Label = ui._label(stack, ui.tr(key), Design.SHELL_META_SIZE, Emerald.text, ui._bold)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if Design.text_scale > 1.0:
+		label.add_theme_font_size_override("font_size", Design.type_size(Design.SHELL_META_SIZE, true))
+		button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT + Design.LOBBY_GAP
+	else:
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF

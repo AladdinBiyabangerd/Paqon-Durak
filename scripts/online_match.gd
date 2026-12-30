@@ -26,6 +26,7 @@ var result := ""
 var result_kind := ""
 var remote_stock := 0
 var remote_discard := 0
+var attack_limit := 6
 var remote_rival := 0
 var covers: Dictionary = {}
 
@@ -42,6 +43,8 @@ var moves: Array[Dictionary] = []
 
 func queue_card(card: String, transfer: bool, origin: Vector2, target := "") -> bool:
 	if phase not in [Phase.ATTACK, Phase.RIVAL, Phase.DEFEND] or card not in hand or queued(card):
+		return false
+	if phase != Phase.DEFEND and (center.size() + 1) / 2 + moves.size() >= attack_limit:
 		return false
 	var follow: bool = not moves.is_empty() and not moves.front().defense and not transfer
 	var same_rank := follow and card.left(-1) == str(moves.front().card).left(-1)
@@ -75,7 +78,11 @@ func _refresh_moves() -> void:
 func table_full() -> bool:
 	return not seats.is_empty() and not seats.any(func(player): return player.role == "empty")
 
+func chat_match_id() -> String:
+	return match_id if rematch_id.is_empty() else rematch_id
+
 func apply_rematch(view: Dictionary) -> void:
+	chat_enabled = view.get("chat", false)
 	rematch_id = view.match_id
 	auto_fill = view.get("auto_fill", false)
 	seat = int(view.seat)
@@ -117,6 +124,7 @@ func apply_snapshot(view: Dictionary) -> void:
 	result_kind = view.get("result_kind", "")
 	remote_stock = int(view.stock_count)
 	remote_discard = int(view.discard_count)
+	attack_limit = int(view.get("attack_limit", 6))
 	remote_rival = int(view.opponent_count)
 	phase = {
 		"attack": Phase.ATTACK, "defend": Phase.DEFEND,
@@ -137,6 +145,9 @@ func picking_up() -> bool:
 	# Covers may arrive out of order. A gap means pickup only after the turn
 	# has left the defender and the table still has an unanswered card.
 	return "" in center and active_seat >= 0 and active_seat < seats.size() and seats[active_seat].role != "defender"
+
+func decision_label() -> String:
+	return "PASS" if picking_up() else "MATCH_DONE"
 
 func attacking_seat() -> int:
 	if not in_play() or active_seat < 0 or active_seat >= seats.size():

@@ -330,6 +330,13 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public int fontScalePercent() {
+        Activity activity = getActivity();
+        if (activity == null) return 100;
+        return Math.round(activity.getResources().getConfiguration().fontScale * 100);
+    }
+
+    @UsedByGodot
     public boolean isOffline() {
         Activity activity = getActivity();
         if (activity == null) return false;

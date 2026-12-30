@@ -104,6 +104,10 @@ func _tab(ui, key: String) -> void:
 	ui._render()
 
 func _refresh(ui) -> void:
+	if GuestIdentity.provider != "google" or not ui.members.plugin:
+		ui.members.status = "RESTORE_LOGIN" if GuestIdentity.provider != "google" else "RESTORE_PLAY"
+		ui._render()
+		return
 	ui.members.status = ""
 	ui.members.restore()
 	ui._request_data("profile")
@@ -116,7 +120,7 @@ func _manage(ui) -> void:
 func _products(ui) -> void:
 	var service = ui.members
 	if GuestIdentity.provider != "google":
-		ui._selector(ui._body, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, true, ui.account_requested.emit)
+		ui._selector(ui._body, tr("GOOGLE_CONTINUE"), ui.Glyph.AVATAR, false, ui.account_requested.emit)
 	var show_art: bool = service.status.is_empty() and ui._data_error.is_empty() and not ui._loading
 	if section == "chips" and show_art and not service.prices.is_empty():
 		Tile.banner(ui, "", Design.SHELL_NAV_HEIGHT * 2)
@@ -156,7 +160,9 @@ func _message(ui) -> void:
 	if ui.page == "friends" and key == "MEMBER_WAIT" and ui.members.action == "list":
 		return
 	if not key.is_empty():
-		ui._status_card(tr(key), ui.Glyph.REFRESH)
+		var icon = {"RESTORE_LOGIN":ui.Glyph.AVATAR, "RESTORE_PLAY":ui.Glyph.LOCK,
+			"SHELL_COPIED":ui.Glyph.COPY}.get(key, ui.Glyph.REFRESH)
+		ui._status_card(tr(key), icon)
 
 func _cosmetics(ui) -> void:
 	var shop: Dictionary = ui._profile.get("shop", {})
@@ -339,8 +345,14 @@ func _friend_name(person: Dictionary) -> String:
 			return value
 	return str(person.code)
 
+func friend_portrait_id(code: String) -> int:
+	return 1 + posmod(code.hash(), 5)
+
+func friend_portrait(person: Dictionary) -> Texture2D:
+	return Art.portrait(friend_portrait_id(str(person.code)))
+
 func _identity(ui, row: HBoxContainer, person: Dictionary) -> void:
-	var avatar := Art.portrait(1 + posmod(str(person.code).hash(), 5))
+	var avatar := friend_portrait(person)
 	var portrait: TextureRect = ui._icon(avatar, Color.WHITE, ui.LobbyTheme.MIN_TOUCH_DP)
 	row.add_child(portrait)
 	portrait.draw.connect(func():
@@ -350,12 +362,11 @@ func _identity(ui, row: HBoxContainer, person: Dictionary) -> void:
 	row.add_child(details)
 	var status := tr("FRIEND_" + str(person.state).to_upper())
 	var display := _friend_name(person)
-	var has_name: bool = display != person.code
-	var title = ui._single_line(details, display if has_name else status, ui.Emerald.text)
+	var title = ui._single_line(details, display, ui.Emerald.text)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
 	title.add_theme_font_override("font", ui._bold)
-	ui._label(details, status if has_name else str(person.code), Design.SHELL_META_SIZE)
+	ui._label(details, status, Design.SHELL_META_SIZE)
 
 func _person(ui, person: Dictionary) -> void:
 	var panel: VBoxContainer = ui._card(ui._body)

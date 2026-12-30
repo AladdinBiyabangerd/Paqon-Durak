@@ -6,7 +6,7 @@ const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 const MemberStyle = preload("res://scripts/member_style.gd")
 const Design = preload("res://scripts/table_theme.gd")
 static var Emerald = Design.E
-const TOOLS := ["EXIT", "SOUND", "RULES"]
+const TOOLS := ["EXIT", "SOUND"]
 const ActionButton = preload("res://scenes/ui/components/GameActionButton.gd")
 const AvatarFrame = preload("res://scenes/ui/components/AvatarFrame.gd")
 const ChipBadge = preload("res://scenes/ui/components/ChipBadge.gd")
@@ -100,6 +100,8 @@ var header_icons := HBoxContainer.new()
 var font: Font = ThemeDB.fallback_font
 var selected := ""
 var hand_width := Design.WIDTH
+var hand_center_y := Design.HAND_CENTER.y
+var hand_base_scale := Design.HAND_SCALE
 var side_space := 0.0
 var chat := preload("res://scenes/ui/components/QuickChatPanel.gd").new()
 var extra_height := 0.0
@@ -205,9 +207,8 @@ func _ready() -> void:
 			_show_google_status("google_failed"))
 	_add_button("TAKE", _take)
 	_add_button("PASS", _pass_attack)
-	_add_button("EXIT", match_menu.open.bind(self))
+	_add_button("EXIT", _handle_back)
 	_add_button("SOUND", _toggle_sound)
-	_add_button("RULES", _show_rules)
 	chat.chosen.connect(_send_chat)
 	chat.faces_changed.connect(queue_redraw)
 	online.chat_received.connect(_receive_chat)
@@ -230,7 +231,8 @@ func _ready() -> void:
 	lobby.visibility_changed.connect(queue_redraw)
 	lobby.visibility_changed.connect(clock_layer.queue_redraw)
 	lobby.z_index = 10
-	add_child(chat.avatar)
+	add_child(chat.trigger)
+	chat.trigger.pressed.connect(lobby._tap_feedback)
 	add_child(chat)
 	replay_button.emerald = true
 	add_child(replay_button)
@@ -299,8 +301,6 @@ func _process(delta: float) -> void:
 	_check_cup_notice()
 	_smooth_table(delta)
 	_check_turn_deadline()
-	if dialog.visible and state is OnlineMatch:
-		match_menu.update_clock(self)
 	_turn_effects()
 	_check_background_performance(delta)
 	if buttons.UNDO.visible and not buttons.UNDO.disabled and not _can_undo():
@@ -556,7 +556,7 @@ func _handle_back() -> void:
 	elif back_at_result:
 		_reset()
 	elif state.phase != Phase.READY:
-		match_menu.open(self)
+		_confirm_exit()
 
 func _home_unblocked() -> bool:
 	return not (online.active or dialog.visible or result_modal.visible or profiles.panel.visible \
@@ -624,6 +624,13 @@ func _show_rematch(view: Dictionary) -> void:
 	lobby.room_code = view.room_code
 	var game := state as OnlineMatch
 	var previous := game.seats
+	if game.rematch_id != view.match_id or previous.size() != view.seats.size():
+		chat.clear_chat()
+	else:
+		for i in previous.size():
+			if previous[i].get("nickname") != view.seats[i].get("nickname") or view.seats[i].role == "empty" and chat.bubbles.has(i):
+				chat.clear_chat()
+				break
 	game.apply_rematch(view)
 	replay_button.accessibility_description = tr("AUTO_RIVALS") if game.auto_fill else ""
 	initial_wait = view.get("initial", false)
@@ -673,8 +680,9 @@ func _sync_buttons() -> void:
 	chat.position.x = -side_space
 	chat.size = Vector2(hand_width, Design.HEIGHT + extra_height)
 	chat.muted = not lobby.reactions_enabled
-	var can_chat: bool = state is OnlineMatch and state.chat_enabled and state.in_play() and state.seat >= 0 and not lobby.visible
-	chat.sync_avatar(can_chat, MatchSeats.bounds(self, state.seat) if can_chat else Rect2())
+	var can_chat: bool = state is OnlineMatch and state.chat_enabled and state.seat >= 0 and not lobby.visible \
+		and (state.in_play() or (_waiting_at_table() and not result_modal.visible and not state.entry_failed))
+	chat.sync_trigger(can_chat, Design.WIDTH + side_space - Design.LOBBY_GAP, Design.TOOLBAR_Y + extra_height)
 	var setup := state.phase == Phase.READY
 	var watching := state is OnlineMatch and (state as OnlineMatch).seat < 0
 	_sync_artwork()
@@ -719,9 +727,9 @@ func _sync_buttons() -> void:
 		var show_now: bool = (
 			(setup and scenario_mode and not lobby.visible and Design.SETUP_CONTROLS.has(key))
 			or (result_controls_visible and not result_modal.visible and (key == "BACK_SETUP" or key == "DEAL"))
-			or (not setup and not lobby.visible and key in ["EXIT", "SOUND", "RULES"])
+			or (not setup and not lobby.visible and key in TOOLS)
 			or (key == "TAKE" and state.phase in [Phase.DEFEND, Phase.TAKE])
-			or (key == "PASS" and (_can_pass() or preview == "full"))
+			or (key == "PASS" and _can_pass())
 			or (key == "UNDO" and _can_undo())
 		)
 		if key in ["PASS", "TAKE", "UNDO"]:
@@ -747,17 +755,13 @@ func _sync_buttons() -> void:
 		elif key in ["PASS", "TAKE"]:
 			rect.size.y = maxf(rect.size.y, touch.y)
 			rect.position = _action_center(rect.size.y) - rect.size / 2.0
-		elif key == "RULES":
-			rect.size = buttons.EXIT.custom_minimum_size
-			rect.position.y = header_icons.position.y
-			rect.position.x = Design.WIDTH + side_space - 12 - rect.size.x
 		elif key in ["DEAL", "BACK_SETUP"]:
 			rect.position.y += extra_height
 		elif key == "UNDO":
 			rect.position.y += extra_height * 0.55
 		if key not in ["EXIT", "SOUND"]:
 			button.position = rect.position
-		button.disabled = (key == "DEAL" and not state is OnlineMatch and manat < _entry_fee()) or (key == "PASS" and preview == "full")
+		button.disabled = key == "DEAL" and not state is OnlineMatch and manat < _entry_fee()
 		if state is OnlineMatch and key in ["PASS", "TAKE"]:
 			button.disabled = online.pending
 		if button is ActionButton:
@@ -768,7 +772,8 @@ func _sync_buttons() -> void:
 				button.caption.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 				button.accessibility_name = undo_label
 			else:
-				button.set_content(tr(key), COLLECT_ICON if key == "TAKE" else PASS_ICON)
+				var label: String = _decision_label() if key == "PASS" else key
+				button.set_content(tr(label), COLLECT_ICON if key == "TAKE" else PASS_ICON)
 				button.caption.add_theme_font_size_override("font_size", Design.ACTION_FONT_SIZE)
 			button.size = rect.size
 			continue
@@ -786,10 +791,10 @@ func _sync_buttons() -> void:
 				button.accessibility_name = button.text
 		elif key == "EXIT":
 			button.text = ""
-			button.accessibility_name = tr("EXIT" if back_at_result else ("MATCH_MENU" if state is OnlineMatch else "PAUSE"))
-		elif key in ["SOUND", "RULES"]:
+			button.accessibility_name = tr("EXIT")
+		elif key == "SOUND":
 			button.text = ""
-			button.tooltip_text = tr(_sound_label() if key == "SOUND" else key)
+			button.tooltip_text = tr(_sound_label())
 			button.accessibility_name = button.tooltip_text
 		else:
 			button.text = tr(key)
@@ -1112,7 +1117,10 @@ func _online_request_failed(code: String) -> void:
 		lobby.show_error("LOBBY_ENTRY_UNAVAILABLE")
 		return
 	var invited := online._kind == "invite"
+	var outdated := online._kind in ["join", "watch"] and lobby._join_code != lobby.room_code
 	_reset()
+	if outdated:
+		return
 	lobby.show_error({"entry_unavailable":"LOBBY_ENTRY_UNAVAILABLE", "confirmation_timeout":"SEAT_TIMEOUT",
 		"update_required":"SEAT_UPDATE"}.get(code, "SEAT_CLOSED" if invited else "LOBBY_ROOM_UNAVAILABLE"))
 
@@ -1339,7 +1347,7 @@ func _set_online_status(status: String) -> void:
 		return
 	_cancel_queued_cards()
 	(state as OnlineMatch).chat_enabled = false
-	online_status = status
+	online_status = "MATCH_RECONNECT" if status == "ONLINE_RECONNECTING" else status
 	turn_deadline = 0
 	selected = ""
 	held = ""
@@ -1353,7 +1361,7 @@ func _send_chat(reaction: String) -> void:
 	var current := state as OnlineMatch
 	if current.seat < 0 or Time.get_ticks_msec() < chat.next_send or chat.muted:
 		return
-	if online.send_chat(current.match_id, reaction):
+	if online.send_chat(current.chat_match_id(), reaction):
 		chat.next_send = Time.get_ticks_msec() + chat.SEND_INTERVAL_MS
 		chat.display(current.seat, reaction, true, lobby.reduced_motion)
 	else:
@@ -1364,7 +1372,7 @@ func _receive_chat(event: Dictionary) -> void:
 		return
 	var current := state as OnlineMatch
 	var seat := int(event.get("seat", -1))
-	if not current.chat_enabled or event.get("match_id") != current.match_id or seat < 0 or seat >= current.seats.size():
+	if not current.chat_enabled or event.get("match_id") != current.chat_match_id() or seat < 0 or seat >= current.seats.size():
 		return
 	# Local reactions already appeared on send. A late echo could replace a newer one.
 	if seat == current.seat:
@@ -1434,6 +1442,13 @@ func _check_turn_deadline() -> void:
 	state.phase = Phase.COMPLETE
 	_sync_buttons()
 
+func _decision_label() -> String:
+	if state is OnlineMatch:
+		return (state as OnlineMatch).decision_label()
+	if state is Podkidnoy and not (state as Podkidnoy).collecting:
+		return "MATCH_DONE"
+	return "PASS"
+
 func _can_pass() -> bool:
 	if state is OnlineMatch:
 		return state.phase == Phase.ATTACK and (state as OnlineMatch).can_pass
@@ -1493,10 +1508,16 @@ func _fit_toolbar() -> void:
 	for button in header_icons.get_children():
 		button.custom_minimum_size = tool
 	var start := header_icons.position.x + header_icons.size.x + Design.ACTION_GAP
-	var end := Design.WIDTH + side_space - 12 - tool.x - Design.ACTION_GAP
+	var end := Design.WIDTH + side_space - Design.LOBBY_PADDING
 	table_badge = Design.TOP_BET
 	table_badge.size = Vector2(minf(table_badge.size.x, end - start), tool.y)
-	table_badge.position = Vector2(clampf(Design.TOP_BET.position.x, start, end - table_badge.size.x), y)
+	table_badge.position = Vector2(end - table_badge.size.x, y)
+	# Reserve space for the tilted end cards above both toolbar buttons on wide screens.
+	hand_base_scale = Design.HAND_SCALE + minf(side_space / 540.0, 0.10)
+	var card_height := Deck.SIZE.y * cos(Design.HAND_TILT) + Deck.SIZE.x * sin(Design.HAND_TILT)
+	var row_top := Design.TOOLBAR_Y + extra_height - maxf(Design.CTA_HEIGHT, tool.y) / 2
+	hand_center_y = minf(Design.HAND_CENTER.y + extra_height * 0.85,
+		row_top - Design.ACTION_GAP - Design.HAND_ARC - card_height * hand_base_scale / 2)
 
 func _fit_terrace() -> void:
 	var extent := Vector2(hand_width, Design.HEIGHT + extra_height - Design.TOOLBAR_HEIGHT)
@@ -1517,12 +1538,12 @@ func _hand_pose(index: int, card: String) -> Transform2D:
 		card_bounds = Deck.SIZE.x + Deck.SIZE.y * sin(Design.HAND_TILT)
 	var span := hand_width - card_bounds * _hand_scale() - 2 * Design.HAND_SIDE_CLEARANCE
 	var gap := minf(Deck.SIZE.x * _hand_scale(), span / maxf(1, count - 1))
-	var spread := centered / maxf(1.0, (count - 1) * 0.5)
-	var at := Design.HAND_CENTER + Vector2(gap * centered, 9.0 * spread * spread + extra_height * 0.85 - lift)
+	var spread := clampf(centered / maxf(1.0, (count - 1) * 0.5), -1.0, 1.0)
+	var at := Vector2(Design.HAND_CENTER.x + gap * centered, hand_center_y + Design.HAND_ARC * spread * spread - lift)
 	return Transform2D(spread * Design.HAND_TILT, Vector2.ONE * _hand_scale(), 0.0, at)
 
 func _hand_scale() -> float:
-	return lerpf(Design.HAND_SCALE + minf(side_space / 540.0, 0.10), Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size()) if hand_offsets.is_empty() else hand_span))
+	return lerpf(hand_base_scale, Design.HAND_MIN_SCALE, smoothstep(6.0, 15.0, float(state.hand.size()) if hand_offsets.is_empty() else hand_span))
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -1538,10 +1559,15 @@ func _input(event: InputEvent) -> void:
 			return
 	if lobby.visible or profiles.intercept(event) or chat.intercept(event):
 		return
-	if event is InputEventMouseButton and event.pressed and chat.avatar.visible and chat.avatar.get_rect().has_point(to_local(event.position)):
+	if event is InputEventMouseButton and event.pressed and chat.trigger.visible and chat.trigger.get_rect().has_point(to_local(event.position)):
 		return
 	if state.phase == Phase.RIVAL:
 		if not _can_add() and held.is_empty():
+			if event is InputEventMouseButton and event.pressed and not _waiting_at_table() and not state.center.is_empty():
+				var limit: int = state.attack_limit if state is OnlineMatch else (state.round_limit if state is Podkidnoy else 0)
+				if limit > 0 and (state.center.size() + 1) / 2 >= limit and not _card_at(to_local(event.position)).is_empty():
+					hint_override = "MATCH_TABLE_FULL"
+					hand_layer.queue_redraw()
 			return
 	elif state.phase not in [Phase.ATTACK, Phase.DEFEND, Phase.TAKE, Phase.COMPLETE] or pickup_progress < 1.0:
 		return
@@ -1618,7 +1644,9 @@ func _reject_feedback(return_held := true) -> void:
 	lobby.feedback.play(lobby.feedback.tap, 55 if lobby.vibration else 0)
 	if return_held and dragging and not held.is_empty():
 		_return_card(held, _drag_at(), Design.DRAG_SCALE)
-		selected = ""
+	selected = ""
+	hand_layer.queue_redraw()
+	drag_layer.queue_redraw()
 	queue_redraw()
 
 func _can_add() -> bool:
@@ -1819,7 +1847,7 @@ func _draw_sweep(card: String, motion: Dictionary, elapsed: float) -> void:
 		pile = LAYOUT.play + Vector2(0, -motion.sweep)
 	var at: Vector2 = motion.from.lerp(pile, gather).lerp(motion.to, slide)
 	var angle := -0.06 if motion.sweep % 2 == 0 else 0.07
-	var flip := cos(PI * smoothstep(0.25, 0.85, slide))
+	var flip := -1.0 if not state.center.is_empty() else cos(PI * smoothstep(0.0, 1.0, gather))
 	Deck.draw_card(flight_layer, "" if flip < 0 else card, at, angle + slide * Design.HAND_TILT,
 		lerpf(motion.from_scale, motion.to_scale, slide), Color.TRANSPARENT, sin(elapsed * PI), false, maxf(0.035, absf(flip)))
 
@@ -1962,7 +1990,7 @@ func _finish_practice_round(seat: int) -> void:
 	var old_center := game.center.duplicate()
 	var discarding := not game.collecting
 	var recipient := game.collecting_defender
-	if not game.pass_round(seat):
+	if not game.finish_round(seat):
 		return
 	live_seats.reset()
 	if discarding:
@@ -2135,6 +2163,8 @@ func _draw() -> void:
 	if _waiting_at_table():
 		if not result_modal.visible:
 			Terrace.rematch(self, state, LAYOUT.play + Vector2(0, extra_height * 0.48 + 55))
+		return
+	if result_modal.visible and result_modal.compact:
 		return
 	if state.phase != Phase.COMPLETE and scenario_mode:
 		_draw_tokens()
@@ -2327,6 +2357,11 @@ func _draw_online_seat(view: Dictionary) -> void:
 	var portrait := 0 if local else posmod(seat - match_state.seat - 1, match_state.seats.size()) + 1
 	if match_state.seat < 0:
 		portrait = seat
+	var code := str(profiles.players.get(seat, {}).get("code", ""))
+	if not local and not code.is_empty() and not view.get("bot", false):
+		portrait = lobby.pages.friend_portrait_id(code)
+		if nickname.is_empty():
+			label = code
 	var role := "passed" if view.get("passed", false) else str(view.get("role", ""))
 	if role == "finished" and not match_state.in_play():
 		label = tr("ONLINE_FINISHED")
@@ -2342,7 +2377,7 @@ func _draw_online_seat(view: Dictionary) -> void:
 		MatchSeats.draw_seat(self, view, label, portrait, vip)
 	else:
 		Terrace.seat(self, at, portrait, label, _visible_count(seat, int(view.card_count)), active,
-			role, local, rivals <= 3, seat_faces.get(seat), view.get("bot", false), vip)
+			role, local, rivals <= 3, chat.bubbles[seat].texture if chat.bubbles.has(seat) else seat_faces.get(seat), view.get("bot", false), vip)
 	if pressed:
 		draw_set_transform(Vector2.ZERO)
 
@@ -2436,15 +2471,12 @@ func _toggle_sound() -> void:
 	lobby._tap_feedback()
 	_sync_buttons()
 
-func _confirm_exit(on_cancel := Callable()) -> void:
+func _confirm_exit() -> void:
 	if back_at_result or (state is OnlineMatch and ((state as OnlineMatch).is_watching() or (state as OnlineMatch).match_id.is_empty()
 			or state.phase == Phase.COMPLETE)):
 		_reset()
 		return
-	dialog.present(tr("SURRENDER"), tr("CUP_NO_REFUND" if cup_round > 0 else "SURRENDER_BODY"), dialog.EXIT, false, true)
-	dialog.cancel_action = on_cancel
-	dialog.add_action(tr("CANCEL"), dialog.BACK, on_cancel)
-	dialog.add_action(tr("EXIT"), dialog.EXIT, _leave_table, true)
+	match_menu.confirm_exit(self)
 
 func _leave_table() -> void:
 	if state is OnlineMatch and online.active and state.phase != Phase.COMPLETE \
@@ -2494,22 +2526,13 @@ func _on_account_ready(_uid: String, account_name: String) -> void:
 		if state.phase == Phase.READY and not lobby.settings_page.opened:
 			lobby._show_page("account")
 
-func _show_rules(on_close := Callable()) -> void:
-	var message := tr("RULES_BODY")
-	if not scenario_mode and preview.is_empty():
-		message = "\n\n".join([tr("GAME_RULE_ATTACK"), tr("GAME_RULE_DEFEND"),
-			tr("PASS") + " · " + tr("GAME_RULE_PASS"), tr("TAKE") + " · " + tr("GAME_RULE_TAKE")])
-	dialog.present(tr("RULES"), message, dialog.RULES, false, true)
-	dialog.cancel_action = on_close
-	dialog.add_action(tr("CLOSE"), dialog.BACK, on_close, true)
-
 func _sync_hud_icon(button: Button, key: String) -> void:
 	var icon := "MUTE" if key == "SOUND" and AudioServer.is_bus_mute(0) else key
 	var texture: Texture2D = Craft.ICONS[icon]
-	if key == "EXIT" and not back_at_result:
-		texture = MatchMenu.MENU if state is OnlineMatch else MatchMenu.PAUSE
+	if key == "EXIT":
+		texture = lobby._glyph(lobby.Glyph.BACK)
 	# The SVGs include padding around their visible glyphs.
-	Craft.set_tool_icon(button, texture, 22 if key == "EXIT" else 38)
+	Craft.set_tool_icon(button, texture, Design.SHELL_ICON_SIZE if key == "EXIT" else 38)
 
 func _draw_discard() -> void:
 	var count := (state as OnlineMatch).remote_discard if state is OnlineMatch else state.discard.size()
@@ -2594,11 +2617,22 @@ func _draw_center(cards: Array[String]) -> void:
 			var highlight := Color(Emerald.gold, 1.0 if focus else 0.56) if card in options else Color.TRANSPARENT
 			Deck.draw_card(center_layer, card, _table_position(i, cards.size()), -0.06 if i % 2 == 0 else 0.07, _played_card_scale(cards.size()), highlight, 0.4 if focus else 0.0)
 
+# Spread only the painted cards. Keep hit testing in the original positions
+# so the next card does not move away from a finger scanning the fan.
+func _scan_offset(index: int, focus: int) -> float:
+	if focus < 0 or state.hand.size() < Design.DENSE_HAND or index == focus:
+		return 0.0
+	var distance := index - focus
+	var beyond := state.hand.size() - 1 - focus if distance > 0 else focus
+	var weight := 1.0 - float(absi(distance) - 1) / maxi(1, beyond - 1)
+	return signf(distance) * weight * minf(Design.HAND_SCAN_LIFT, beyond * Design.ACTION_GAP) * selected_mix
+
 func _draw_hand() -> void:
 	if state is OnlineMatch and (state as OnlineMatch).seat < 0:
 		return
 	var phase := state.phase
 	var card_count := state.hand.size()
+	var focus := state.hand.find(selected) if scanning else -1
 	if not hint_override.is_empty():
 		_draw_turn_message(hand_layer, tr(hint_override))
 	for i in card_count:
@@ -2607,6 +2641,7 @@ func _draw_hand() -> void:
 			continue
 		var pose := _hand_pose(i, card)
 		var origin := pose.origin
+		origin.x += _scan_offset(i, focus)
 		if state is OnlineMatch and (state as OnlineMatch).queued(card):
 			continue
 		if phase == Phase.DEALING and not state is Podkidnoy and not lobby.reduced_motion:
@@ -2632,6 +2667,10 @@ func _draw_drag() -> void:
 		var lift := clampf(pointer.distance_to(pointer_start) / Deck.SIZE.y, 0.0, 1.0) if dragging else 0.0
 		if scanning and not held.is_empty():
 			lift = selected_mix
+			if state.hand.size() >= Design.DENSE_HAND:
+				pose.origin.y -= Design.HAND_SCAN_LIFT * selected_mix
+				var half := Deck.SIZE.x * _hand_scale() * Design.DRAG_SCALE * 0.5
+				pose.origin.x = clampf(pose.origin.x, half - side_space, Design.WIDTH + side_space - half)
 		Deck.draw_card(drag_layer, selected, _drag_at() if dragging else pose.origin,
 			tilt if dragging else pose.get_rotation(), _hand_scale() * lerpf(1.0, Design.DRAG_SCALE, lift),
 			Emerald.gold if legal else Emerald.edge, lift)
@@ -2680,11 +2719,7 @@ func _run_checks() -> void:
 			await dialog.dismissed
 		if not _expect(not dialog.visible and not lobby.visible, "Cancel must stay at the table"):
 			return
-		_show_rules()
-		dialog.actions.get_child(0).pressed.emit()
-		if dialog.closing:
-			await dialog.dismissed
-		if not _expect(not dialog.visible, "Close rules"):
+		if not _expect(not buttons.has("RULES") and not buttons.has("MENU_SHORT"), "Unexpected match menu"):
 			return
 	_check_deal_sizes()
 	dense = not compact
@@ -2883,7 +2918,7 @@ func _verify_podkidnoy_models() -> bool:
 	if not _expect(pickup.take_round(Podkidnoy.PLAYER)
 			and pickup.legal("6♦", Podkidnoy.BOT)
 			and pickup.play_bot_card("6♦")
-			and pickup.pass_round(Podkidnoy.BOT)
+			and pickup.finish_round(Podkidnoy.BOT)
 			and pickup.hand.has("6♣") and pickup.hand.has("6♦")
 			and pickup.stock.is_empty() and pickup.opponent == ["2♣"], "Bot throw-in after pickup"):
 		return false
@@ -2893,7 +2928,7 @@ func _verify_podkidnoy_models() -> bool:
 	draw.opponent.clear()
 	draw.center.assign(["6♣", "7♣"])
 	draw.attacker = Podkidnoy.PLAYER
-	if not _expect(draw.pass_round(Podkidnoy.PLAYER) and draw.winner == Podkidnoy.DRAW,
+	if not _expect(draw.finish_round(Podkidnoy.PLAYER) and draw.winner == Podkidnoy.DRAW,
 			"Offline final covered cards draw"):
 		return false
 	return true
@@ -2928,7 +2963,10 @@ func _start_preview(mode: String) -> void:
 		state.hand.assign(available.slice(0, 15))
 		state.opponent.assign(available.slice(15))
 		state.stock.assign([Scenario.TRUMP])
-	_sync_buttons()
+	if game.should_close_round():
+		_sync_match_turn()
+	else:
+		_sync_buttons()
 	if "--preview-image" in OS.get_cmdline_user_args():
 		_capture_preview.call_deferred()
 

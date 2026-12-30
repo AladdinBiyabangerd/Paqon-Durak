@@ -75,7 +75,6 @@ const TURN_ACTION_SIZE := Vector2(133, 64)
 const TURN_ACTION := Rect2(LAYOUT.phase - TURN_ACTION_SIZE / 2, TURN_ACTION_SIZE)
 const LIVE_CONTROLS := {
 	"EXIT": Rect2(Vector2(12, 12), HEADER_BUTTON), "SOUND": Rect2(Vector2(79, 12), HEADER_BUTTON),
-	"RULES": Rect2(Vector2(364, 12), HEADER_BUTTON), "CHAT": Rect2(332, 786, 88, 64),
 	"PASS": TURN_ACTION, "TAKE": TURN_ACTION,
 	"UNDO": Rect2(150, 546, 132, 65)
 }
@@ -93,6 +92,7 @@ const CHROME_TINTS := {
 	"pressed": Color("#e1d4bd"), "disabled": Color("#a8a998")
 }
 const HAND_CENTER := Vector2(216, 704)
+const HAND_ARC := 9.0
 const HAND_SIDE_CLEARANCE := 8.0
 const HAND_TILT := 0.16
 const HAND_MIN_SCALE := 1.05
@@ -143,7 +143,6 @@ const MATCH_FACE_SIZE := 46.0
 const MATCH_ATTACK := RED_CARD
 const MATCH_DEFENSE := READY_GREEN
 const MATCH_HIGHLIGHT_MS := 650
-const MATCH_NOTICE_MS := 1550
 const MATCH_THROW_LIFT := PLAYABLE_LIFT * 0.5
 const MATCH_FLIGHT_MS := 320
 const ONLINE_SEAT_ROWS := [128.0, 222.0]
@@ -159,6 +158,20 @@ const DEAL_STEP_MS := 42
 const OPENING_MS := 2500
 const DEAL_TRAVEL_MS := 350
 const ONLINE_LOCAL_SEAT_Y := 628.0
+
+# Long labels reflow with the system preference. Compact controls use a
+# gentler curve to keep the icon and its caption together on narrow phones.
+static var text_scale := 1.0
+
+static func read_text_scale() -> void:
+	if Engine.has_singleton("PaqonGuestIdentity"):
+		var platform := Engine.get_singleton("PaqonGuestIdentity")
+		text_scale = clampf(float(platform.fontScalePercent()) / 100.0, 1.0, 2.0)
+		if OS.is_debug_build():
+			print("Android font scale ", text_scale)
+
+static func type_size(point: int, compact := false) -> int:
+	return roundi(point * (sqrt(text_scale) if compact else text_scale))
 
 const SHELL_MAX_WIDTH := 512
 const SHELL_SPACING := 24
