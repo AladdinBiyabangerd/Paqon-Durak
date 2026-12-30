@@ -28,7 +28,7 @@ static func heading(ui, title: String, glyph: Texture2D, refresh := false, pinne
 		row.draw_texture_rect(Balcony, rect, false)
 		row.draw_rect(rect, Color(E.ink, 0.52)))
 	var back: bool = ui.tab != ui.Tab.PRIVATE
-	if ui.page == "friends" or ui.tab == ui.Tab.OPEN or (ui.tab == ui.Tab.CREATE and ui._room_type == "public_create"):
+	if ui.page == "friends" or ui.tab in [ui.Tab.OPEN, ui.Tab.CREATE]:
 		back = false
 	elif ui.page == "tournament":
 		back = ui._waiting.is_empty() and ui.cup.event.get("state") != "champion"
