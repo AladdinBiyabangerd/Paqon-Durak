@@ -19,6 +19,9 @@ var registered_token := ""
 var pending_token := ""
 var next_check := 0
 var retry_device := 0
+var device_delay := 30000
+var next_page := ""
+var _appending := false
 var plugin: Object
 var prices := {}
 var friends := []
@@ -43,8 +46,13 @@ func _ready() -> void:
 	notices.economy_received.connect(_notice_result)
 	notices.economy_failed.connect(_notice_error)
 	add_child(devices)
-	devices.economy_received.connect(func(_data: Dictionary): registered_token = pending_token)
-	devices.economy_failed.connect(func(_error_key: String): retry_device = Time.get_ticks_msec() + 30000)
+	devices.economy_received.connect(func(_data: Dictionary):
+		registered_token = pending_token
+		device_delay = 30000
+		retry_device = 0)
+	devices.economy_failed.connect(func(_error_key: String):
+		retry_device = Time.get_ticks_msec() + device_delay + randi_range(0, 5000)
+		device_delay = mini(900000, device_delay * 2))
 	api.economy_received.connect(_response)
 	api.economy_failed.connect(_error)
 	billing.economy_received.connect(_billing_response)
@@ -66,6 +74,8 @@ func reset() -> void:
 	notice_item = ""
 	registered_token = ""
 	retry_device = 0
+	device_delay = 30000
+	next_page = ""
 	orders.clear()
 	exchange_ids.clear()
 	friends.clear()
@@ -82,7 +92,6 @@ func reset() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
-		registered_token = ""
 		restore()
 
 func restore() -> void:
@@ -92,6 +101,7 @@ func restore() -> void:
 func request(kind: String, code := "", item := "", room := "", expected_cost := 0) -> void:
 	if api.active:
 		return
+	_appending = false
 	action = kind
 	status = "MEMBER_WAIT"
 	var body := {"action": kind, "code": code, "item": item, "room": room}
@@ -99,6 +109,13 @@ func request(kind: String, code := "", item := "", room := "", expected_cost := 
 		body.expected_cost = expected_cost
 	api.start("community", body)
 	changed.emit()
+
+func more_friends() -> void:
+	if next_page.is_empty() or api.active:
+		return
+	action = "list"
+	_appending = true
+	api.start("community", {"action":"list", "after":next_page})
 
 func exchange(amount: int) -> void:
 	if api.active or account_uid != GuestIdentity.uid:
@@ -117,7 +134,12 @@ func _response(data: Dictionary) -> void:
 			status = "DIAMOND_DONE"
 		refresh_profile.emit()
 	else:
-		friends = data.get("friends", [])
+		if data.has("friends"):
+			if _appending:
+				friends.append_array(data.friends)
+			else:
+				friends = data.friends
+			next_page = data.get("next", "")
 		found = data.get("found", "")
 		if action == "invite":
 			status = "FRIEND_INVITED"
@@ -194,10 +216,13 @@ func _process(_delta: float) -> void:
 	if GuestIdentity.changing or GuestIdentity.uid.is_empty() or GuestIdentity.uid != account_uid:
 		return
 	var token := GuestIdentity.invite_token()
-	if not devices.active and not token.is_empty() and token != registered_token and now >= retry_device:
-		pending_token = token
-		devices.start("community", {"action":"device", "code":token, "item":GuestIdentity.notice_zone(),
-			"version_code": GuestIdentity.installed_code()})
+	if not devices.active and not token.is_empty() and now >= retry_device:
+		var device := {"action":"device", "code":token, "item":GuestIdentity.notice_zone(),
+			"version_code": GuestIdentity.installed_code()}
+		var key := JSON.stringify(device).sha256_text()
+		if key != registered_token:
+			pending_token = key
+			devices.start("community", device)
 	var invite := GuestIdentity.consume_invite().split("|", true, 1)
 	if invite.size() == 2 and invite[0] in ["cup_open", "cup_started"] and invite[1].length() == 36:
 		cup_notification.emit(invite[1], invite[0] == "cup_open")

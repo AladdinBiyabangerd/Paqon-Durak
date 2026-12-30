@@ -139,6 +139,9 @@ func _refresh_picker() -> void:
 	dialog.present(tr("ROOM_INVITE"), text, icon, true, true)
 	picking = true
 	if not service.api.active:
+		if offset >= friends.size() and not service.next_page.is_empty() and service.status.is_empty():
+			service.more_friends()
+			return
 		if offset >= friends.size():
 			offset = 0
 		for i in range(offset, mini(offset + 4, friends.size())):
@@ -146,7 +149,7 @@ func _refresh_picker() -> void:
 			var label: String = ui.pages._friend_name(friend)
 			var sent: bool = sent_until.get(friend.code, 0) > Time.get_ticks_msec()
 			dialog.add_action(label, icon, _send.bind(friend.code), true, sent)
-		if friends.size() > 4:
+		if friends.size() > 4 or not service.next_page.is_empty():
 			dialog.add_action(tr("SEAT_MORE"), ui._glyph(ui.Glyph.REFRESH), _next_page)
 		elif friends.is_empty() or service.status == "ECONOMY_UNAVAILABLE":
 			dialog.add_action(tr("FRIEND_REFRESH"), ui._glyph(ui.Glyph.REFRESH), _open_picker)

@@ -13,10 +13,17 @@ signal economy_received(view: Dictionary)
 signal economy_failed(key: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
-const HTTP_ACTIONS := ["profile", "bonus", "tables", "community", "portrait", "identity", "verify"]
+const HTTP_ACTIONS := ["profile", "catalog", "bonus", "tables", "community", "portrait", "identity", "verify"]
 const RETRY_DELAYS := [100, 350, 750, 1_500]
 const RESUME_TIMEOUT := 2200
 const CONNECT_TIMEOUT := 7_000
+
+var _validators := {}
+var _responses := {}
+
+func clear_validators() -> void:
+	_validators.clear()
+	_responses.clear()
 
 var _economy_http := HTTPRequest.new()
 
@@ -337,11 +344,23 @@ func _open(endpoint: String, token: String) -> void:
 		var method := HTTPClient.METHOD_POST if _kind in ["bonus", "community", "portrait", "verify"] else HTTPClient.METHOD_GET
 		var url := base + "/" + _kind
 		if _kind == "tables":
-			url += "?autofill=1"
+			url += "?autofill=1&paged=1"
+		elif _kind in ["profile", "bonus"]:
+			url += "?compact=1"
+		elif _kind == "community" and _options.get("action") in ["list", "search", "invite", "accept", "request", "remove"]:
+			url += "?paged=1"
+		if _options.has("after"):
+			url += "&after=" + str(_options.get("after")).uri_encode()
+			_options.erase("after")
 		if _kind in ["identity", "verify"]:
 			url = base.get_base_dir() + ("/billing/identity" if _kind == "identity" else "/billing/google/verify")
 		var payload := JSON.stringify(_options) if _kind in ["verify", "community", "portrait"] else ""
-		if _economy_http.request(url, ["Authorization: Bearer " + token, "Content-Type: application/json"], method, payload) != OK:
+		var headers := PackedStringArray(["Authorization: Bearer " + token, "Content-Type: application/json"])
+		if _kind in ["catalog", "tables"]:
+			_options.cache_key = url
+			if _validators.has(url):
+				headers.append("If-None-Match: " + _validators[url])
+		if _economy_http.request(url, headers, method, payload) != OK:
 			_fail_economy("ECONOMY_UNAVAILABLE")
 		return
 	socket = WebSocketPeer.new()
@@ -392,7 +411,14 @@ func _retry() -> void:
 	status_changed.emit("ONLINE_RECONNECTING")
 
 
-func _on_economy_result(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _on_economy_result(result: int, status: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	var key := str(_options.get("cache_key", ""))
+	if result == HTTPRequest.RESULT_SUCCESS and status == 304 and _responses.has(key):
+		var cached: Dictionary = _responses[key].duplicate(true)
+		if _kind == "tables":
+			cached.unchanged = true
+		_receive_http(cached)
+		return
 	if result != HTTPRequest.RESULT_SUCCESS or status != 200:
 		_fail_economy("ONLINE_OFFLINE" if GuestIdentity.offline() else "ECONOMY_UNAVAILABLE")
 		return
@@ -400,6 +426,16 @@ func _on_economy_result(result: int, status: int, _headers: PackedStringArray, b
 	if not value is Dictionary:
 		_fail_economy("ECONOMY_UNAVAILABLE")
 		return
+	if not key.is_empty():
+		_validators.erase(key)
+		_responses.erase(key)
+		for header in headers:
+			if header.to_lower().begins_with("etag:") and not value.has("next") and not key.contains("&after="):
+				_validators[key] = header.substr(5).strip_edges()
+				_responses[key] = value.duplicate(true)
+	_receive_http(value)
+
+func _receive_http(value: Dictionary) -> void:
 	stop()
 	economy_received.emit(value)
 

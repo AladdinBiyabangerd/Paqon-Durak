@@ -16,6 +16,7 @@ class Fixture extends Trial:
 
 func run(host) -> void:
 	var trial := Fixture.new()
+	trial.cache_root = "user://trial_test_" + str(Time.get_ticks_usec())
 	var manager = host.manager
 	var previous := GuestIdentity.uid
 	var public_config: Dictionary = manager.current()
@@ -36,6 +37,14 @@ func run(host) -> void:
 	await trial._token("fixture")
 	var query := "?schema_version=6&version_code=13&experiments=1"
 	host.check(trial.paths == [query, "/" + draft.assets.background.path + query], "trial paths")
+	var reopened := Fixture.new()
+	reopened.cache_root = trial.cache_root
+	reopened.reply = trial.reply
+	reopened.version = 13
+	manager.add_child(reopened)
+	await reopened._token("fixture")
+	host.check(reopened.paths == [query] and not reopened.current("one").is_empty(), "private disk cache on restart")
+	reopened.queue_free()
 	var active: Dictionary = manager.enter_home()
 	host.check(active.variant == "B", "assigned variant")
 	var metrics := preload("res://scripts/remote_ui/analytics.gd").new()
@@ -71,6 +80,7 @@ func run(host) -> void:
 	host.check(manager.enter_home() == public_config, "invalid private image")
 	trial.clear()
 	host.check(trial.current("one").is_empty(), "trial sign out")
+	host.check(DirAccess.remove_absolute(trial.cache_root) == OK, "private cache cleanup")
 	manager.trial = null
 	trial.queue_free()
 	GuestIdentity.uid = previous

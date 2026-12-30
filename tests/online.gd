@@ -10,9 +10,35 @@ var faces := [{},{}]
 var rematches := [{}, {}]
 var snapshots := [0, 0]
 
+class LobbyProbe extends "res://scripts/lobby_connection.gd":
+	var calls: Array[String] = []
+
+	func _request_token() -> void:
+		calls.append(_kind)
+
+func _cache_checks() -> bool:
+	var probe := LobbyProbe.new()
+	add_child(probe)
+	probe.request("cached", false)
+	probe.request("cached", true)
+	probe._receive_http({"balance": 100, "shop": {"owned":[]}})
+	probe.request("cached", true)
+	probe._receive_http({"shop":{"items":{}}, "products":{}})
+	probe.request("cached", true)
+	probe._profile_at -= probe.TTL_MS
+	probe.request("cached", false)
+	probe._receive_http({"balance": 100, "shop":{"owned":[]}})
+	probe.invalidate()
+	probe.request("cached", false)
+	probe.queue_free()
+	return probe.calls == ["profile", "catalog", "profile", "profile"]
+
 func _ready() -> void:
 	if not OS.is_debug_build():
 		get_tree().quit(1)
+		return
+	if not _cache_checks():
+		_fail("lobby request coalescing and expiry")
 		return
 	for i in 2:
 		add_child(clients[i])

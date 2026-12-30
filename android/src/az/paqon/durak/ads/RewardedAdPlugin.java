@@ -31,6 +31,11 @@ public final class RewardedAdPlugin extends GodotPlugin {
     private RewardedAd cached;
     private long loadedAt;
     private int privacyGeneration;
+    private final android.os.Handler retries = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable retry = this::preloadIfAllowed;
+    private int failures;
+    private long retryAt;
+    private static final long[] BACKOFF_MS = {5000, 15000, 60000};
     private String requestedToken;
     private static final long MAX_AGE_MS = 55 * 60_000L;
 
@@ -87,7 +92,7 @@ public final class RewardedAdPlugin extends GodotPlugin {
     @UsedByGodot public void setPreloadEnabled(boolean enabled) {
         runOnUiThread(() -> {
             eligible = enabled;
-            if (!enabled && !busy) cached = null;
+            if (!enabled) retries.removeCallbacks(retry);
             if (enabled) preloadIfAllowed();
         });
     }
@@ -102,6 +107,13 @@ public final class RewardedAdPlugin extends GodotPlugin {
         Activity activity = getActivity();
         if (!eligible || busy || loading || !allowed(activity)) return;
         if (cached != null && android.os.SystemClock.elapsedRealtime() - loadedAt < MAX_AGE_MS) return;
+        if (failures > BACKOFF_MS.length) return;
+        retries.removeCallbacks(retry);
+        long wait = retryAt - android.os.SystemClock.elapsedRealtime();
+        if (wait > 0) {
+            retries.postDelayed(retry, wait);
+            return;
+        }
         cached = null;
         requestRewarded(activity);
     }
@@ -160,7 +172,12 @@ public final class RewardedAdPlugin extends GodotPlugin {
 
     private void loadFailed() {
         loading = false;
-        if (requestedToken != null) finish("failed");
+        if (requestedToken != null) {
+            finish("failed");
+        } else if (eligible && ++failures <= BACKOFF_MS.length) {
+            retryAt = android.os.SystemClock.elapsedRealtime() + BACKOFF_MS[failures - 1];
+            preloadIfAllowed();
+        }
     }
 
     private void load(Activity activity) {
@@ -181,7 +198,9 @@ public final class RewardedAdPlugin extends GodotPlugin {
                     loadFailed();
                     return;
                 }
-                if (!eligible && requestedToken == null) return;
+                failures = 0;
+                retryAt = 0;
+                retries.removeCallbacks(retry);
                 loadedAt = android.os.SystemClock.elapsedRealtime();
                 cached = ad;
                 if (requestedToken != null) present(activity);

@@ -4,6 +4,7 @@ const Motion = preload("res://scenes/ui/components/UiMotion.gd")
 signal requested(kind: String, options: Dictionary)
 signal practice_requested(deck: int, speed: String, mode: String)
 signal account_requested
+signal profile_invalidated
 signal data_requested(kind: String)
 signal entering_home
 signal room_left
@@ -86,6 +87,11 @@ var _chip_balance := -1
 var _diamond_balance := -1
 var _tables: Array = []
 var _auto_fill := false
+var _poll_seconds := 5
+var _automatic_poll := false
+var table_cursor := ""
+var _next_cursor := ""
+var _last_open := -350
 var _tables_timer := Timer.new()
 var _keyboard_timer := Timer.new()
 var _loading := false
@@ -139,6 +145,7 @@ func _ready() -> void:
 	add_child(_tables_timer)
 	_tables_timer.one_shot = true
 	_tables_timer.timeout.connect(_refresh_open_tables)
+	_scroll.get_v_scroll_bar().value_changed.connect(_near_end)
 	add_child(_keyboard_timer)
 	_keyboard_timer.wait_time = 0.1
 	_keyboard_timer.timeout.connect(_check_keyboard)
@@ -239,11 +246,15 @@ func _notification(what: int) -> void:
 func _sync_polling() -> void:
 	if not is_node_ready():
 		return
-	if _auto_fill and _can_refresh_tables():
+	if _auto_fill and _can_refresh_tables() and not _loading and table_cursor.is_empty():
 		if _tables_timer.is_stopped():
-			_tables_timer.start(5.0)
+			_tables_timer.start(_poll_seconds)
 	else:
 		_tables_timer.stop()
+		if not _can_refresh_tables():
+			_poll_seconds = 5
+			_automatic_poll = false
+			table_cursor = ""
 	if OS.has_feature("mobile"):
 		_check_keyboard.call_deferred()
 
@@ -258,6 +269,7 @@ func _refresh_open_tables() -> void:
 		_tables_timer.start(0.5)
 		return
 	_loading = true
+	_automatic_poll = true
 	data_requested.emit("tables")
 
 func _focus_changed(_control: Control) -> void:
@@ -326,6 +338,7 @@ func refresh_balance() -> void:
 		data_requested.emit("profile")
 
 func _member_refresh() -> void:
+	profile_invalidated.emit()
 	if tab == Tab.OPEN and is_visible_in_tree():
 		_fetch_tables()
 	else:
@@ -337,6 +350,7 @@ func _member_changed() -> void:
 
 func identity_changed(nickname: String) -> void:
 	if nickname != _nickname or _profile_uid != GuestIdentity.uid:
+		profile_invalidated.emit()
 		_profile_uid = GuestIdentity.uid
 		_checking_reward = false
 		members.reset()
@@ -348,6 +362,8 @@ func identity_changed(nickname: String) -> void:
 		_diamond_balance = -1
 		_update_header()
 		_tables.clear()
+		_next_cursor = ""
+		table_cursor = ""
 	elif GuestIdentity.provider == "google":
 		members.restore()
 	_nickname = nickname
@@ -436,7 +452,13 @@ func accept_data(view: Dictionary) -> void:
 	if view.has("tables"):
 		_auto_fill = view.get("auto_fill", false)
 		_tables_timer.stop()
-		_tables = view.tables
+		_next_cursor = view.get("next", "")
+		_poll_seconds = mini(15, _poll_seconds + 5) if _automatic_poll and view.get("unchanged", false) and _can_refresh_tables() else 5
+		_automatic_poll = false
+		if table_cursor.is_empty():
+			_tables = view.tables.duplicate()
+		else:
+			_tables.append_array(view.tables)
 	else:
 		_diamond_balance = int(view.get("diamonds", -1))
 		_profile = view.duplicate()
@@ -957,6 +979,8 @@ func _table_list() -> void:
 			continue
 		shown += 1
 		_room_item(table)
+	if shown == 0 and not _next_cursor.is_empty() and _data_error.is_empty():
+		_more_tables.call_deferred()
 	if shown == 0 and not _loading and _data_error.is_empty():
 		var filtered: bool = _filters.mode != "" or _filters.players != 0 or _filters.entry >= 0 or _filters.get("throw", "") != ""
 		var short := _show_filters or not _expanded_filter.is_empty()
@@ -1456,6 +1480,10 @@ func _restore_home_focus(key: String) -> void:
 		target.grab_focus()
 
 func _show_page(next: String, shop_section := "vip", remember := true) -> void:
+	var now := Time.get_ticks_msec()
+	if next in ["account", "design"] and page == next and not settings_page.opened and (next == "account" or pages.section == shop_section) and now - _last_open < 350:
+		return
+	_last_open = now
 	cup_notice = ""
 	if next.is_empty():
 		_history.clear()
@@ -1482,9 +1510,9 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 	if page in ["economy", "ranking", "design", "friends", "tournament"]:
 		pages.confirming = ""
 		members.status = ""
-		_request_data("profile")
-	if page == "account" and not portrait.loaded:
-		_request_data("profile")
+		_request_data("cached" if page != "tournament" else "profile")
+	if page == "account":
+		_request_data("cached" if portrait.loaded else "profile")
 	elif page == "friends":
 		members.request("list")
 	elif page == "design":
@@ -1496,7 +1524,26 @@ func _request_data(kind: String) -> void:
 	_render(false)
 	data_requested.emit(kind)
 
+func _near_end(value: float) -> void:
+	var bar := _scroll.get_v_scroll_bar()
+	if value <= 0 or value + bar.page < bar.max_value - 1 or _suspended or not is_visible_in_tree():
+		return
+	if page == "friends" or _show_invites:
+		members.more_friends()
+	elif _can_refresh_tables():
+		_more_tables.call_deferred()
+
+func _more_tables() -> void:
+	if _loading or not _can_refresh_tables() or _next_cursor.is_empty():
+		return
+	table_cursor = _next_cursor
+	_next_cursor = ""
+	_request_data("tables")
+
 func _fetch_tables() -> void:
+	_automatic_poll = false
+	_poll_seconds = 5
+	table_cursor = ""
 	_request_data("tables")
 
 func _rank_period(weekly: bool) -> void:

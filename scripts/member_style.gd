@@ -22,7 +22,8 @@ static func update(profile: Dictionary) -> void:
 	var stickers = preload("res://scripts/stickers.gd")
 	stickers.owned = stickers.PACKS.keys().filter(func(pack): return pack in profile.get("shop", {}).get("owned", []))
 	if is_instance_valid(catalog):
-		catalog.configure(profile.get("shop", {}).get("items", {}))
+		var shop: Dictionary = profile.get("shop", {})
+		catalog.configure(shop.get("items", shop.get("active", {})))
 	equipped = profile.get("shop", {}).get("equipped", {}).duplicate()
 	var seconds := int(profile.get("vip_until", 0)) - int(profile.get("server_time", 0))
 	deadline = Time.get_ticks_msec() + maxi(0, seconds) * 1000 if profile.get("vip", false) else 0

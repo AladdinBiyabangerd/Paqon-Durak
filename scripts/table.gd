@@ -69,7 +69,7 @@ var cup_announced := ""
 var cup_next_check := 0
 var cup_round := 0
 var cup_size := 8
-var lobby_api := OnlineConnection.new()
+var lobby_api := preload("res://scripts/lobby_connection.gd").new()
 var online_flights: Dictionary = {}
 var live_seats := MatchSeats.new()
 var hand_offsets: Dictionary = {}
@@ -255,7 +255,11 @@ func _ready() -> void:
 	lobby.cup_command.connect(func(action: String, slots: Array): online.cup_command(lobby.cup.event, action, slots))
 	lobby.account_requested.connect(_google_sign_in)
 	add_child(lobby_api)
-	lobby.data_requested.connect(func(kind: String): lobby_api.start(kind, {}))
+	lobby_api.shop_visible = func(): return lobby.is_visible_in_tree() and lobby.page == "design" and not lobby.settings_page.opened
+	lobby.data_requested.connect(func(kind: String):
+		lobby_api.request(kind, lobby.page == "design", lobby.table_cursor if kind == "tables" else ""))
+	lobby.profile_invalidated.connect(lobby_api.invalidate)
+	lobby.portrait.saved.connect(lobby_api.invalidate)
 	lobby_api.economy_received.connect(_cup_profile)
 	lobby_api.economy_received.connect(lobby.accept_data)
 	lobby_api.economy_received.connect(func(view: Dictionary):
@@ -812,6 +816,7 @@ func _reset(show_shell := true, keep_connection := false) -> void:
 	seat_faces.clear()
 	profiles.reset()
 	lobby_api.stop()
+	lobby_api.invalidate()
 	lobby.hide()
 	lobby.room_code = ""
 	online_flights.clear()

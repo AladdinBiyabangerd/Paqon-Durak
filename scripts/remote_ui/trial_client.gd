@@ -6,6 +6,8 @@ const Client = preload("res://scripts/remote_ui/remote_ui_client.gd")
 const URL := "https://appsbackend.up.railway.app/v1/apps/pagon/ui/trial"
 signal changed_config
 
+const Cache = preload("res://scripts/remote_ui/assets/asset_cache.gd")
+var cache_root := "user://private_trial"
 var suspended := false
 var version := 0
 var account_uid := ""
@@ -37,7 +39,18 @@ func _expire() -> void:
 		config = {}
 		changed_config.emit()
 
+func _cache() -> RefCounted:
+	return Cache.new(cache_root.path_join(account_uid.sha256_text()))
+
 func clear() -> void:
+	if not account_uid.is_empty():
+		var folder: String = _cache().root
+		if DirAccess.dir_exists_absolute(folder):
+			for name in DirAccess.get_files_at(folder):
+				if DirAccess.remove_absolute(folder.path_join(name)) != OK:
+					push_warning("Could not evict trial image")
+			if DirAccess.remove_absolute(folder) != OK:
+				push_warning("Could not remove trial cache")
 	_epoch += 1
 	_next = 0
 	account_uid = ""
@@ -104,14 +117,22 @@ func _load(token: String, epoch: int) -> Dictionary:
 	if trial.is_empty() or not trial.enabled:
 		return {}
 	var textures := {}
+	var cache := _cache()
+	var keep := {}
+	for asset in trial.assets.values():
+		keep[asset.id] = true
 	for key in trial.assets:
 		var item: Dictionary = trial.assets[key]
-		var bytes := await _fetch_bytes("/" + item.path + path, token, int(item.bytes))
-		if epoch != _epoch:
-			return {}
-		var image := Validator.Assets.decode(item, bytes)
+		var image: Image = cache.read(item)
 		if not image:
-			return {}
+			var bytes := await _fetch_bytes("/" + item.path + path, token, int(item.bytes))
+			if epoch != _epoch or GuestIdentity.uid != account_uid:
+				return {}
+			image = Validator.Assets.decode(item, bytes)
+			if not image:
+				return {}
+			if cache.write(item, bytes, keep) != OK:
+				push_warning("Trial image cache write failed")
 		textures[key] = ImageTexture.create_from_image(image)
 	if data.get("variant", "") not in ["", "A", "B"]:
 		return {}

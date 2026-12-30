@@ -3,6 +3,8 @@ extends Node
 const Validator = preload("res://scripts/remote_ui/remote_ui_validator.gd")
 const Defaults = Validator.Defaults
 const URL := "https://appsbackend.up.railway.app/v1/apps/pagon/ui/campaign"
+var _image_key := ""
+var _image: ImageTexture
 var session := Crypto.new().generate_random_bytes(16).hex_encode()
 
 static func parse(raw: PackedByteArray, uid: String) -> Dictionary:
@@ -37,11 +39,15 @@ func select(token: String, uid: String, safe: Callable) -> Dictionary:
 		return {}
 	var texture: ImageTexture
 	if item.has("asset"):
-		var raw := await _fetch("/" + item.asset.path, headers, int(item.asset.bytes))
-		var image := Validator.Assets.decode(item.asset, raw)
-		if not image or not safe.call():
-			return {}
-		texture = ImageTexture.create_from_image(image)
+		var key := uid + ":" + str(item.asset.id)
+		if _image_key != key:
+			var raw := await _fetch("/" + item.asset.path, headers, int(item.asset.bytes))
+			var image := Validator.Assets.decode(item.asset, raw)
+			if not image or not safe.call():
+				return {}
+			_image_key = key
+			_image = ImageTexture.create_from_image(image)
+		texture = _image
 	var path := "?id=%d&version=%d" % [item.id, item.version]
 	var start := Time.get_ticks_msec()
 	var claim := parse(await _fetch(path, headers, Defaults.MAX_BYTES, HTTPClient.METHOD_POST), uid)
