@@ -103,6 +103,7 @@ var portrait := preload("res://scripts/player_portrait.gd").new()
 var profile_page := preload("res://scenes/ui/components/ProfilePage.gd").new()
 var _nickname := ""
 var _layout := VBoxContainer.new()
+var _fit_player_row := Callable()
 var _header := HBoxContainer.new()
 var backdrop_gradient := Gradient.new()
 var _emerald := false
@@ -812,6 +813,8 @@ func _fit_touch_targets() -> void:
 		if target != control.custom_minimum_size:
 			control.set_meta(&"lobby_minimum", base)
 			control.custom_minimum_size = target
+	if _fit_player_row.is_valid():
+		_fit_player_row.call(minimum.x)
 
 func _finish_scroll(offset: int) -> void:
 	_fit_touch_targets()
@@ -852,6 +855,7 @@ func _render(reset_scroll := true) -> void:
 	_fit_width()
 	_body.add_theme_constant_override("separation", Design.LOBBY_GAP if _emerald_page() else Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
+	_fit_player_row = Callable()
 	_clear(_body)
 	_clear(_pinned_code)
 	_pinned_code.hide()
@@ -1171,6 +1175,8 @@ func _build_configurator() -> void:
 
 func _player_choices(form: Container) -> void:
 	var group := BoxContainer.new()
+	# Never publish a horizontal minimum before the final touch widths are known.
+	group.vertical = true
 	group.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
 	form.add_child(group)
 	var title := _label(group, tr("SHELL_PLAYERS"), Design.SHELL_META_SIZE, Emerald.text, _bold)
@@ -1178,18 +1184,15 @@ func _player_choices(form: Container) -> void:
 	title.custom_minimum_size.x = Design.SHELL_NAV_HEIGHT + Design.LOBBY_PADDING
 	var players := _line(group)
 	players.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	players.add_theme_constant_override("separation", ceili(Design.ACTION_GAP * LobbyTheme.touch_minimum(get_window()).x / LobbyTheme.MIN_TOUCH_DP))
 	for count in range(2, 7):
 		var choice := _selector(players, str(count), Glyph.PEOPLE, _settings.players == count, _change.bind("players", count))
 		choice.custom_minimum_size.x = LobbyTheme.MIN_TOUCH_DP
 		choice.glyph.custom_minimum_size = Vector2.ONE * Design.SHELL_SECTION_SIZE
-	# Reflow the heading before the five touch targets can widen the entire lobby.
-	var fit := func():
+	_fit_player_row = func(touch_width: float):
+		players.add_theme_constant_override("separation", ceili(Design.ACTION_GAP * touch_width / LobbyTheme.MIN_TOUCH_DP))
 		var width := minf(get_viewport_rect().size.x, Design.SHELL_MAX_WIDTH) - 2 * Design.LOBBY_PADDING
 		var needed := players.get_combined_minimum_size().x + title.custom_minimum_size.x + LobbyTheme.CONTROL_PADDING
 		group.vertical = needed > width or get_window().size.x <= 430
-	players.minimum_size_changed.connect(fit)
-	fit.call()
 
 func _toggle_advanced() -> void:
 	_advanced_table = not _advanced_table

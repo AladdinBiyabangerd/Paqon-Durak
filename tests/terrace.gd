@@ -283,6 +283,7 @@ func _check_lobby() -> void:
 	ui._room_type = "public_create"
 	ui.select_tab(Lobby.Tab.CREATE, false)
 	await _capture("04-create")
+	await _check_player_choices()
 	ui._change_room_type("practice")
 	await _capture("04-practice")
 	ui.select_tab(Lobby.Tab.PROFILE, false)
@@ -314,6 +315,32 @@ func _check_lobby() -> void:
 	ui._show_invites = false
 	ui._room.clear()
 	ui.room_code = ""
+
+func _check_player_choices() -> void:
+	var width: float = ui._scroll.size.x
+	var minimum := Lobby.LobbyTheme.touch_minimum(get_window())
+	for kind in ["public_create", "create"]:
+		ui._change_room_type(kind)
+		for count in [2, 4, 2, 6, 3, 5, 4]:
+			ui._change("players", count)
+			# A transient minimum can leave the entire lobby wider even after reflow.
+			if ui._content.get_combined_minimum_size().x > width + 0.5:
+				failures.append("%s: player row too wide during layout" % kind)
+			for frame in 4:
+				await get_tree().process_frame
+			if ui._scroll.size.x > width + 0.5 or ui._body.get_global_rect().end.x > width - Lobby.Design.LOBBY_PADDING + 0.5:
+				failures.append("%s: player selection lost right inset" % kind)
+			var found := 0
+			for pill in ui._body.find_children("*", "Button", true, false):
+				if not pill is Lobby.IconChoicePill or not pill.caption.text.is_valid_int():
+					continue
+				found += 1
+				if pill.size.x < minimum.x or pill.size.y < minimum.y or pill.accessibility_name.is_empty():
+					failures.append("%s: inaccessible player choice" % kind)
+				if pill.button_pressed != (pill.caption.text == str(count)):
+					failures.append("%s: incorrect player selection" % kind)
+			if found != 5:
+				failures.append("%s: missing player choices" % kind)
 
 func _check_swipe(point: Vector2) -> void:
 	if DisplayServer.get_name() == "headless":
