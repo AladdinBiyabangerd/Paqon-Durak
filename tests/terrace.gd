@@ -1435,4 +1435,19 @@ func _notice_preferences() -> void:
 	board._open_notice("news|")
 	if not ui.page.is_empty() or ui.tab != Lobby.Tab.PROFILE or board.online.active:
 		failures.append("Return link must open home without starting a game")
+	GuestIdentity.uid = OS.get_environment("PAQON_TEST_BEARER")
+	ui.inbox.open()
+	while ui.inbox.api.active:
+		await get_tree().process_frame
+	if ui.inbox.items.size() != 1 or ui.inbox.count.text != "1":
+		failures.append("Missing unread gift")
+		return
+	board._open_notice("inbox|" + ui.inbox.items[0].id)
+	while ui.inbox.api.active:
+		await get_tree().process_frame
+	if ui.inbox.count.visible or ui.page != "design" or ui.pages.section != "diamonds":
+		failures.append("Gift open did not clear badge or route to balance")
+	ui.inbox.reset()
+	if not ui.inbox.items.is_empty():
+		failures.append("Inbox persisted after account reset")
 	print("Preferences verified")

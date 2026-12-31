@@ -227,7 +227,7 @@ func _process(_delta: float) -> void:
 		return
 	var token := GuestIdentity.invite_token()
 	if not devices.active and not token.is_empty() and now >= retry_device:
-		var device := {"action":"device", "code":token, "item":GuestIdentity.notice_zone(),
+		var device := {"action":"device", "room":"inbox_v1", "code":token, "item":GuestIdentity.notice_zone(),
 			"version_code": GuestIdentity.installed_code()}
 		var key := JSON.stringify(device).sha256_text()
 		if key != registered_token:

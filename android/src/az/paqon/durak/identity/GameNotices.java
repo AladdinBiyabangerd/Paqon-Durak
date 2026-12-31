@@ -42,8 +42,16 @@ final class GameNotices {
 
     static String consume(Context context, String uid) {
         String id = opened.getAndSet(null);
-        if (id == null) return "";
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        if (id == null) {
+            for (String key : prefs.getAll().keySet()) {
+                if (!key.startsWith("receipt_") || !uid.equals(prefs.getString(key, ""))) continue;
+                String event = key.substring(8);
+                prefs.edit().remove(key).apply();
+                if (prefs.getLong("end_" + event, 0) > System.currentTimeMillis()) return "received|" + event;
+            }
+            return "";
+        }
         String key = "route_" + id;
         String route = prefs.getString(key, "");
         prefs.edit().remove(key).apply();
@@ -72,13 +80,16 @@ final class GameNotices {
         long now = System.currentTimeMillis();
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         if (expires <= now || prefs.contains("end_" + id)) return;
-        String body = NoticeText.message(kind, prefs.getString("language", "az"), data.get("sender"), at);
-        if (body.isEmpty()) return;
+        boolean inbox = kind.equals("inbox");
+        String language = prefs.getString("language", "az");
+        String body = inbox ? localized(data, "body_", language) : NoticeText.message(kind, language, data.get("sender"), at);
+        String title = inbox ? localized(data, "title_", language) : "Paqon Durak";
+        if (body.isEmpty() || title.isEmpty()) return;
         boolean update = kind.equals("app_update");
         boolean bonus = kind.equals("bonus") || kind.equals("vip_bonus");
         boolean promo = bonus || update || kind.equals("vip_expiry") || kind.equals("comeback")
                 || kind.equals("news") || kind.equals("promotion");
-        if (promo) {
+        if (promo || (inbox && "news".equals(data.get("category")))) {
             int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             if (hour < 9 || hour >= 22) return;
             if (update && at <= com.godot.game.BuildConfig.VERSION_CODE) return;
@@ -98,14 +109,20 @@ final class GameNotices {
         if (kind.equals("cup_prize") || kind.equals("cup_refund")) route = "balance|";
         if (reconnect && target.matches("[0-9a-f]{32}")) route = "resume|" + target;
         SharedPreferences.Editor edit = prefs.edit();
+        if (inbox) {
+            channel = PROMOS;
+            route = "inbox|" + id;
+            edit.putString("receipt_" + id, data.get("recipient"));
+        }
         for (String key : prefs.getAll().keySet()) {
             if (key.startsWith("end_") && prefs.getLong(key, 0) <= now) {
                 String old = key.substring(4);
-                edit.remove(key).remove("route_" + old).remove("uid_" + old);
+                edit.remove(key).remove("receipt_" + old).remove("route_" + old).remove("uid_" + old);
             }
         }
         edit.putLong("end_" + id, expires).putString("uid_" + id, data.get("recipient"))
                 .putString("route_" + id, route).apply();
+        if (inbox && PaqonMessagingService.foreground) return;
         if (PaqonMessagingService.presentInGame(kind, target, data.get("sender"))) return;
         if (update) {
             open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=az.paqon.durak"));
@@ -116,12 +133,18 @@ final class GameNotices {
         PendingIntent action = PendingIntent.getActivity(context, id.hashCode(), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
-                .setSmallIcon(context.getApplicationInfo().icon).setContentTitle("Paqon Durak")
+                .setSmallIcon(context.getApplicationInfo().icon).setContentTitle(title)
                 .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(action)
                 .setTimeoutAfter(expires - now).setAutoCancel(true)
-                .setPriority(friend || promo ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH);
+                .setPriority(friend || promo || inbox ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH);
         String tag = friend || reconnect ? channel + target : channel + target + (kind.equals("cup_walkover") ? "_win" : "");
         context.getSystemService(NotificationManager.class).notify(tag, 1, builder.build());
+    }
+
+    private static String localized(Map<String, String> data, String key, String language) {
+        String value = data.get(key + language);
+        if (value == null || value.isEmpty()) value = data.get(key + "az");
+        return value == null ? "" : value;
     }
 }

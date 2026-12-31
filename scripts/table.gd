@@ -961,6 +961,8 @@ func _cup_profile(view: Dictionary) -> void:
 func _open_notice(route: String) -> void:
 	var target := route.get_slice("|", 1)
 	match route.get_slice("|", 0):
+		"inbox", "received":
+			lobby.inbox.event(target, route.begins_with("inbox|"))
 		"friends":
 			lobby._show_page("friends")
 		"bonus":
@@ -991,6 +993,7 @@ func _check_cup_notice() -> void:
 		return
 	if GuestIdentity.android_available() and not GuestIdentity.uid.is_empty() and Time.get_ticks_msec() >= next_notice_check:
 		next_notice_check = Time.get_ticks_msec() + 400
+		lobby.inbox.sync()
 		var route := GuestIdentity.consume_notice()
 		if not route.is_empty():
 			_open_notice(route)

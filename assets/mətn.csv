@@ -571,3 +571,7 @@ EMOTE_CROWN,Tac,Crown,Корона,Taç
 EMOTE_DIAMOND,Almaz,Diamond,Алмаз,Elmas
 EMOTE_ROCKET,Raket,Rocket,Ракета,Roket
 EMOTE_STAR,Ulduz,Star,Звезда,Yıldız
+INBOX_EMPTY,Hələ bildiriş yoxdur,No notifications yet,Пока нет уведомлений,Henüz bildirim yok
+INBOX_OPEN,Aç,Open,Открыть,Aç
+INBOX_NEW,Yeni,New,Новое,Yeni
+INBOX_ERROR,Bildirişlər yüklənmədi.,Could not load notifications.,Не удалось загрузить уведомления.,Bildirimler yüklenemedi.

@@ -15,7 +15,8 @@ const Design = preload("res://scripts/table_theme.gd")
 const LobbyTheme = preload("res://scripts/lobby_theme.gd")
 const Palette = LobbyTheme.Palette
 static var Emerald = LobbyTheme.Emerald
-const EMERALD_PAGES := ["tournament", "design", "economy", "ranking", "account", "friends", "rules"]
+var inbox := preload("res://scenes/ui/components/NoticeInbox.gd").new()
+const EMERALD_PAGES := ["inbox", "tournament", "design", "economy", "ranking", "account", "friends", "rules"]
 const TableStyle = preload("res://scenes/ui/components/TableLobbyStyle.gd")
 const ChipIcon = preload("res://assets/lobby/chip.png")
 const GemIcon = preload("res://assets/lobby/gem.png")
@@ -248,6 +249,7 @@ func _notification(what: int) -> void:
 		_sync_suspension()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_background = false
+		inbox.next_sync = 0
 		_sync_suspension()
 		Motion.refresh_system()
 		if settings_page.opened and settings_page.showing_notices:
@@ -366,6 +368,7 @@ func identity_changed(nickname: String) -> void:
 		_profile_uid = GuestIdentity.uid
 		_checking_reward = false
 		members.reset()
+		inbox.reset()
 		rewards.reset()
 		cup_notice = ""
 		_profile.clear()
@@ -571,6 +574,8 @@ func _build_header() -> void:
 	_name.pressed.connect(_tap_feedback)
 	_name.pressed.connect(_show_page.bind("account"))
 	_build_wallet()
+	add_child(inbox)
+	inbox.setup(self)
 	var settings := _button(_header, "", _build_settings)
 	settings.name = "Settings"
 	settings.gui_input.connect(func(event: InputEvent):
@@ -640,6 +645,7 @@ func _style_header() -> void:
 		settings.add_theme_stylebox_override("normal", _waiting_surface(LobbyTheme.raised(Emerald.panel, 24)))
 		_name.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		_style_avatar(avatar)
+	inbox.style()
 	_style_wallet()
 	_update_header()
 
@@ -952,6 +958,8 @@ func _render(reset_scroll := true) -> void:
 
 func _build_profile() -> void:
 	match page:
+		"inbox":
+			inbox.build()
 		"tournament":
 			cup.build(self)
 		"friends":

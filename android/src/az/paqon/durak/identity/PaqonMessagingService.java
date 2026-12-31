@@ -83,7 +83,7 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
         String type = data.get("type");
         boolean tournament = "cup_started".equals(type);
         boolean legacy = tournament || "game_invite".equals(type);
-        if (!(foreground && legacy) && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+        if (!(foreground && (legacy || "inbox".equals(type))) && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         if (legacy && !data.containsKey("event_id")) {
             String id = data.get(tournament ? "tournament_id" : "invite_id");
