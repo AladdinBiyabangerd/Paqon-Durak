@@ -249,6 +249,7 @@ func _notification(what: int) -> void:
 		_sync_suspension()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_background = false
+		inbox.delay = inbox.BASE_DELAY
 		inbox.next_sync = 0
 		_sync_suspension()
 		Motion.refresh_system()

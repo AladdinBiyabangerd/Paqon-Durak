@@ -146,7 +146,7 @@ android {
         }
 
         ndk {
-            debugSymbolLevel 'NONE'
+            debugSymbolLevel 'SYMBOL_TABLE'
             String[] export_abi_list = getExportEnabledABIs()
             abiFilters export_abi_list
         }
@@ -244,6 +244,8 @@ android {
         }
 
         release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "paqon-r8.pro"
             if (adsReady && getExportPackageName() == "az.paqon.durak") {
                 manifestPlaceholders.paqonAdsApp = adsApp
                 buildConfigField "String", "REWARDED_UNIT", '"' + adsUnit + '"'
@@ -362,4 +364,30 @@ if (rootProject.tasks.findByPath("copyDebugAARToAppModule") != null) {
 }
 if (rootProject.tasks.findByPath("copyReleaseAARToAppModule") != null) {
     preBuild.mustRunAfter(rootProject.tasks.named("copyReleaseAARToAppModule"))
+}
+
+// Stock Godot AARs are stripped. Supply the official matching archive locally.
+// Add metadata before bundle signing, never to the installable native libraries.
+def paqonSymbols = providers.environmentVariable("PAQON_GODOT_SYMBOLS")
+        .orElse(new File(gradle.gradleUserHomeDir, "paqon/Godot_native_debug_symbols.4.7.2.stable.template_release.android.zip").path)
+def symbolScript = file("../../tools/godot_symbols.py")
+def releaseAar = file("libs/release/godot-lib.template_release.aar")
+def ndkRoot = new File(android.sdkDirectory, "ndk")
+def toolchain = new File(ndkRoot, versions.ndkVersion)
+if (!toolchain.isDirectory()) {
+    toolchain = ndkRoot.listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.reverse()?.find()
+}
+tasks.matching { it.name == "extractStandardReleaseNativeSymbolTables" }.configureEach {
+    def archive = file(paqonSymbols.get())
+    if (archive.isFile() || providers.environmentVariable("PAQON_GODOT_SYMBOLS").isPresent()) {
+        if (toolchain == null) throw new GradleException("Install the Android NDK for symbol verification.")
+        inputs.files(archive, symbolScript, releaseAar)
+        doLast {
+            providers.exec {
+                commandLine "python3", symbolScript, archive, releaseAar, toolchain, outputDir.get().asFile
+            }.standardOutput.asText.get().eachLine { logger.lifecycle(it) }
+        }
+    } else {
+        logger.warn("Official Paqon Godot symbols unavailable. Check native metadata before publishing.")
+    }
 }

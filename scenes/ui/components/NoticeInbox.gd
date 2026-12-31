@@ -9,9 +9,13 @@ var bell: Button
 var count := Label.new()
 var items: Array = []
 var account_uid := ""
+const BASE_DELAY := 60000
+var delay := BASE_DELAY
+var rows := {}
 var next_sync := 0
 var sending := {}
 var pending: Array[Dictionary] = []
+var loaded := false
 var failed := false
 var toast: Label
 var gift_pending := false
@@ -36,6 +40,10 @@ func setup(shell) -> void:
 
 func reset() -> void:
 	api.stop()
+	api.clear_validators()
+	rows.clear()
+	loaded = false
+	delay = BASE_DELAY
 	items.clear()
 	pending.clear()
 	sending = {}
@@ -69,17 +77,18 @@ func style() -> void:
 	badge()
 
 func open() -> void:
+	delay = BASE_DELAY
 	next_sync = 0
 	sync()
-	if ui.page == "inbox":
-		ui._render(false)
-	else:
+	if ui.page != "inbox":
 		ui._show_page("inbox")
 
 # Called only while the lobby is safe to update, never over a match.
 func sync() -> void:
 	if account_uid != GuestIdentity.uid:
 		reset()
+	if ui._background or ui._fullscreen or not ui.is_visible_in_tree():
+		return
 	if account_uid.is_empty() or api.active or GuestIdentity.changing:
 		return
 	if gift_pending and pending.is_empty() and not ui._loading:
@@ -89,9 +98,13 @@ func sync() -> void:
 		return
 	if Time.get_ticks_msec() < next_sync:
 		return
-	next_sync = Time.get_ticks_msec() + 60000
-	sending = pending.front() if not pending.is_empty() else {"action":"inbox"}
-	api.start("community", sending)
+	next_sync = Time.get_ticks_msec() + delay
+	sending = pending.front() if not pending.is_empty() else {}
+	if sending.is_empty():
+		api.start("inbox", {})
+	else:
+		api.clear_validators()
+		api.start("community", sending)
 
 func event(id: String, opened: bool) -> void:
 	if account_uid != GuestIdentity.uid:
@@ -109,11 +122,29 @@ func _error(_key: String) -> void:
 		ui._render(false)
 
 func _received(data: Dictionary) -> void:
-	if account_uid != GuestIdentity.uid or not data.get("items") is Array:
+	if account_uid != GuestIdentity.uid:
+		reset()
+		return
+	var recovering := failed
+	if data.get("unchanged", false) and sending.is_empty():
+		failed = false
+		_backoff()
+		if recovering and ui.page == "inbox":
+			ui._render(false)
+		return
+	if not data.get("items") is Array:
 		_error("")
 		return
 	failed = false
+	var first := not loaded
+	loaded = true
+	var previous := items
 	items = data.items
+	if previous == items and sending.is_empty() and not first:
+		_backoff()
+	else:
+		delay = BASE_DELAY
+		next_sync = Time.get_ticks_msec() + delay
 	if sending.has("code"):
 		pending.pop_front()
 		GuestIdentity.acknowledge_notice(sending.code)
@@ -134,7 +165,14 @@ func _received(data: Dictionary) -> void:
 				last_gift = item.id
 			break
 	if ui.page == "inbox":
-		ui._render(false)
+		if recovering or first or (previous.is_empty() != items.is_empty()):
+			ui._render(false)
+		elif previous != items:
+			_update_rows()
+
+func _backoff() -> void:
+	delay = mini(delay * 2, 300000)
+	next_sync = 0 if not pending.is_empty() else Time.get_ticks_msec() + delay
 
 func _copy(item: Dictionary) -> Dictionary:
 	var lang := TranslationServer.get_locale().get_slice("_", 0)
@@ -177,13 +215,39 @@ func build() -> void:
 	if failed:
 		ui._label(ui._body, tr("INBOX_ERROR"))
 	elif items.is_empty():
-		ui._label(ui._body, tr("MEMBER_WAIT" if api.active else "INBOX_EMPTY"))
+		ui._label(ui._body, tr("MEMBER_WAIT" if api.active and not loaded else "INBOX_EMPTY"))
+	rows.clear()
+	_update_rows()
+
+func _update_rows() -> void:
+	var retained := {}
 	for item in items:
-		var box = ui._card(ui._body)
-		var copy := _copy(item)
-		var title: String = copy.title if item.opened else tr("INBOX_NEW") + " · " + copy.title
-		ui._label(box, title, Design.SHELL_SECTION_SIZE, ui.Emerald.text, ui._bold)
-		ui._label(box, copy.body)
-		var action = ui._button(box, tr("INBOX_OPEN"), event.bind(item.id, true), not item.opened)
-		var icons := {"gift":ui.Home.Gift, "cup":ui._glyph(ui.Glyph.RANK), "news":Bell}
-		ui._set_icon(action, icons.get(item.payload.icon, Bell), 24)
+		var row: Dictionary = rows.get(item.id, {})
+		if row.is_empty() or row.item != item or not is_instance_valid(row.panel):
+			if not row.is_empty():
+				_remove_row(row)
+			row = {"item":item, "panel":_create_row(item)}
+		retained[item.id] = row
+		# Place after the heading, in server order, without losing scroll or focus.
+		if row.panel.get_index() != retained.size():
+			ui._body.move_child(row.panel, retained.size())
+	for id in rows:
+		if not retained.has(id):
+			_remove_row(rows[id])
+	rows = retained
+
+func _remove_row(row: Dictionary) -> void:
+	if is_instance_valid(row.panel):
+		ui._body.remove_child(row.panel)
+		row.panel.queue_free()
+
+func _create_row(item: Dictionary) -> PanelContainer:
+	var box = ui._card(ui._body)
+	var copy := _copy(item)
+	var title: String = copy.title if item.opened else tr("INBOX_NEW") + " · " + copy.title
+	ui._label(box, title, Design.SHELL_SECTION_SIZE, ui.Emerald.text, ui._bold)
+	ui._label(box, copy.body)
+	var action = ui._button(box, tr("INBOX_OPEN"), event.bind(item.id, true), not item.opened)
+	var icons := {"gift":ui.Home.Gift, "cup":ui._glyph(ui.Glyph.RANK), "news":Bell}
+	ui._set_icon(action, icons.get(item.payload.icon, Bell), 24)
+	return box.get_parent()
