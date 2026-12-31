@@ -1259,11 +1259,10 @@ func _configure_public() -> void:
 	_room_type = "public_create"
 	select_tab(Tab.CREATE, false)
 
-func _table_variant(table: Dictionary) -> int:
-	return int(int(table.options.entry) > 0)
+func _table_variant(_table: Dictionary) -> int:
+	return 0
 
 func _room_item(parent: Container, table: Dictionary) -> PanelContainer:
-	var options: Dictionary = table.options
 	var panel := _card(parent)
 	var card := panel.get_parent() as PanelContainer
 	var row := _line(panel)
@@ -1287,8 +1286,6 @@ func _room_item(parent: Container, table: Dictionary) -> PanelContainer:
 	var fee := _table_stat(specs, ChipIcon, BoxContainer.ALIGNMENT_BEGIN)
 	var deck := _table_stat(specs, TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
 	var seats := _table_stat(specs, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
-	if int(options.entry) > 0:
-		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE - 2)
 	card.set_meta(&"bind_item", func(item: Dictionary):
 		var rules: Dictionary = item.options
 		host.text = str(item.host).trim_prefix("Paqon_")
@@ -1353,8 +1350,6 @@ func _build_room() -> void:
 	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var options: Dictionary = _room.options
 	_label(panel, _match_summary(options))
-	if int(options.entry) > 0:
-		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE, Palette.brand)
 	_label(panel, "%s %s  ·  %s" % [_amount(int(options.entry)), tr("LOBBY_CHIPS"),
 		_throw_name(options.throw)], Design.SHELL_META_SIZE)
 	for line in panel.get_children():
@@ -1506,15 +1501,10 @@ func _bet_selector(form: Container) -> void:
 	stepper.set_state(_settings.entry, _chip_balance, _entry_tiers)
 	stepper.value_changed.connect(func(amount: int): _change("entry", amount))
 	form.add_child(stepper)
-	var notes := PackedStringArray()
-	if _settings.entry > 0:
-		notes.append(tr("TABLE_FEE"))
 	if _chip_balance >= 0:
 		var suggested := BetStepper.recommended(_chip_balance, _entry_tiers)
 		var text := tr("SHOP_COUNT") % _amount(suggested) if suggested else tr("STYLE_FREE")
-		notes.append(tr("BET_SUGGESTED") % text)
-	if not notes.is_empty():
-		var note := _label(form, "  ·  ".join(notes), Design.SHELL_META_SIZE - 2, Emerald.muted)
+		var note := _label(form, tr("BET_SUGGESTED") % text, Design.SHELL_META_SIZE - 2, Emerald.muted)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_economy() -> void:
