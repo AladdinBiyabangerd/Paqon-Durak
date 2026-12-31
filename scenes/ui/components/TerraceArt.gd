@@ -18,7 +18,11 @@ static func item(index: int) -> Texture2D:
 		var row := floori(index / 3.0)
 		var texture := AtlasTexture.new()
 		texture.atlas = ITEMS
-		texture.region = Rect2(index % 3 * 418, ROWS[row], 418, ROWS[row + 1] - ROWS[row])
+		# The original sheet uses unequal rows. Scale shared edges once per tile.
+		var width := ITEMS.get_width() / 3.0
+		var scale_y := ITEMS.get_height() / 1254.0
+		var top := roundi(ROWS[row] * scale_y)
+		texture.region = Rect2(index % 3 * width, top, width, roundi(ROWS[row + 1] * scale_y) - top)
 		texture.filter_clip = true
 		items[index] = texture
 	return items[index]
