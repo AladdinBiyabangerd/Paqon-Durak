@@ -29,7 +29,7 @@ func store(ui) -> void:
 		return
 	if ui._profile.is_empty() and (ui._loading or not ui._data_error.is_empty()):
 		if not ui._loading:
-			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
+			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("shop_refresh"))
 		return
 	if section == "stickers":
 		stickers.render(ui, self)
@@ -112,7 +112,7 @@ func _refresh(ui) -> void:
 		return
 	ui.members.status = ""
 	ui.members.restore()
-	ui._request_data("profile")
+	ui._request_data("shop_refresh")
 
 func _manage(ui) -> void:
 	if OS.shell_open(MANAGE) != OK:
@@ -176,7 +176,7 @@ func _cosmetics(ui) -> void:
 	var categories: Array = shop.get("categories", ["scene", "back", "frame"])
 	if categories.is_empty():
 		Tile.note(ui, tr("SHOP_EMPTY"), Tile.E.muted)
-		ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("profile"))
+		ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("shop_refresh"))
 		return
 	if slot not in categories:
 		slot = categories[0]
@@ -272,7 +272,7 @@ func friends(ui, inviting := false) -> void:
 				and not ui._loading and ui._data_error.is_empty() and service.status in ["", "SHELL_COPIED"]:
 			ui.TableStyle.scene(ui._body, Design.SHELL_HERO_HEIGHT)
 			Sections.center_message(ui, tr("FRIEND_EMPTY"), tr("FRIEND_FIRST"))
-	var refresh: Button = ui._button(ui._body, tr("FRIEND_REFRESH"), service.request.bind("list"))
+	var refresh: Button = ui._button(ui._body, tr("FRIEND_REFRESH"), service.refresh_friends)
 	refresh.custom_minimum_size.y = ui.LobbyTheme.MIN_TOUCH_DP
 	ui._set_icon(refresh, ui._glyph(ui.Glyph.REFRESH), ui.LobbyTheme.SMALL_ICON)
 

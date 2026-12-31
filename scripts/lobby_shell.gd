@@ -96,7 +96,10 @@ var _opening_page := false
 var _table_refresh: Button
 var _table_filters: VBoxContainer
 var _auto_fill := false
-var _poll_seconds := 5
+const TABLE_POLL_MIN := 10
+const TABLE_POLL_MAX := 15
+var _poll_seconds := TABLE_POLL_MIN
+var _tables_at := -TABLE_POLL_MAX * 1000
 var _automatic_poll := false
 var table_cursor := ""
 var _next_cursor := ""
@@ -259,8 +262,6 @@ func _notification(what: int) -> void:
 		_sync_suspension()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_background = false
-		inbox.delay = inbox.BASE_DELAY
-		inbox.next_sync = 0
 		_sync_suspension()
 		Motion.refresh_system()
 		if settings_page.opened and settings_page.showing_notices:
@@ -271,11 +272,12 @@ func _sync_polling() -> void:
 		return
 	if _auto_fill and _can_refresh_tables() and not _loading and table_cursor.is_empty():
 		if _tables_timer.is_stopped():
-			_tables_timer.start(_poll_seconds)
+			var age := (Time.get_ticks_msec() - _tables_at) / 1000.0
+			var wait := maxf(0.1, _poll_seconds - age)
+			_tables_timer.start(wait if _data_error.is_empty() else TABLE_POLL_MAX)
 	else:
 		_tables_timer.stop()
 		if not _can_refresh_tables():
-			_poll_seconds = 5
 			_automatic_poll = false
 			table_cursor = ""
 	if OS.has_feature("mobile"):
@@ -344,6 +346,7 @@ func _fit_keyboard(field: LineEdit, overlap: int) -> void:
 	_scroll.scroll_vertical += ceili(maxf(0, shift))
 
 func open() -> void:
+	_tables_at = -TABLE_POLL_MAX * 1000
 	cup.event = {}
 	settings_page.opened = false
 	_layout.process_mode = Node.PROCESS_MODE_INHERIT
@@ -387,6 +390,7 @@ func identity_changed(nickname: String) -> void:
 		_chip_balance = -1
 		_diamond_balance = -1
 		_update_header()
+		_tables_at = -TABLE_POLL_MAX * 1000
 		_tables.clear()
 		_next_cursor = ""
 		table_cursor = ""
@@ -420,7 +424,7 @@ func select_tab(next: int, fetch := true) -> void:
 	_data_error = ""
 	_room_error = ""
 	_render_nav()
-	if tab == Tab.OPEN and fetch and _waiting.is_empty():
+	if tab == Tab.OPEN and fetch and _waiting.is_empty() and Time.get_ticks_msec() - _tables_at >= _poll_seconds * 1000:
 		_opening_page = true
 		_fetch_tables()
 		_opening_page = false
@@ -521,7 +525,11 @@ func _accept_tables(view: Dictionary) -> bool:
 	_auto_fill = view.get("auto_fill", false)
 	_tables_timer.stop()
 	_next_cursor = view.get("next", "")
-	_poll_seconds = mini(15, _poll_seconds + 5) if _automatic_poll and view.get("unchanged", false) and _can_refresh_tables() else 5
+	# Churn in bot seats or IDs changes the ETag, but not the polling cadence.
+	if table_cursor.is_empty():
+		_tables_at = Time.get_ticks_msec()
+		var stable_size: bool = _tables.size() == view.tables.size() and _next_cursor.is_empty()
+		_poll_seconds = TABLE_POLL_MAX if _automatic_poll and stable_size else TABLE_POLL_MIN
 	_automatic_poll = false
 	if not table_cursor.is_empty():
 		_tables.append_array(view.tables)
@@ -1527,6 +1535,7 @@ func _build_bonus() -> void:
 	if _profile.get("first_daily_diamond", false) and not _profile.daily_claimed:
 		label = tr("FIRST_BONUS") % int(_profile.daily_chips)
 	var bonus := _selector(_body, label, Glyph.COIN, false, _request_data.bind("bonus"))
+	bonus.name = "DailyBonus"
 	bonus.disabled = _profile.daily_claimed or _loading
 	bonus.custom_minimum_size.y = Design.action_height(self)
 	if not bonus.disabled:
@@ -1759,13 +1768,13 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 	if page in ["economy", "ranking", "design", "friends", "tournament"]:
 		pages.confirming = ""
 		members.status = ""
-		_request_data("cached" if page != "tournament" else "profile")
+		_request_data("cached")
 	if page == "account":
 		_request_data("cached" if portrait.loaded else "profile")
 	elif page == "friends":
 		members.request("list")
 	elif page == "design":
-		members.restore()
+		members.ensure_prices()
 	_opening_page = false
 	_render_nav()
 	_render()
@@ -1798,7 +1807,7 @@ func _more_tables() -> void:
 
 func _fetch_tables() -> void:
 	_automatic_poll = false
-	_poll_seconds = 5
+	_poll_seconds = TABLE_POLL_MIN
 	table_cursor = ""
 	_request_data("tables")
 

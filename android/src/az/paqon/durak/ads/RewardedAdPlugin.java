@@ -1,6 +1,7 @@
 package az.paqon.durak.ads;
 
 import android.app.Activity;
+import android.net.ConnectivityManager;
 import android.util.Log;
 import com.godot.game.BuildConfig;
 import com.google.android.gms.ads.AdError;
@@ -103,9 +104,14 @@ public final class RewardedAdPlugin extends GodotPlugin {
                 && UserMessagingPlatform.getConsentInformation(activity).canRequestAds();
     }
 
+    private boolean unmetered(Activity activity) {
+        ConnectivityManager network = activity.getSystemService(ConnectivityManager.class);
+        return network != null && network.getActiveNetwork() != null && !network.isActiveNetworkMetered();
+    }
+
     private void preloadIfAllowed() {
         Activity activity = getActivity();
-        if (!eligible || busy || loading || !allowed(activity)) return;
+        if (!eligible || busy || loading || !allowed(activity) || !unmetered(activity)) return;
         if (cached != null && android.os.SystemClock.elapsedRealtime() - loadedAt < MAX_AGE_MS) return;
         if (failures > BACKOFF_MS.length) return;
         retries.removeCallbacks(retry);
@@ -181,6 +187,11 @@ public final class RewardedAdPlugin extends GodotPlugin {
     }
 
     private void load(Activity activity) {
+        // Connectivity can change while the ads SDK initializes.
+        if (requestedToken == null && allowed(activity) && !unmetered(activity)) {
+            loading = false;
+            return;
+        }
         if (!allowed(activity) || (!eligible && requestedToken == null)) {
             loadFailed();
             return;

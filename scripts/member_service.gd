@@ -12,6 +12,10 @@ var api := Connection.new()
 var billing := Connection.new()
 var devices := Connection.new()
 var notices := Connection.new()
+const FRIENDS_TTL_MS := 30000
+const NOTICES_TTL_MS := 300000
+var _friends_until := 0
+var _notices_until := 0
 var notice_values := {}
 var notice_status := ""
 var notice_item := ""
@@ -73,6 +77,8 @@ func reset() -> void:
 	billing.stop()
 	devices.stop()
 	notices.stop()
+	_friends_until = 0
+	_notices_until = 0
 	notice_values.clear()
 	notice_status = ""
 	notice_item = ""
@@ -101,15 +107,33 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
 		background = false
 		notice_pending = true
-		restore()
+		if plugin and GuestIdentity.provider == "google":
+			plugin.resumeShop()
+
+func ensure_prices() -> void:
+	if plugin and GuestIdentity.provider == "google":
+		plugin.ensurePrices()
 
 func restore() -> void:
 	if plugin and GuestIdentity.provider == "google":
 		plugin.refresh()
 
+func invalidate_friends() -> void:
+	_friends_until = 0
+
+func refresh_friends() -> void:
+	invalidate_friends()
+	request("list")
+
 func request(kind: String, code := "", item := "", room := "", expected_cost := 0) -> void:
 	if api.active:
 		return
+	if kind == "list" and account_uid == GuestIdentity.uid and Time.get_ticks_msec() < _friends_until:
+		found = ""
+		status = ""
+		return
+	if kind in ["request", "accept", "remove"]:
+		_friends_until = 0
 	_appending = false
 	action = kind
 	status = "MEMBER_WAIT"
@@ -148,6 +172,8 @@ func _response(data: Dictionary) -> void:
 				friends.append_array(data.friends)
 			else:
 				friends = data.friends
+				if action == "list":
+					_friends_until = Time.get_ticks_msec() + FRIENDS_TTL_MS
 			next_page = data.get("next", "")
 		found = data.get("found", "")
 		if action == "invite":
@@ -254,11 +280,15 @@ func _process(_delta: float) -> void:
 func sync_notices(item := "", enabled := false) -> void:
 	if notices.active or account_uid != GuestIdentity.uid:
 		return
+	if item.is_empty() and Time.get_ticks_msec() < _notices_until:
+		notice_status = ""
+		return
+	_notices_until = 0
 	var request_data := {"action": "notifications"}
 	if not item.is_empty():
 		request_data.merge({"item": item, "enabled": enabled})
 	notice_item = item
-	notice_status = "MEMBER_WAIT"
+	notice_status = "MEMBER_WAIT" if notice_values.is_empty() or not item.is_empty() else ""
 	notices.start("community", request_data)
 	notices_changed.emit()
 
@@ -267,6 +297,7 @@ func _notice_result(data: Dictionary) -> void:
 		if not data.get(item) is bool:
 			_notice_error("NOTICE_FAILED")
 			return
+	_notices_until = Time.get_ticks_msec() + NOTICES_TTL_MS
 	notice_values = data
 	notice_status = "" if notice_item.is_empty() else "NOTICE_SAVED"
 	notices_changed.emit()

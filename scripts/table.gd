@@ -967,6 +967,7 @@ func _open_notice(route: String) -> void:
 		"inbox", "received":
 			lobby.inbox.event(target, route.begins_with("inbox|"))
 		"friends":
+			lobby.members.invalidate_friends()
 			lobby._show_page("friends")
 		"bonus":
 			lobby._show_page("economy")

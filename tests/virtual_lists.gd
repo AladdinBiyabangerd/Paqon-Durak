@@ -11,6 +11,8 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	if OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:") and not OS.get_environment("PAQON_TEST_BEARER").is_empty():
+		await _check_live_lists()
 	var lobby = load("res://scripts/lobby_shell.gd")
 	ui = lobby.new()
 	root.add_child(ui)
@@ -33,6 +35,71 @@ func _run() -> void:
 		push_error(failure)
 	print("Virtual list issues: ", failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+func _check_live_lists() -> void:
+	var game = load("res://table.tscn").instantiate()
+	root.add_child(game)
+	var shell = game.board.lobby
+	var service = shell.members
+	await process_frame
+	while game.board.lobby_api.active:
+		await process_frame
+	shell._show_page("friends")
+	while service.api.active:
+		await process_frame
+	service.request("list")
+	if service.api.active or service.friends.is_empty():
+		failures.append("Local friend list missing or refetched before expiry")
+	service.refresh_friends()
+	if not service.api.active:
+		failures.append("Manual refresh skipped")
+	while service.api.active:
+		await process_frame
+	service._friends_until = 0
+	service.request("list")
+	if not service.api.active:
+		failures.append("Expired friends did not refresh")
+	while service.api.active:
+		await process_frame
+	service.sync_notices()
+	while service.notices.active:
+		await process_frame
+	service.sync_notices()
+	if service.notices.active or service.notice_values.is_empty():
+		failures.append("Notice preferences missing or refetched before expiry")
+	service._notices_until = 0
+	service.sync_notices()
+	if not service.notices.active:
+		failures.append("Expired notice preferences did not refresh")
+	while service.notices.active:
+		await process_frame
+	await _check_live_directory(game.board)
+	game.queue_free()
+	await _settle()
+	print("Local friends, preferences and table checks completed")
+
+func _check_live_directory(board) -> void:
+	var shell = board.lobby
+	shell.select_tab(shell.Tab.OPEN)
+	while board.lobby_api.active:
+		await process_frame
+	if shell._tables.is_empty() or shell._poll_seconds != 10 or shell._tables_timer.is_stopped():
+		failures.append("Initial directory polling")
+	shell.select_tab(shell.Tab.PROFILE)
+	if not shell._tables_timer.is_stopped():
+		failures.append("Polling outside the directory")
+	shell.select_tab(shell.Tab.OPEN)
+	if board.lobby_api.active:
+		failures.append("Fresh directory fetched twice")
+	shell._refresh_open_tables()
+	while board.lobby_api.active:
+		await process_frame
+	if shell._poll_seconds != 15:
+		failures.append("Directory backoff")
+	shell._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	if not shell._tables_timer.is_stopped():
+		failures.append("Background directory polling")
+	shell._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 
 func _settle() -> void:
 	for i in 5:
