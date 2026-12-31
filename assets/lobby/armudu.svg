@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -33 150 90" width="450" height="270">
+<defs>
+ <linearGradient id="rim"><stop stop-color="#ba783a"/><stop offset=".38" stop-color="#fff6df"/><stop offset=".75" stop-color="#b47842"/><stop offset="1" stop-color="#fee5ab"/></linearGradient>
+ <linearGradient id="tea"><stop stop-color="#ffb22b"/><stop offset=".14" stop-color="#b13a06"/><stop offset=".43" stop-color="#471205"/><stop offset=".73" stop-color="#771800"/><stop offset=".93" stop-color="#fa600c"/><stop offset="1" stop-color="#ffca44"/></linearGradient>
+ <radialGradient id="warm"><stop stop-color="#ff7c09" stop-opacity=".86"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient>
+ <clipPath id="glass"><path d="M-31 -25C-29 -11 -17 -3 -23 15Q-33 44 0 44Q33 44 23 15C17 -3 29 -11 31 -25Z"/></clipPath>
+</defs>
+<ellipse cy="47" rx="68" ry="9" fill="#091a2f"/>
+<ellipse cy="43" rx="63" ry="10" fill="url(#rim)"/>
+<ellipse cy="41" rx="62" ry="9" fill="#922534"/>
+<ellipse cy="41" rx="51" ry="7" fill="#f7eee2" stroke="#ffdaa1" stroke-width="2"/>
+<ellipse cy="41" rx="36" ry="4" fill="#8c4628"/>
+<path d="M-31 -25C-29 -11 -17 -3 -23 15Q-33 44 0 44Q33 44 23 15C17 -3 29 -11 31 -25Z" fill="url(#rim)" stroke="#ffefcc" stroke-width="1.4"/>
+<g clip-path="url(#glass)"><rect x="-28" y="-16" width="56" height="55" fill="url(#tea)"/><circle cx="-6" cy="30" r="26" fill="url(#warm)"/></g>
+<ellipse cy="-16" rx="26" ry="3.6" fill="#752208" stroke="#ffad3c"/>
+<ellipse cy="-25" rx="31" ry="4" fill="#713820" stroke="#ffc87c" stroke-width="1.8"/>
+<path d="M-25 -21 Q-13 -2 -18 13 M-19 18 Q-23 32 -14 36 M24 -20 Q17 -10 17 -1" fill="none" stroke="#fff6df" stroke-opacity=".8" stroke-width="2.3" stroke-linecap="round"/>
+</svg>

@@ -70,12 +70,44 @@ func _draw_deck() -> void:
 	Deck.draw_card(cards, "", pivot - Vector2(13, 0), -0.24, 2.08)
 	Deck.draw_card(cards, "A♠", pivot + Vector2(41, 3), 0.24, 1.96)
 
+# Reserve the strip above the neon lettering for the translucent home controls.
+const HEADER_ART := 0.10
+
+static func draw_header(ui) -> void:
+	if not ui._home_row.visible:
+		return
+	var bar: Control = ui._header.get_parent()
+	var rect := Rect2(0, 0, bar.size.x, bar.size.y + ui._home_row.size.y)
+	var bg: Color = Emerald.bg.darkened(0.24)
+	bar.draw_rect(rect, bg)
+	var image: TextureRect = ui.home_art
+	if not is_instance_valid(image) or not image.texture is AtlasTexture or not image.get_rect().has_area():
+		return
+	var crop := image.texture as AtlasTexture
+	var scale_factor := maxf(image.size.x / crop.region.size.x, image.size.y / crop.region.size.y)
+	var width := image.size.x / scale_factor
+	var source := Rect2((crop.region.size.x - width) * 0.5, 0, width, crop.region.position.y)
+	var band := Rect2((rect.size.x - image.size.x) / 2, 0, image.size.x, source.size.y * scale_factor)
+	band.position.y = rect.size.y - band.size.y
+	# Mirror the sky above its top edge to fill the safe strip without stretching it.
+	var sky := Rect2(band.position.x, 0, band.size.x, band.position.y)
+	var sky_source := Rect2(source.position, Vector2(width, minf(source.size.y * 0.45, sky.size.y / scale_factor)))
+	bar.draw_set_transform(band.position, 0, Vector2(1, -1))
+	bar.draw_texture_rect_region(crop.atlas, Rect2(Vector2.ZERO, sky.size), sky_source)
+	bar.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	bar.draw_rect(sky, Color(bg, 0.87))
+	# Overlap the scroll edge by one canvas unit to cover fractional pixel rounding.
+	bar.draw_texture_rect_region(crop.atlas, band.grow_side(SIDE_BOTTOM, 1), source)
+	bar.draw_polygon(PackedVector2Array([band.position, Vector2(band.end.x, band.position.y),
+		band.end, Vector2(band.position.x, band.end.y)]), PackedColorArray([Color(bg, 0.87), Color(bg, 0.87),
+		Color(bg, 0.05), Color(bg, 0.05)]))
+
 static func _courtyard(ui, body: VBoxContainer, banner: bool, background: Texture2D) -> void:
 	var art := Control.new()
 	art.name = "CasualDeck"
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art.custom_minimum_size.y = Design.SHELL_HERO_HEIGHT if banner else 280
+	art.custom_minimum_size.y = Design.SHELL_HERO_HEIGHT if banner or ui.size.y < 800 else 280
 	body.add_child(art)
 	var image := TextureRect.new()
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -89,12 +121,15 @@ static func _courtyard(ui, body: VBoxContainer, banner: bool, background: Textur
 	image.offset_right = Design.LOBBY_PADDING
 	if art.get_index() == 0:
 		image.offset_top = -Design.LOBBY_PADDING
-	if not background and (banner or ui.home_theme != "default"):
+	if not background and (banner or ui.home_theme != "default" or art.get_index() == 0):
 		var crop := AtlasTexture.new()
 		crop.atlas = image.texture
 		image.texture = crop
 		image.resized.connect(_frame_courtyard.bind(image, crop))
 		_frame_courtyard(image, crop)
+		if art.get_index() == 0:
+			ui.home_art = image
+			image.resized.connect(ui._header.get_parent().queue_redraw)
 	var logo := TextureRect.new()
 	logo.texture = Mark
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -104,6 +139,7 @@ static func _courtyard(ui, body: VBoxContainer, banner: bool, background: Textur
 	logo.size = Vector2.ONE * ThemeKit.BADGE_SIZE
 	logo.position = Vector2(Design.LOBBY_PADDING, Design.LOBBY_PADDING)
 	image.add_child(logo)
+	logo.visible = background != null
 	if ui.home_theme != "default" and not background:
 		var decor := preload("res://scenes/ui/remote/SeasonDecor.gd").new()
 		image.clip_contents = true
@@ -120,8 +156,8 @@ static func _courtyard(ui, body: VBoxContainer, banner: bool, background: Textur
 # Keep the neon wordmark inside short hero crops while preserving the image ratio.
 static func _frame_courtyard(image: TextureRect, crop: AtlasTexture) -> void:
 	var original := crop.atlas.get_size()
-	var height := minf(original.y, original.x * image.size.y / maxf(1, image.size.x))
-	var top := minf((original.y - height) * 0.5, original.y * 0.11)
+	var top := original.y * HEADER_ART
+	var height := minf(original.y - top, original.x * image.size.y / maxf(1, image.size.x))
 	crop.region = Rect2(0, top, original.x, maxf(height, 1))
 
 static func build(ui) -> void:
@@ -148,7 +184,7 @@ static func _play(ui, body: VBoxContainer) -> void:
 	# The two fixed ends of the nine-patch must fit inside the button.
 	var radius := mini(ThemeKit.PLAY_RADIUS, floori(play.custom_minimum_size.y * 0.5))
 	for state in ["normal", "hover", "pressed"]:
-		var style := ThemeKit.champagne(radius, state == "pressed")
+		var style := ThemeKit.home_play(radius, state == "pressed")
 		play.add_theme_stylebox_override(state, style)
 	play.add_theme_stylebox_override("focus", ThemeKit.emerald_focus(radius))
 
@@ -215,7 +251,18 @@ static func _shortcut(ui, row: Container, key: String, texture: Texture2D, page:
 	var colors: Dictionary = ui.Themes.colors(ui.home_theme)
 	var ink: Color = Emerald.text if ui.home_theme == "default" else colors.accent
 	var icon: Texture2D = ui.IconContrast.tinted(texture, ink, true, colors.bg)
-	stack.add_child(ui._icon(icon, Color.WHITE, Design.SHELL_ICON_SIZE))
+	var tile := PanelContainer.new()
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.custom_minimum_size = Vector2.ONE * (Design.SHELL_ICON_SIZE + ThemeKit.CONTROL_PADDING * 4)
+	tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tile.add_theme_stylebox_override("panel", ThemeKit.glass(ThemeKit.CONTROL_RADIUS))
+	stack.add_child(tile)
+	tile.add_child(ui._icon(icon, Color.WHITE, Design.SHELL_ICON_SIZE))
+	if page == "economy":
+		tile.draw.connect(func():
+			if ui._profile.has("daily_claimed") and not ui._profile.daily_claimed:
+				tile.draw_circle(Vector2(tile.size.x - 2, 2), 5, ThemeKit.home_gold(), true, -1, true))
+		tile.add_to_group("bonus_indicator")
 	var label: Label = ui._label(stack, ui.tr(key), Design.SHELL_META_SIZE, Emerald.text, ui._bold)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE

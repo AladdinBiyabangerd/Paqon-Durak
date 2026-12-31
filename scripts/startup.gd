@@ -18,6 +18,8 @@ var notice: Notice
 var checking := false
 var mandatory := false
 var started := false
+var warm_profile: Node
+var waiting_identity := false
 
 func _ready() -> void:
 	if not Engine.has_singleton("PaqonUpdate"):
@@ -28,6 +30,15 @@ func _ready() -> void:
 func _begin(provider: Object) -> void:
 	plugin = provider
 	_request_game()
+	if GuestIdentity.android_available() and not GuestIdentity.offline():
+		warm_profile = load("res://scripts/lobby_connection.gd").new()
+		add_child(warm_profile)
+		if GuestIdentity.uid.is_empty():
+			waiting_identity = true
+			GuestIdentity.ready_for_online_play.connect(_prefetch, CONNECT_ONE_SHOT)
+			GuestIdentity.unavailable.connect(_identity_failed, CONNECT_ONE_SHOT)
+		else:
+			_prefetch(GuestIdentity.uid, GuestIdentity.nickname)
 	var config := ConfigFile.new()
 	var code := "az"
 	if config.load("user://lobby.cfg") == OK:
@@ -40,6 +51,14 @@ func _begin(provider: Object) -> void:
 	notice.retry.connect(_check)
 	plugin.checkPlay()
 	_check()
+
+func _identity_failed(_reason: String) -> void:
+	waiting_identity = false
+
+func _prefetch(uid: String, _nickname: String) -> void:
+	waiting_identity = false
+	if is_instance_valid(warm_profile) and uid == GuestIdentity.uid and not uid.is_empty():
+		warm_profile.request("profile", false)
 
 func _check() -> void:
 	if checking or started:
@@ -139,10 +158,24 @@ func _start_game() -> void:
 		if is_instance_valid(notice):
 			notice.store_failed()
 		return
+	var game = scene.instantiate()
+	if warm_profile:
+		var deadline := Time.get_ticks_msec() + 2000
+		while (waiting_identity or warm_profile.active) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		if GuestIdentity.ready_for_online_play.is_connected(_prefetch):
+			GuestIdentity.ready_for_online_play.disconnect(_prefetch)
+		if GuestIdentity.unavailable.is_connected(_identity_failed):
+			GuestIdentity.unavailable.disconnect(_identity_failed)
 	if is_instance_valid(notice):
 		notice.hide()
 		notice.queue_free()
-	add_child(scene.instantiate())
+	add_child(game)
+	if warm_profile:
+		game.board.lobby_api.import_profile(warm_profile)
+		warm_profile.stop()
+		warm_profile.queue_free()
+		warm_profile = null
 
 func _exit_tree() -> void:
 	# Pair every request with a get, even when the update gate closes early.

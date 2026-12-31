@@ -102,6 +102,23 @@ static func emerald_surface(selected := false) -> StyleBoxFlat:
 	surface.shadow_offset = Vector2(0, 2)
 	return surface
 
+static func home_gold() -> Color:
+	return ORIGINAL.gold if active_key == "winter" and custom.is_empty() else Emerald.gold
+
+static func glass(radius: int, pressed := false) -> StyleBoxFlat:
+	var panel := emerald_surface(pressed)
+	panel.set_corner_radius_all(radius)
+	panel.border_color = Color(Emerald.edge, 0.42)
+	panel.shadow_size = 2
+	return panel
+
+static func home_play(radius: int, pressed := false) -> StyleBoxTexture:
+	if active_key == "winter" and custom.is_empty():
+		var top: Color = ORIGINAL.rim
+		var bottom: Color = ORIGINAL.gold.darkened(0.08)
+		return gradient_box(bottom if pressed else top, top if pressed else bottom, radius, 2 * CONTROL_PADDING, true, true)
+	return champagne(radius, pressed)
+
 static func champagne(radius: int, pressed := false) -> StyleBoxTexture:
 	if themed():
 		return gradient_box(tokens.primary, tokens.primary, radius, 2 * CONTROL_PADDING, true, true)

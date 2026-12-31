@@ -273,7 +273,7 @@ func _ready() -> void:
 	if scenario_mode:
 		lobby.hide()
 	else:
-		lobby.refresh_balance.call_deferred()
+		lobby.refresh_balance.call_deferred(true)
 	for mode in ["attack", "defend", "full"]:
 		if "--preview-" + mode in args:
 			_start_preview(mode)

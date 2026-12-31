@@ -1,5 +1,6 @@
 extends Node
 
+const Tea = preload("res://scenes/ui/components/ArmuduLoader.gd")
 const Startup = preload("res://scripts/startup.gd")
 
 class Play extends RefCounted:
@@ -25,7 +26,33 @@ func _ready() -> void:
 		return
 	run.call_deferred()
 
+func _check_warm_profile() -> void:
+	const Connection = preload("res://scripts/lobby_connection.gd")
+	var source := Connection.new()
+	var target := Connection.new()
+	add_child(source)
+	add_child(target)
+	var previous := GuestIdentity.uid
+	GuestIdentity.uid = "test-owner"
+	source._owner = "other"
+	source._profile = {"balance": 1000, "diamonds": 9}
+	source._profile_at = Time.get_ticks_msec()
+	target.import_profile(source)
+	assert(target._profile.is_empty())
+	source._owner = GuestIdentity.uid
+	source._profile_at -= Connection.TTL_MS
+	target.import_profile(source)
+	assert(target._profile.is_empty())
+	source._profile_at = Time.get_ticks_msec()
+	target.import_profile(source)
+	source.invalidate()
+	assert(target._profile == {"balance": 1000, "diamonds": 9})
+	GuestIdentity.uid = previous
+	source.free()
+	target.free()
+
 func run() -> void:
+	_check_warm_profile()
 	assert(Startup.parse_minimum('{"minimum_version_code":10}') == 10)
 	assert(Startup.parse_minimum('{"minimum_version_code":0}') == 0)
 	for value in ['"9"', 'null', '-1', '1.5', 'true', '2100000001']:
@@ -51,6 +78,7 @@ func run() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		assert(gate.notice.title.get_global_rect().end.y <= gate.size.y)
+		assert(gate.notice.brand.get_child(0) is Tea)
 		assert(not gate.notice.primary.visible and not gate.notice.secondary.visible)
 		for required in [false, true]:
 			gate.notice.present(required)

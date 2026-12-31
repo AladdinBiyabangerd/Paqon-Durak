@@ -117,6 +117,11 @@ var _header := HBoxContainer.new()
 var backdrop_gradient := Gradient.new()
 var _emerald := false
 var _wallet := PanelContainer.new()
+var _home_row := MarginContainer.new()
+var home_art: TextureRect
+var _buy_gems: Button
+const WALLET_ICON := 20
+const WALLET_GAP := 2
 var _amounts := BoxContainer.new()
 var _chip_icon: TextureRect
 var _gem_icon: TextureRect
@@ -183,6 +188,10 @@ func _ready() -> void:
 	_layout.add_theme_constant_override("separation", 0)
 	_add_bar(_header, SIDE_BOTTOM)
 	_build_header()
+	_layout.add_child(_home_row)
+	_home_row.hide()
+	_header.get_parent().draw.connect(Home.draw_header.bind(self))
+	_home_row.resized.connect(_header.get_parent().queue_redraw)
 	profile_page.setup(self)
 	_add_bar(_pinned_code, SIDE_BOTTOM)
 	_pinned_code.get_parent().hide()
@@ -202,6 +211,7 @@ func _ready() -> void:
 	_footer.add_theme_constant_override("separation", Design.LOBBY_GAP)
 	_add_bar(_nav, SIDE_TOP)
 	_nav.add_theme_constant_override("separation", Design.LOBBY_GAP)
+	_profile_uid = GuestIdentity.uid
 	_nickname = GuestIdentity.nickname
 	resized.connect(_fit_width)
 	get_viewport().size_changed.connect(_fit_width)
@@ -346,9 +356,9 @@ func open() -> void:
 	select_tab(tab)
 	refresh_balance()
 
-func refresh_balance() -> void:
+func refresh_balance(initial := false) -> void:
 	if is_visible_in_tree() and tab != Tab.OPEN and page != "economy":
-		data_requested.emit("profile")
+		data_requested.emit("cached" if initial else "profile")
 
 func _member_refresh() -> void:
 	profile_invalidated.emit()
@@ -476,6 +486,7 @@ func accept_data(view: Dictionary) -> void:
 	else:
 		_diamond_balance = int(view.get("diamonds", -1))
 		_profile = view.duplicate()
+		get_tree().call_group("bonus_indicator", "queue_redraw")
 		_profile.erase("portrait")
 		if view.has("portrait") and not portrait.api.active:
 			portrait.loaded = true
@@ -546,10 +557,13 @@ func _fit_width() -> void:
 	for side in ["top", "bottom"]:
 		var padding := LobbyTheme.CONTROL_PADDING if tab == Tab.CREATE else Design.LOBBY_PADDING
 		_content.add_theme_constant_override("margin_" + side, padding + (_keyboard_overlap if side == "bottom" else 0))
+	for side in ["left", "right"]:
+		_home_row.add_theme_constant_override("margin_" + side, inset + Design.LOBBY_GAP)
 	var bar_inset := inset - Design.LOBBY_PADDING + LobbyTheme.CONTROL_PADDING if _emerald else inset
 	for bar in _bar_insets:
 		var surface := bar.get_theme_stylebox("panel")
-		var side := inset if bar in [_footer.get_parent(), _pinned_code.get_parent()] else bar_inset
+		var wide := bar in [_footer.get_parent(), _pinned_code.get_parent()] or (bar == _header.get_parent() and _home_row.visible)
+		var side := inset if wide else bar_inset
 		surface.set_content_margin(SIDE_LEFT, side)
 		surface.set_content_margin(SIDE_RIGHT, side)
 	_fit_balance(width - 2 * bar_inset)
@@ -566,6 +580,7 @@ func _build_header() -> void:
 	_header.add_child(_name)
 	Motion.bind_button(_name)
 	_name.flat = true
+	_name.clip_text = true
 	_name.custom_minimum_size.x = Design.TOUCH
 	_name.custom_minimum_size.y = Design.LOBBY_CONTROL_HEIGHT
 	_name.add_theme_font_override("font", _bold)
@@ -585,6 +600,9 @@ func _build_header() -> void:
 	settings.accessibility_name = tr("SHELL_SETTINGS")
 	settings.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 	settings.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for control in [avatar, _name, inbox.bell, settings]:
+		control.custom_minimum_size.x = LobbyTheme.MIN_TOUCH_DP
+	_header.resized.connect(func(): _fit_balance(_header.size.x))
 
 func _build_wallet() -> void:
 	_wallet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -595,20 +613,64 @@ func _build_wallet() -> void:
 	_amounts.add_theme_constant_override("separation", 0)
 	_amounts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_amounts)
-	_chip_icon = _icon(_glyph(Glyph.COIN), Color.WHITE, LobbyTheme.SMALL_ICON)
-	_gem_icon = _icon(_glyph(Glyph.ALMAZ), Color.WHITE, LobbyTheme.SMALL_ICON)
+	_amounts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chip_icon = _icon(_glyph(Glyph.COIN), Color.WHITE, WALLET_ICON)
+	_gem_icon = _icon(_glyph(Glyph.ALMAZ), Color.WHITE, WALLET_ICON)
 	for label: Label in [_balance, _gems]:
 		var line := _line(_amounts)
-		line.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING)
+		line.add_theme_constant_override("separation", WALLET_GAP)
 		line.add_child(_chip_icon if label == _balance else _gem_icon)
 		label.add_theme_font_override("font", _bold)
 		label.add_theme_font_size_override("font_size", Design.type_size(Design.SHELL_META_SIZE, true))
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line.add_child(label)
+		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.draw.connect(_wallet_capsule.bind(line))
 	var plus := _button(row, "", _show_page.bind("design", "chips"))
 	plus.name = "BuyChips"
+	plus.custom_minimum_size = Vector2.ONE * LobbyTheme.MIN_TOUCH_DP
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plus.tooltip_text = tr("SHOP_PACKS")
 	plus.accessibility_name = tr("SHOP_PACKS")
+	_buy_gems = _button(_gems.get_parent(), "", _show_page.bind("design", "diamonds"))
+	_buy_gems.name = "BuyDiamonds"
+	_buy_gems.custom_minimum_size = Vector2.ONE * LobbyTheme.MIN_TOUCH_DP
+	_buy_gems.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_buy_gems.hide()
+	_wallet.resized.connect(func():
+		if _home_row.visible:
+			_fit_balance(_header.size.x))
+
+func _home_header(enabled: bool) -> void:
+	if enabled == _home_row.visible:
+		return
+	_home_row.visible = enabled
+	_buy_gems.visible = enabled
+	_wallet.reparent(_home_row if enabled else _header, false)
+	if not enabled:
+		_header.move_child(_wallet, 2)
+	for label in [_balance, _gems]:
+		label.get_parent().add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING if enabled else WALLET_GAP)
+		label.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_FILL
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_FILL
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if enabled else HORIZONTAL_ALIGNMENT_LEFT
+	_header.get_parent().queue_redraw()
+	_fit_width()
+	_style_wallet()
+
+func _wallet_capsule(line: HBoxContainer) -> void:
+	if not _emerald or _amounts.vertical:
+		return
+	var height := LobbyTheme.SMALL_ICON + 4 * LobbyTheme.CONTROL_PADDING
+	var rect := Rect2(-LobbyTheme.CONTROL_PADDING, (line.size.y - height) * 0.5,
+		line.size.x + 2 * LobbyTheme.CONTROL_PADDING, height)
+	var capsule := LobbyTheme.glass(LobbyTheme.CHIP_RADIUS)
+	if _home_row.visible:
+		rect.position.x -= LobbyTheme.CONTROL_PADDING
+		rect.size.x += LobbyTheme.CONTROL_PADDING
+		rect = rect.grow(LobbyTheme.CONTROL_PADDING)
+		capsule.bg_color = Color(Emerald.bg.darkened(0.24), 0.9)
+	line.draw_style_box(capsule, rect)
 
 # Keep the waiting screen's existing margins, bevels and touch geometry.
 func _waiting_surface(surface: StyleBoxFlat, fill: Color = Emerald.panel) -> StyleBoxFlat:
@@ -624,7 +686,7 @@ func _waiting_button(button: Button, states: Array) -> void:
 		button.add_theme_stylebox_override(state, skin)
 
 func _style_header() -> void:
-	_header.add_theme_constant_override("separation", LobbyTheme.CONTROL_PADDING * (1 if _emerald else 2))
+	_header.add_theme_constant_override("separation", WALLET_GAP if _emerald else LobbyTheme.CONTROL_PADDING * 2)
 	var avatar: Button = _header.get_child(0)
 	var settings: Button = _header.get_node("Settings")
 	var ring := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CHIP_RADIUS)
@@ -637,7 +699,10 @@ func _style_header() -> void:
 		if _emerald:
 			for state in ["normal", "hover", "pressed"]:
 				var fill: Color = Color.TRANSPARENT if state == "normal" else Emerald.panel
-				button.add_theme_stylebox_override(state, LobbyTheme.box(fill, LobbyTheme.CHIP_RADIUS))
+				var surface := LobbyTheme.box(fill, LobbyTheme.CHIP_RADIUS)
+				if button == _name:
+					surface.set_content_margin(SIDE_RIGHT, LobbyTheme.CONTROL_PADDING * 2)
+				button.add_theme_stylebox_override(state, surface)
 		else:
 			_waiting_button(button, ["hover", "pressed"])
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
@@ -647,6 +712,12 @@ func _style_header() -> void:
 		_name.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		_style_avatar(avatar)
 	inbox.style()
+	for button in [settings, inbox.bell]:
+		for state in ["normal", "hover", "pressed"]:
+			var disc := LobbyTheme.glass(LobbyTheme.CHIP_RADIUS, state != "normal")
+			disc.set_expand_margin_all(-LobbyTheme.CONTROL_PADDING)
+			button.add_theme_stylebox_override(state, disc)
+		button.custom_minimum_size.y = LobbyTheme.MIN_TOUCH_DP
 	_style_wallet()
 	_update_header()
 
@@ -664,14 +735,19 @@ func _style_wallet() -> void:
 	_wallet.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if _emerald else surface)
 	_chip_icon.texture = ChipIcon if _emerald else _glyph(Glyph.COIN)
 	_gem_icon.texture = GemIcon if _emerald else IconContrast.tinted(_glyph(Glyph.ALMAZ), Emerald.text, true, Emerald.gold)
-	var plus: Button = _wallet.find_child("BuyChips", true, false)
-	_set_icon(plus, _glyph(Glyph.PLUS), LobbyTheme.SMALL_ICON, Emerald.rim if _emerald else Emerald.ink)
+	for plus: Button in [_wallet.find_child("BuyChips", true, false), _buy_gems]:
+		_style_add(plus)
+
+func _style_add(plus: Button) -> void:
+	_set_icon(plus, _glyph(Glyph.PLUS), WALLET_ICON if _home_row.visible else LobbyTheme.SMALL_ICON, Emerald.ink)
 	plus.add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
 	for state in ["normal", "hover", "pressed"]:
 		# Inset the visible disc while keeping the full touch target.
 		if _emerald:
-			var add := LobbyTheme.emerald_surface(state == "pressed")
-			add.set_expand_margin_all(-Design.LOBBY_PADDING)
+			var add := LobbyTheme.glass(LobbyTheme.CHIP_RADIUS, state == "pressed")
+			add.bg_color = LobbyTheme.home_gold().lightened(0.45) if _home_row.visible and plus != _buy_gems else Emerald.rim
+			var diameter := LobbyTheme.SMALL_ICON + (LobbyTheme.CONTROL_PADDING if _home_row.visible else 0)
+			add.set_expand_margin_all((diameter - maxf(LobbyTheme.MIN_TOUCH_DP, LobbyTheme.touch_minimum(get_window()).x)) * 0.5)
 			add.set_corner_radius_all(LobbyTheme.CHIP_RADIUS)
 			plus.add_theme_stylebox_override(state, add)
 			continue
@@ -702,37 +778,75 @@ func _update_header() -> void:
 	_gems.add_theme_color_override("font_color", Emerald.text if _diamond_balance >= 0 else Emerald.muted)
 	_gems.tooltip_text = tr("DIAMOND_COUNT") % _amount(_diamond_balance) if _diamond_balance >= 0 else tr("SHOP_DIAMONDS")
 	_gems.accessibility_name = _gems.tooltip_text
+	_buy_gems.tooltip_text = tr("SHOP_DIAMONDS")
+	_buy_gems.accessibility_name = _buy_gems.tooltip_text
 	_fit_balance(_header.size.x)
 	_balance.add_theme_color_override("font_color", Emerald.text if _chip_balance >= 0 else Emerald.muted)
 	_balance.tooltip_text = tr("SHOP_COUNT") % _amount(_chip_balance) if _chip_balance >= 0 else tr("SHELL_BALANCE_PENDING")
 	_balance.accessibility_name = _balance.tooltip_text
 
 func _fit_balance(width: float) -> void:
-	# Use one line only when both full amounts fit beside the existing purchase button.
-	var room := width - _header.get_combined_minimum_size().x + _amounts.get_combined_minimum_size().x
-	var icon_width := LobbyTheme.SMALL_ICON + LobbyTheme.CONTROL_PADDING
-	var available := room - icon_width
-	if _emerald:
-		var font_size := _balance.get_theme_font_size("font_size")
-		var needed := 2 * icon_width + Design.LOBBY_GAP
-		for amount in [_chip_balance, _diamond_balance]:
-			var value := _amount(amount) if amount >= 0 else "—"
-			needed += ceili(_bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
-		_amounts.vertical = needed > room
-	else:
-		_amounts.vertical = true
+	if width <= 0 or not _wallet.is_inside_tree():
+		return
+	var plus := _wallet.find_child("BuyChips", true, false) as Button
+	if not plus:
+		return
+	var touch := LobbyTheme.touch_minimum(get_window()).x
+	if _home_row.visible:
+		_fit_home_wallet(plus, touch)
+		return
+	var room := width - 4 * _header.get_theme_constant("separation") - maxf(touch, plus.custom_minimum_size.x)
+	for control: Control in [_header.get_child(0), _name, inbox.bell, _header.get_node("Settings")]:
+		room -= maxf(touch, control.get_combined_minimum_size().x)
+	var icon_width := WALLET_ICON + WALLET_GAP
+	var font_size := _balance.get_theme_font_size("font_size")
+	var needed := 2 * icon_width + Design.LOBBY_GAP + WALLET_GAP
+	for amount in [_chip_balance, _diamond_balance]:
+		var value := _amount(amount) if amount >= 0 else "—"
+		needed += ceili(_bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	_amounts.vertical = not _emerald or needed > room
+	var target := _amounts.get_parent() if _amounts.vertical else _balance.get_parent()
+	if plus.get_parent() != target:
+		plus.reparent(target, false)
 	_amounts.add_theme_constant_override("separation", 0 if _amounts.vertical else Design.LOBBY_GAP)
+	for line in _amounts.get_children():
+		line.queue_redraw()
+	var available := room - icon_width - LobbyTheme.CONTROL_PADDING
 	_balance.text = _wallet_text(_chip_balance, available)
 	_gems.text = _wallet_text(_diamond_balance, available)
+
+func _fit_home_wallet(plus: Button, touch: float) -> void:
+	_amounts.vertical = false
+	if plus.get_parent() != _balance.get_parent():
+		plus.reparent(_balance.get_parent(), false)
+	var gap := Design.LOBBY_GAP + 4 * LobbyTheme.CONTROL_PADDING
+	_amounts.add_theme_constant_override("separation", gap)
+	var inset := _home_row.get_theme_constant("margin_left")
+	var width := minf(size.x, get_viewport_rect().size.x) - 2 * inset
+	var fixed := WALLET_ICON + 2 * LobbyTheme.CONTROL_PADDING + maxf(touch, plus.custom_minimum_size.x)
+	var budget := width - gap - 2 * fixed
+	# Reserve space for the longer amount's compact form before fitting the shorter one.
+	var small := mini(_chip_balance, _diamond_balance)
+	var large := maxi(_chip_balance, _diamond_balance)
+	var reserved := _wallet_width(_wallet_text(large, floorf(budget * 0.5)))
+	var short_text := _wallet_text(small, budget - reserved)
+	var long_text := _wallet_text(large, budget - _wallet_width(short_text))
+	_balance.text = short_text if _chip_balance <= _diamond_balance else long_text
+	_gems.text = long_text if _chip_balance <= _diamond_balance else short_text
+	for line in _amounts.get_children():
+		line.queue_redraw()
+
+func _wallet_width(value: String) -> float:
+	var point := _balance.get_theme_font_size("font_size")
+	return ceilf(_bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, point).x)
 
 func _wallet_text(value: int, available: float) -> String:
 	if value < 0:
 		return "—"
-	var font_size := _balance.get_theme_font_size("font_size")
 	var amount := _amount(value)
-	if _bold.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available:
+	if _wallet_width(amount) > available:
 		amount = _compact_amount(value, true)
-		if _bold.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available:
+		if _wallet_width(amount) > available:
 			amount = _compact_amount(value)
 		if TranslationServer.get_locale().get_slice("_", 0) in ["az", "tr", "ru"]:
 			amount = amount.replace(".", ",")
@@ -776,9 +890,9 @@ func _render_nav() -> void:
 func _draw_create(button: Button) -> void:
 	var center := Vector2(button.size.x / 2, 15)
 	button.draw_circle(center, 29, Emerald.bg, true, -1, true)
-	button.draw_circle(center, 26, Emerald.rim, true, -1, true)
+	button.draw_circle(center, 26, LobbyTheme.home_gold().lightened(0.45), true, -1, true)
 	var offset := 0 if _emerald else 2
-	button.draw_circle(center - Vector2(0, offset), 24, Emerald.gold, true, -1, true)
+	button.draw_circle(center - Vector2(0, offset), 24, LobbyTheme.home_gold(), true, -1, true)
 	button.draw_texture(button.icon, center - Vector2(13, 13 + offset))
 
 func _style_nav() -> void:
@@ -805,7 +919,11 @@ func _nav_surface(index: int, active: bool, hovered: bool) -> StyleBoxFlat:
 	if not _emerald:
 		return LobbyTheme.box(Emerald.selected if active or hovered else Emerald.bg, LobbyTheme.CARD_RADIUS, 2)
 	var surface := LobbyTheme.box(Color.TRANSPARENT, LobbyTheme.CONTROL_RADIUS)
-	if active or hovered:
+	if active and index != 2:
+		surface.set_corner_radius_all(0)
+		surface.border_width_top = 2
+		surface.border_color = Emerald.text
+	elif hovered:
 		surface = LobbyTheme.emerald_surface(active)
 		if home_theme != "default":
 			var colors := Themes.colors(home_theme)
@@ -918,6 +1036,8 @@ func _render(reset_scroll := true) -> void:
 	pages.friend_list = null
 	_table_refresh = null
 	_table_filters = null
+	home_art = null
+	_header.get_parent().queue_redraw()
 	_clear(_body)
 	_clear(_pinned_code)
 	_pinned_code.hide()
@@ -926,6 +1046,7 @@ func _render(reset_scroll := true) -> void:
 	_clear(_footer)
 	_footer.get_parent().hide()
 	var in_cup: bool = page == "tournament" and (not _waiting.is_empty() or cup.event.get("state") == "champion")
+	_home_header(tab == Tab.PROFILE and page.is_empty() and not settings_page.opened and _waiting.is_empty())
 	_header.get_parent().visible = not settings_page.opened and not in_cup
 	_nav.get_parent().visible = not in_cup
 	if settings_page.opened:
@@ -1518,7 +1639,7 @@ func _switch_language(code: String) -> void:
 	_update_header()
 	_header.get_child(0).accessibility_name = tr("ACCOUNT")
 	_header.get_node("Settings").accessibility_name = tr("SHELL_SETTINGS")
-	var buy: Button = _header.find_child("BuyChips", true, false)
+	var buy: Button = _wallet.find_child("BuyChips", true, false)
 	buy.tooltip_text = tr("SHOP_PACKS")
 	buy.accessibility_name = tr("SHOP_PACKS")
 	_render_nav()

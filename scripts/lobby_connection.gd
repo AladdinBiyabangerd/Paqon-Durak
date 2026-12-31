@@ -10,6 +10,17 @@ var _shop_open := false
 var _cursor := ""
 var shop_visible: Callable
 
+func import_profile(source: Node) -> void:
+	if GuestIdentity.changing or GuestIdentity.uid.is_empty() or source._owner != GuestIdentity.uid:
+		return
+	if not source._profile.has("balance") or not source._profile.has("diamonds"):
+		return
+	if Time.get_ticks_msec() - source._profile_at >= TTL_MS:
+		return
+	_owner = source._owner
+	_profile = source._profile.duplicate(true)
+	_profile_at = source._profile_at
+
 func invalidate() -> void:
 	_profile.clear()
 	_catalog_at = -TTL_MS

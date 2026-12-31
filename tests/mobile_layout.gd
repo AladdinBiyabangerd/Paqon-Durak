@@ -355,6 +355,28 @@ func _diamonds(board) -> void:
 func _check_wallet() -> void:
 	TranslationServer.set_locale("az")
 	ui.select_tab(Lobby.Tab.PROFILE, false)
+	ui._nickname = "Qarabağlı_1988"
+	ui.accept_data({"balance": 12580000, "diamonds": 125800, "daily_claimed": true})
+	await _inspect("home-wallet")
+	if not ui._home_row.visible or ui._amounts.vertical:
+		failures.append("Home wallet should fit both balances in one row")
+	if ui.inbox.bell.size != ui._header.get_node("Settings").size:
+		failures.append("Header icon targets differ")
+	if get_window().size.x >= 360 and (ui._balance.text != "12 580 000" or ui._gems.text != "125 800"):
+		failures.append("Home shortened amounts that fit")
+	for large_chips in [true, false]:
+		var large := 9123456789012345678
+		ui.accept_data({"balance": large if large_chips else 12580000, "diamonds": 12580000 if large_chips else large})
+		await _inspect("home-large-" + str(large_chips))
+		var big: Label = ui._balance if large_chips else ui._gems
+		var small: Label = ui._gems if large_chips else ui._balance
+		if big.text == ui._amount(large) or small.text != "12 580 000" or not big.accessibility_name.contains(ui._amount(large)):
+			failures.append("Home wallet lost precision or shortened the other currency")
+		if ui._wallet.get_global_rect().end.x > ui.size.x or ui._balance.get_global_rect().intersects(ui._gems.get_global_rect()):
+			failures.append("Home wallet overflow")
+	ui._buy_gems.pressed.emit()
+	if ui.page != "design" or ui.pages.section != "diamonds" or ui._home_row.visible:
+		failures.append("Diamond shop shortcut or header did not switch")
 	ui._nickname = "Paqon_PX78RGMC"
 	ui._show_page("account")
 	var buy: Button = ui._header.find_child("BuyChips", true, false)

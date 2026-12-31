@@ -6,8 +6,9 @@ signal retry
 
 const Kit = preload("res://scripts/lobby_theme.gd")
 const Design = preload("res://scripts/table_theme.gd")
-const Courtyard = preload("res://assets/lobby/courtyard.png")
-const Mark = preload("res://assets/lobby/brand-mark.png")
+const Courtyard = preload("res://assets/lobby/season_winter.webp")
+const Tea = preload("res://scenes/ui/components/ArmuduLoader.gd")
+const Winter = Kit.SEASONS.winter
 const Action = preload("res://scenes/ui/components/GameActionButton.gd")
 const Transfer = preload("res://assets/craft/hud-transfer.svg")
 const Clock = preload("res://assets/craft/hud-hourglass.svg")
@@ -54,7 +55,7 @@ func _ready() -> void:
 
 func _build_background() -> void:
 	var background := ColorRect.new()
-	background.color = E.bg
+	background.color = Winter.bg
 	add_child(background)
 	background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	art.texture = Courtyard
@@ -62,11 +63,11 @@ func _build_background() -> void:
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(art)
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color(E.bg, 0), E.bg])
+	gradient.colors = PackedColorArray([Color(Winter.bg, 0), Winter.bg])
 	var fade := Kit.backdrop(gradient)
 	art.add_child(fade)
 	fade.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	fade.offset_top = -2 * Design.LOBBY_PADDING
+	fade.offset_top = -4 * Design.LOBBY_PADDING
 	shade.color = Color(E.bg, 0.66)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -74,16 +75,7 @@ func _build_background() -> void:
 func _build_brand() -> void:
 	column.add_child(brand)
 	brand.add_theme_constant_override("separation", Gap)
-	var glyph := TextureRect.new()
-	glyph.texture = Mark
-	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	glyph.custom_minimum_size.y = Kit.BADGE_SIZE
-	brand.add_child(glyph)
-	var name_label := Label.new()
-	_label(brand, name_label, Design.SHELL_TITLE_SIZE, E.text)
-	name_label.text = ProjectSettings.get_setting("application/config/name")
-	name_label.add_theme_font_override("font", Title)
+	brand.add_child(Tea.new())
 
 func _label(body: Control, label: Label, font_size: int, ink: Color) -> void:
 	# Give wrapped text its content width before the first container layout.
@@ -101,7 +93,7 @@ func _fit() -> void:
 		var scale_factor := get_window().get_stretch_transform().get_scale()
 		if pixels.has_area():
 			safe = safe.intersection(Rect2(Vector2(pixels.position) / scale_factor, Vector2(pixels.size) / scale_factor))
-	var artwork_height := minf(safe.size.y * 0.72, safe.size.x * Courtyard.get_height() / Courtyard.get_width())
+	var artwork_height := minf(minf(safe.size.y * 0.60, safe.size.y - column.get_combined_minimum_size().y - Gap), safe.size.x * Courtyard.get_height() / Courtyard.get_width())
 	art.size = Vector2(size.x, safe.position.y + artwork_height)
 	if brand.visible:
 		safe.position.y += artwork_height
@@ -119,7 +111,8 @@ func loading() -> void:
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	title.remove_theme_font_override("font")
 	title.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
-	title.add_theme_color_override("font_color", E.muted)
+	title.add_theme_color_override("font_color", Color.WHITE)
+	title.add_theme_font_override("font", Kit.embolden(ThemeDB.fallback_font))
 	title.text = tr("UPDATE_CHECK")
 	detail.hide()
 	primary.hide()
