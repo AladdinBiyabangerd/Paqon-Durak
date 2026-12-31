@@ -74,10 +74,32 @@ func _check_live_lists() -> void:
 		failures.append("Expired notice preferences did not refresh")
 	while service.notices.active:
 		await process_frame
+	await _check_shop_covers(shell)
 	await _check_live_directory(game.board)
 	game.queue_free()
 	await _settle()
 	print("Local friends, preferences and table checks completed")
+
+func _check_shop_covers(shell) -> void:
+	shell._show_page("design", "vip")
+	while shell.members.api.active:
+		await process_frame
+	var pages = shell.pages
+	var deadline := Time.get_ticks_msec() + 3000
+	while pages._warming and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if pages._covers.size() != pages.stickers.S.PACKS.size():
+		failures.append("Shop covers did not finish loading")
+	pages._tab(shell, "stickers")
+	await _settle()
+	for pack in pages.stickers.S.PACKS:
+		var item = shell._body.find_child(pack, true, false)
+		if not item or item.glyph.texture != pages._covers.get(pack):
+			failures.append("Sticker tile missed cached cover " + pack)
+	shell.select_tab(0, false)
+	await _settle()
+	if not pages._covers.is_empty():
+		failures.append("Shop retained covers after exit")
 
 func _check_live_directory(board) -> void:
 	var shell = board.lobby

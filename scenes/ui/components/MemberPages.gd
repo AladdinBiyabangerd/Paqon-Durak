@@ -12,6 +12,9 @@ const MANAGE := "https://play.google.com/store/account/subscriptions?sku=paqon_v
 const FriendList = preload("res://scenes/ui/components/FriendList.gd")
 var friend_list: FriendList
 var stickers := preload("res://scenes/ui/components/StickerShop.gd").new()
+var _covers := {}
+var _cover_host: Control
+var _warming := false
 var section := "vip"
 var confirming := ""
 var exchange_amount := 1
@@ -31,6 +34,11 @@ func store(ui) -> void:
 		if not ui._loading:
 			ui._selector(ui._body, tr("ECONOMY_RETRY"), ui.Glyph.REFRESH, false, ui._request_data.bind("shop_refresh"))
 		return
+	_cover_host = ui._body.get_child(-1)
+	_cover_host.tree_exited.connect(_release_covers, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+	_cover_host.visibility_changed.connect(_release_covers, CONNECT_DEFERRED)
+	if not _warming and _covers.size() < stickers.S.PACKS.size():
+		_warm_covers(ui.get_tree())
 	if section == "stickers":
 		stickers.render(ui, self)
 		return
@@ -51,6 +59,39 @@ func store(ui) -> void:
 	if section == "vip":
 		ui._selector(ui._body, tr("VIP_MANAGE"), ui.Glyph.GEAR, false, _manage.bind(ui))
 	ui._selector(ui._body, tr("SHOP_REFRESH"), ui.Glyph.REFRESH, false, _refresh.bind(ui))
+
+# Keep references across shop tab rebuilds so S.art() uses Godot's resource cache.
+func _shop_visible() -> bool:
+	return is_instance_valid(_cover_host) and _cover_host.is_visible_in_tree()
+
+func _release_covers() -> void:
+	if not _shop_visible():
+		_covers.clear()
+
+func _warm_covers(tree: SceneTree) -> void:
+	_warming = true
+	await tree.process_frame
+	for pack in stickers.S.PACKS:
+		if not _shop_visible():
+			break
+		if _covers.has(pack):
+			continue
+		var path := "res://assets/stickers/%s_0.webp" % pack.trim_prefix("sticker_")
+		if ResourceLoader.has_cached(path):
+			_covers[pack] = stickers.S.art(pack, 0)
+			continue
+		if ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+			push_warning("Could not queue sticker cover " + path)
+			continue
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await tree.process_frame
+		# Always collect the pending request, even after leaving the shop.
+		var texture := ResourceLoader.load_threaded_get(path)
+		if not texture:
+			push_warning("Could not load sticker cover " + path)
+		elif _shop_visible():
+			_covers[pack] = texture
+	_warming = false
 
 func _vip(ui) -> void:
 	Tile.banner(ui, tr("VIP_TITLE"), Design.SHELL_TILE_HEIGHT)
