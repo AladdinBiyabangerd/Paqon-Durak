@@ -139,6 +139,8 @@ var reduced_motion: bool:
 		Motion.reduced = value
 var _pinned_code := VBoxContainer.new()
 var _nav := HBoxContainer.new()
+var _nav_active := -1
+var _width_state := []
 var _content := MarginContainer.new()
 var _bar_insets: Array[PanelContainer] = []
 var _bold: FontVariation
@@ -559,6 +561,10 @@ func _add_bar(content: Control, edge: Side) -> void:
 
 func _fit_width() -> void:
 	var width := minf(size.x, get_viewport_rect().size.x)
+	var state := [width, get_window().size, tab == Tab.CREATE, _keyboard_overlap, _emerald, _home_row.visible]
+	if state == _width_state:
+		return
+	_width_state = state
 	var inset := Design.LOBBY_PADDING + roundi(maxf(0, width - Design.SHELL_MAX_WIDTH) / 2)
 	for side in ["left", "right"]:
 		_content.add_theme_constant_override("margin_" + side, inset)
@@ -663,7 +669,6 @@ func _home_header(enabled: bool) -> void:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if enabled else HORIZONTAL_ALIGNMENT_LEFT
 	_header.get_parent().queue_redraw()
-	_fit_width()
 	_style_wallet()
 
 func _wallet_capsule(line: HBoxContainer) -> void:
@@ -871,29 +876,41 @@ func _navigate(index: int) -> void:
 		select_tab([Tab.PROFILE, Tab.OPEN, Tab.CREATE, Tab.PRIVATE][index])
 
 func _render_nav() -> void:
-	_clear(_nav)
 	_sync_chrome()
+	var initial := _nav.get_child_count() == 0
+	var selected := 4 if page == "friends" else int([0, 1, 3, 2][tab])
 	for i in TabKeys.size():
+		var button := _create_nav_button(i) if initial else _nav.get_child(i) as Button
 		var label := tr(TabKeys[i])
-		if i == 0:
-			label = tr("NAV_HOME")
-		elif i == 3:
-			label = tr("NAV_CODE")
-		var button := _button(_nav, label, _navigate.bind(i))
-		button.accessibility_name = tr(TabKeys[i])
-		button.toggle_mode = true
+		button.text = tr("NAV_HOME") if i == 0 else (tr("NAV_CODE") if i == 3 else label)
+		button.accessibility_name = label
 		button.disabled = not _waiting.is_empty()
-		button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-		var active: bool = i == (4 if page == "friends" else [0, 1, 3, 2][tab])
-		if active:
-			button.add_theme_font_override("font", _bold)
-		button.set_pressed_no_signal(active)
-		button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		if i == 2:
-			button.draw.connect(_draw_create.bind(button))
-	_style_nav()
+		# A toggle has already flipped by the time its pressed signal reaches us.
+		button.set_pressed_no_signal(i == selected)
+		if not initial and selected != _nav_active and i in [selected, _nav_active]:
+			_style_nav_selection(button, i)
+	_nav_active = selected
+	if initial:
+		_style_nav()
+
+func _create_nav_button(i: int) -> Button:
+	var button := _button(_nav, "", _navigate.bind(i))
+	button.toggle_mode = true
+	button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+	button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	if i == 2:
+		button.draw.connect(_draw_create.bind(button))
+	return button
+
+func _style_nav_selection(button: Button, i: int) -> void:
+	if button.button_pressed:
+		button.add_theme_font_override("font", _bold)
+	elif button.has_theme_font_override("font"):
+		button.remove_theme_font_override("font")
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, _nav_surface(i, button.button_pressed, state == "hover"))
 
 func _draw_create(button: Button) -> void:
 	var center := Vector2(button.size.x / 2, 15)
@@ -907,13 +924,13 @@ func _style_nav() -> void:
 	var icons := [Glyph.HOME, Glyph.CARDS, Glyph.PLUS, Glyph.KEY, Glyph.PEOPLE]
 	for button: Button in _nav.get_children():
 		var i := button.get_index()
-		var active := button.button_pressed
 		var tint: Color = Emerald.ink if i == 2 else Color.TRANSPARENT
 		button.add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
 		if not _emerald:
 			button.add_theme_color_override("font_disabled_color", Emerald.muted)
-		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			button.add_theme_stylebox_override(state, _nav_surface(i, active, state == "hover"))
+		elif button.has_theme_color_override("font_disabled_color"):
+			button.remove_theme_color_override("font_disabled_color")
+		_style_nav_selection(button, i)
 		for color in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
 			button.add_theme_color_override(color, Emerald.text)
 		_set_icon(button, _glyph(icons[i]), 26, tint)
@@ -951,6 +968,7 @@ func _sync_chrome() -> void:
 	var changed := LobbyTheme.activate(key, remote_config.get("palette", {}) if remote_config.enabled else {})
 	if not changed and use_emerald == _emerald and home_theme == key:
 		return
+	_width_state.clear()
 	_emerald = use_emerald
 	home_theme = key
 	if changed:
@@ -1036,6 +1054,7 @@ func _render(reset_scroll := true) -> void:
 	_sync_chrome()
 	_animate_page = reset_scroll
 	_fit_keyboard(null, 0)
+	_home_header(tab == Tab.PROFILE and page.is_empty() and not settings_page.opened and _waiting.is_empty())
 	_fit_width()
 	_body.add_theme_constant_override("separation", Design.LOBBY_GAP if _emerald_page() else Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
@@ -1054,7 +1073,6 @@ func _render(reset_scroll := true) -> void:
 	_clear(_footer)
 	_footer.get_parent().hide()
 	var in_cup: bool = page == "tournament" and (not _waiting.is_empty() or cup.event.get("state") == "champion")
-	_home_header(tab == Tab.PROFILE and page.is_empty() and not settings_page.opened and _waiting.is_empty())
 	_header.get_parent().visible = not settings_page.opened and not in_cup
 	_nav.get_parent().visible = not in_cup
 	if settings_page.opened:

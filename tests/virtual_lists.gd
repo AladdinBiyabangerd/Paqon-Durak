@@ -21,6 +21,7 @@ func _run() -> void:
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.requested.connect(func(kind, options): actions.append([kind, options.code]))
 	await _settle()
+	await _check_navigation()
 	await _check_cached_open()
 	for lang in ["az", "en", "ru"]:
 		TranslationServer.set_locale(lang)
@@ -104,6 +105,37 @@ func _check_live_directory(board) -> void:
 func _settle() -> void:
 	for i in 5:
 		await process_frame
+
+func _check_navigation() -> void:
+	var buttons: Array = ui._nav.get_children()
+	var code: Button = buttons[3]
+	var locale := TranslationServer.get_locale()
+	code.grab_focus()
+	await _settle()
+	for lang in ["az", "en", "ru", "tr"]:
+		TranslationServer.set_locale(lang)
+		ui.select_tab(ui.Tab.PRIVATE, false)
+		await _settle()
+		if ui._nav.get_children() != buttons or not code.has_focus():
+			failures.append("Navigation lost controls or focus")
+		if code.text != tr("NAV_CODE") or code.accessibility_name != tr("SHELL_PRIVATE"):
+			failures.append("Stale navigation language " + lang)
+		if not code.button_pressed or buttons[0].button_pressed or not code.has_theme_font_override("font"):
+			failures.append("Wrong active navigation tab")
+		if code.size.y < ui.LobbyTheme.touch_minimum(root).y:
+			failures.append("Small navigation target")
+		code.set_pressed_no_signal(false)
+		code.pressed.emit()
+		if not code.button_pressed:
+			failures.append("Reselecting the current tab deselected it")
+	TranslationServer.set_locale(locale)
+	ui.show_waiting("ONLINE_WAITING")
+	if not buttons.all(func(button): return button.disabled):
+		failures.append("Navigation enabled while waiting")
+	ui._waiting = ""
+	ui.select_tab(ui.Tab.PROFILE, false)
+	if code.disabled or code.has_theme_font_override("font") or not buttons[0].button_pressed:
+		failures.append("Navigation did not recover after waiting")
 
 func _check_cached_open() -> void:
 	var profile := {"balance":100, "weekly":[], "overall":[]}
