@@ -25,7 +25,13 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
     private static final String CUP_CHANNEL = "paqon_tournaments";
     private static final String CUP_EXTRA = "paqon_cup_id";
     private static final AtomicReference<String> cup = new AtomicReference<>("");
+    static final AtomicReference<Runnable> listener = new AtomicReference<>();
     static volatile boolean foreground;
+
+    private static void wakeGame() {
+        Runnable callback = listener.get();
+        if (callback != null) callback.run();
+    }
     static volatile String token = "";
 
     static void setup(Activity activity) {
@@ -46,7 +52,10 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
             }
         }
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-            if (task.isSuccessful()) token = task.getResult();
+            if (task.isSuccessful()) {
+                token = task.getResult();
+                wakeGame();
+            }
             else Log.w("Paqon", "FCM registration unavailable");
         });
     }
@@ -54,6 +63,7 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
     @Override
     public void onNewToken(String value) {
         token = value;
+        wakeGame();
     }
 
     public static void acceptIntent(Intent intent) {
@@ -64,7 +74,11 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
             intent.removeExtra(CUP_EXTRA);
             if (id != null && id.matches("[0-9a-f-]{36}")) cup.set("cup_open|" + id);
         }
-        if (!intent.hasExtra(EXTRA)) return;
+        if (intent.hasExtra(EXTRA)) consumeIntentExtra(intent);
+        wakeGame();
+    }
+
+    private static void consumeIntentExtra(Intent intent) {
         String id = intent.getStringExtra(EXTRA);
         intent.removeExtra(EXTRA);
         if (id != null && id.matches("[0-9a-f-]{36}")) pending.set(id);
@@ -96,6 +110,7 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
             data.put("expires", Long.toString(sent + (tournament ? 900000 : 60000)));
         }
         GameNotices.show(this, data, new Intent(this, com.godot.game.GodotApp.class));
+        wakeGame();
     }
 
     static boolean presentInGame(String kind, String id, String sender) {

@@ -62,7 +62,7 @@ var initial_wait := false
 var replay_button := ActionButton.new()
 var seat_controls := preload("res://scenes/ui/components/TableWaiting.gd").new()
 var result_modal := ModalShell.new()
-var next_notice_check := 0
+var notice_pending := true
 var cup_alert := ""
 var cup_open := false
 var cup_announced := ""
@@ -202,6 +202,7 @@ func _ready() -> void:
 	_add_button("DEAL", _deal_or_restart)
 	GuestIdentity.google_sign_in_status.connect(_show_google_status)
 	GuestIdentity.ready_for_online_play.connect(_on_account_ready)
+	GuestIdentity.notice_available.connect(func(): notice_pending = true)
 	GuestIdentity.unavailable.connect(func(_error: String):
 		if google_prompt_pending:
 			_show_google_status("google_failed"))
@@ -526,6 +527,8 @@ func _show_action(button: Button, show_now: bool) -> void:
 		clock_layer.queue_redraw())
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		notice_pending = true
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_badge_text = ""
 		queue_redraw()
@@ -991,13 +994,17 @@ func _check_cup_notice() -> void:
 	if not lobby.visible or online.active or dialog.visible or GuestIdentity.changing or lobby_api.active \
 			or not lobby._room.is_empty() or not lobby._waiting.is_empty() or lobby._loading:
 		return
-	if GuestIdentity.android_available() and not GuestIdentity.uid.is_empty() and Time.get_ticks_msec() >= next_notice_check:
-		next_notice_check = Time.get_ticks_msec() + 400
-		lobby.inbox.sync()
-		var route := GuestIdentity.consume_notice()
-		if not route.is_empty():
-			_open_notice(route)
-			return
+	if lobby._background or lobby._fullscreen:
+		return
+	if GuestIdentity.android_available() and not GuestIdentity.uid.is_empty():
+		if notice_pending:
+			var route := GuestIdentity.consume_notice()
+			notice_pending = not route.is_empty()
+			if notice_pending:
+				_open_notice(route)
+				return
+		if lobby.inbox.gift_pending or Time.get_ticks_msec() >= lobby.inbox.next_sync:
+			lobby.inbox.sync()
 	var rules: Dictionary = lobby._profile.get("tournament", {})
 	if not cup_alert.is_empty() and rules.get("tournament_id", "") == cup_alert and not rules.get("queued", false):
 		cup_announced = cup_alert
@@ -2518,6 +2525,7 @@ func _clear_trial() -> void:
 			lobby._render(false)
 
 func _on_account_ready(_uid: String, account_name: String) -> void:
+	notice_pending = true
 	if remote_ui.trial and remote_ui.trial.account_uid != _uid:
 		_clear_trial()
 	if lobby._profile_uid != _uid:

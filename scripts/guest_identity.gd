@@ -12,6 +12,7 @@ var provider := ""
 var _android: Object
 signal account_status(key: String)
 signal signed_out
+signal notice_available
 var changing := false
 var _ending_uid := ""
 var _outcome := ""
@@ -26,6 +27,8 @@ func _ready() -> void:
 		_delete_request.timeout = 20
 		_delete_request.max_redirects = 0
 		_delete_request.request_completed.connect(_delete_response)
+		if _android.has_signal("notice_available"):
+			_android.notice_available.connect(func(): notice_available.emit(), CONNECT_DEFERRED)
 		_android.deletion_token.connect(_delete_token)
 		_android.session_ended.connect(_session_ended)
 		_android.guest_identity_result.connect(_on_identity_result)

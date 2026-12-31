@@ -39,14 +39,19 @@ import java.util.Map;
 import java.util.Set;
 
 public final class GuestIdentityPlugin extends GodotPlugin {
+    private final Runnable noticeListener = () ->
+            runOnRenderThread(() -> emitSignal("notice_available"));
+
     @Override
     public void onMainResume() {
+        PaqonMessagingService.listener.set(noticeListener);
         PaqonMessagingService.foreground = true;
     }
 
     @Override
     public void onMainPause() {
         PaqonMessagingService.foreground = false;
+        PaqonMessagingService.listener.compareAndSet(noticeListener, null);
     }
 
     @UsedByGodot
@@ -205,6 +210,7 @@ public final class GuestIdentityPlugin extends GodotPlugin {
         signals.add(new SignalInfo("profile_photo", String.class));
         signals.add(new SignalInfo("deletion_token", String.class));
         signals.add(new SignalInfo("session_ended", Boolean.class));
+        signals.add(new SignalInfo("notice_available"));
         return signals;
     }
 

@@ -13,7 +13,7 @@ signal economy_received(view: Dictionary)
 signal economy_failed(key: String)
 
 const ENDPOINT := "wss://appsbackend.up.railway.app/v1/apps/pagon/game/ws"
-const HTTP_ACTIONS := ["profile", "catalog", "bonus", "tables", "community", "portrait", "identity", "verify"]
+const HTTP_ACTIONS := ["profile", "catalog", "bonus", "tables", "inbox", "community", "portrait", "identity", "verify"]
 const RETRY_DELAYS := [100, 350, 750, 1_500]
 const RESUME_TIMEOUT := 2200
 const CONNECT_TIMEOUT := 7_000
@@ -361,7 +361,7 @@ func _open(endpoint: String, token: String) -> void:
 			url = base.get_base_dir() + ("/billing/identity" if _kind == "identity" else "/billing/google/verify")
 		var payload := JSON.stringify(_options) if _kind in ["verify", "community", "portrait"] else ""
 		var headers := PackedStringArray(["Authorization: Bearer " + token, "Content-Type: application/json"])
-		if _kind in ["catalog", "tables"]:
+		if _kind in ["catalog", "tables", "inbox"]:
 			_options.cache_key = url
 			if _validators.has(url):
 				headers.append("If-None-Match: " + _validators[url])
@@ -417,8 +417,14 @@ func _retry() -> void:
 
 
 func _on_economy_result(result: int, status: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	if _kind == "inbox" and status in [404, 405]:
+		start("community", {"action":"inbox"})
+		return
 	var key := str(_options.get("cache_key", ""))
 	if result == HTTPRequest.RESULT_SUCCESS and status == 304 and _responses.has(key):
+		if _kind == "inbox":
+			_receive_http({"unchanged":true})
+			return
 		var cached: Dictionary = _responses[key].duplicate(true)
 		if _kind == "tables":
 			cached.unchanged = true

@@ -17,7 +17,8 @@ var notice_status := ""
 var notice_item := ""
 var registered_token := ""
 var pending_token := ""
-var next_check := 0
+var notice_pending := true
+var background := false
 var retry_device := 0
 var device_delay := 30000
 var next_page := ""
@@ -39,6 +40,7 @@ var exchange_ids := {}
 var exchange_item := ""
 
 func _ready() -> void:
+	GuestIdentity.notice_available.connect(func(): notice_pending = true)
 	add_child(catalog_images)
 	Style.catalog = catalog_images
 	add_child(api)
@@ -48,6 +50,7 @@ func _ready() -> void:
 	notices.economy_failed.connect(_notice_error)
 	add_child(devices)
 	devices.economy_received.connect(func(_data: Dictionary):
+		notice_pending = true
 		registered_token = pending_token
 		device_delay = 30000
 		retry_device = 0)
@@ -87,12 +90,17 @@ func reset() -> void:
 	selected = ""
 	verifying = ""
 	is_checking_out = false
+	notice_pending = true
 	account_uid = GuestIdentity.uid
 	Style.update({})
 	restore()
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		background = true
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready():
+		background = false
+		notice_pending = true
 		restore()
 
 func restore() -> void:
@@ -220,11 +228,13 @@ func _billing_failed(_key: String) -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	if now < next_check or not GuestIdentity.android_available():
+	if background or not (notice_pending or (retry_device > 0 and now >= retry_device and not devices.active)):
 		return
-	next_check = now + 500
+	if not GuestIdentity.android_available():
+		return
 	if GuestIdentity.changing or GuestIdentity.uid.is_empty() or GuestIdentity.uid != account_uid:
 		return
+	notice_pending = false
 	var token := GuestIdentity.invite_token()
 	if not devices.active and not token.is_empty() and now >= retry_device:
 		var device := {"action":"device", "room":"inbox_v1", "code":token, "item":GuestIdentity.notice_zone(),
@@ -234,6 +244,8 @@ func _process(_delta: float) -> void:
 			pending_token = key
 			devices.start("community", device)
 	var invite := GuestIdentity.consume_invite().split("|", true, 1)
+	if not invite[0].is_empty():
+		notice_pending = true
 	if invite.size() == 2 and invite[0] in ["cup_open", "cup_started"] and invite[1].length() == 36:
 		cup_notification.emit(invite[1], invite[0] == "cup_open")
 	elif invite[0].length() == 36:

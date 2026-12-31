@@ -1442,7 +1442,33 @@ func _notice_preferences() -> void:
 	if ui.inbox.items.size() != 1 or ui.inbox.count.text != "1":
 		failures.append("Missing unread gift")
 		return
-	board._open_notice("inbox|" + ui.inbox.items[0].id)
+	var id: String = ui.inbox.items[0].id
+	var panel = ui.inbox.rows[id].panel
+	ui.inbox.open()
+	while ui.inbox.api.active:
+		await get_tree().process_frame
+	if ui.inbox.rows[id].panel != panel or ui.inbox.delay != 120000:
+		failures.append("Unchanged inbox rebuilt its row or skipped backoff")
+	var second: Dictionary = ui.inbox.items[0].duplicate(true)
+	second.id = "local-row"
+	ui.inbox.items.append(second)
+	ui.inbox._update_rows()
+	var old_row = ui.inbox.rows[second.id].panel
+	var updated: Dictionary = second.duplicate(true)
+	updated.opened = true
+	ui.inbox.items[1] = updated
+	ui.inbox._update_rows()
+	if ui.inbox.rows[id].panel != panel or ui.inbox.rows[second.id].panel == old_row:
+		failures.append("Inbox did not isolate changed rows")
+	ui.inbox.items.pop_back()
+	ui.inbox._update_rows()
+	ui._background = true
+	ui.inbox.next_sync = 0
+	ui.inbox.sync()
+	if ui.inbox.api.active:
+		failures.append("Background inbox sync")
+	ui._background = false
+	board._open_notice("inbox|" + id)
 	while ui.inbox.api.active:
 		await get_tree().process_frame
 	if ui.inbox.count.visible or ui.page != "design" or ui.pages.section != "diamonds":
