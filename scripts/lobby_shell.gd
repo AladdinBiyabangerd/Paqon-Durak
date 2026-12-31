@@ -86,6 +86,9 @@ var _entry_tiers: Array = Fees
 var _chip_balance := -1
 var _diamond_balance := -1
 var _tables: Array = []
+var _table_cards := {}
+var _table_refresh: Button
+var _table_filters: VBoxContainer
 var _auto_fill := false
 var _poll_seconds := 5
 var _automatic_poll := false
@@ -441,6 +444,9 @@ func show_error(key: String) -> void:
 	_render(false)
 
 func accept_data(view: Dictionary) -> void:
+	var had_error := not _data_error.is_empty()
+	var previous_tiers := _entry_tiers
+	var previous_fill := _auto_fill
 	_loading = false
 	_data_error = ""
 	var previous_balance := _chip_balance
@@ -451,16 +457,9 @@ func accept_data(view: Dictionary) -> void:
 			_settings.entry = 0
 		if _filters.entry not in _entry_tiers:
 			_filters.entry = -1
+	var rows_changed := false
 	if view.has("tables"):
-		_auto_fill = view.get("auto_fill", false)
-		_tables_timer.stop()
-		_next_cursor = view.get("next", "")
-		_poll_seconds = mini(15, _poll_seconds + 5) if _automatic_poll and view.get("unchanged", false) and _can_refresh_tables() else 5
-		_automatic_poll = false
-		if table_cursor.is_empty():
-			_tables = view.tables.duplicate()
-		else:
-			_tables.append_array(view.tables)
+		rows_changed = _accept_tables(view)
 	else:
 		_diamond_balance = int(view.get("diamonds", -1))
 		_profile = view.duplicate()
@@ -473,11 +472,39 @@ func accept_data(view: Dictionary) -> void:
 		if _checking_reward and page == "economy" and is_visible_in_tree():
 			_checking_reward = false
 			rewards.watch()
-	_update_header()
-	if previous_balance >= 0 and _chip_balance > previous_balance:
-		Motion.pop(_balance)
+	if not view.has("tables") or previous_balance != _chip_balance:
+		_update_header()
+		if previous_balance >= 0 and _chip_balance > previous_balance:
+			Motion.pop(_balance)
+	if view.has("tables") and _table_refresh and _can_refresh_tables():
+		if previous_balance != _chip_balance:
+			_fit_width()
+		var filters_changed := previous_fill != _auto_fill or previous_tiers != _entry_tiers
+		_table_refresh.disabled = false
+		_sync_polling()
+		# A loading screen has no rows or empty-state controls yet.
+		if filters_changed or rows_changed or had_error or _body.get_child(-1) == _table_filters:
+			_refresh_rows(filters_changed)
+		elif _table_cards.is_empty() and not _next_cursor.is_empty():
+			_more_tables.call_deferred()
+		return
 	if settings_page.opened or tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends", "tournament"]:
 		_render(false)
+
+func _accept_tables(view: Dictionary) -> bool:
+	_auto_fill = view.get("auto_fill", false)
+	_tables_timer.stop()
+	_next_cursor = view.get("next", "")
+	_poll_seconds = mini(15, _poll_seconds + 5) if _automatic_poll and view.get("unchanged", false) and _can_refresh_tables() else 5
+	_automatic_poll = false
+	if not table_cursor.is_empty():
+		_tables.append_array(view.tables)
+		return not view.tables.is_empty()
+	# A cached first page may replace a longer, paginated directory.
+	if _tables == view.tables:
+		return false
+	_tables = view.tables.duplicate()
+	return true
 
 func reject_data(key: String) -> void:
 	_checking_reward = false
@@ -856,6 +883,9 @@ func _render(reset_scroll := true) -> void:
 	_body.add_theme_constant_override("separation", Design.LOBBY_GAP if _emerald_page() else Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
 	_fit_player_row = Callable()
+	_table_cards.clear()
+	_table_refresh = null
+	_table_filters = null
 	_clear(_body)
 	_clear(_pinned_code)
 	_pinned_code.hide()
@@ -928,9 +958,15 @@ func _build_open() -> void:
 	refresh.tooltip_text = tr("SHELL_REFRESH")
 	refresh.custom_minimum_size = Vector2.ONE * LobbyTheme.BADGE_SIZE
 	refresh.disabled = _loading
+	_table_refresh = refresh
+	_build_table_filters()
+	_table_list()
+
+func _build_table_filters() -> void:
 	var filter_card := VBoxContainer.new()
 	filter_card.add_theme_constant_override("separation", Design.ACTION_GAP)
 	_body.add_child(filter_card)
+	_table_filters = filter_card
 	var strip := _line(filter_card)
 	var count := int(_filters.mode != "") + int(_filters.get("throw", "") != "")
 	count += int(_filters.players != 0) + int(_filters.entry >= 0)
@@ -938,7 +974,7 @@ func _build_open() -> void:
 	_selector(strip, filter_text, Glyph.ANY, _show_filters or count > 0, func():
 		_show_filters = not _show_filters
 		_expanded_filter = ""
-		_render(false), true)
+		_refresh_rows(), true)
 	_filter_choices(strip, filter_card, "players", Glyph.PEOPLE,
 		[0, 2, 3, 4, 5, 6], [tr("SHELL_PLAYERS"), "2", "3", "4", "5", "6"])
 	_filter_choices(strip, filter_card, "entry", Glyph.COIN,
@@ -947,7 +983,6 @@ func _build_open() -> void:
 		_extra_filters(_card(filter_card))
 	if _auto_fill:
 		_label(filter_card, tr("AUTO_RIVALS"), Design.SHELL_META_SIZE, Palette.muted).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_table_list()
 
 func _extra_filters(filter_card: Container) -> void:
 	_label(filter_card, tr("TABLE_MODE"), Design.SHELL_META_SIZE, Emerald.accent, BrandFont)
@@ -972,46 +1007,84 @@ func _status_card(message: String, glyph: int) -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
+func _refresh_rows(rebuild_filters := true) -> void:
+	var offset := _scroll.scroll_vertical
+	var start := _table_filters.get_index()
+	# Keep live cards attached so focus and scroll survive directory updates.
+	for child in _body.get_children().slice(start + 1):
+		if not child.has_meta(&"table_data"):
+			_body.remove_child(child)
+			child.queue_free()
+	if rebuild_filters:
+		_body.remove_child(_table_filters)
+		_table_filters.queue_free()
+		_build_table_filters()
+		_body.move_child(_table_filters, start)
+	_table_list()
+	_finish_scroll(offset)
+
 func _table_list() -> void:
+	var index := _table_filters.get_index() + 1
+	var previous := _table_cards
+	_table_cards = {}
 	if not _data_error.is_empty():
 		_status_card(tr(_data_error), Glyph.REFRESH)
+		_body.move_child(_body.get_child(-1), index)
+		index += 1
 	var shown := 0
 	for table: Dictionary in _tables:
-		var options: Dictionary = table.options
-		if _filters.mode != "" and _filters.mode != options.mode:
+		if not _matches_filters(table.options):
 			continue
-		if _filters.get("throw", "") != "" and _filters.throw != options.throw:
+		var id := str(table.get("id", ""))
+		if _table_cards.has(id):
 			continue
-		if _filters.players != 0 and _filters.players != int(options.players):
-			continue
-		if _filters.entry >= 0 and _filters.entry != int(options.entry):
-			continue
+		var card: PanelContainer = previous.get(id)
+		if card and card.get_meta(&"table_data") == table:
+			previous.erase(id)
+		else:
+			card = _room_item(table)
+			card.set_meta(&"table_data", table.duplicate(true))
+		_table_cards[id] = card
+		if card.get_index() != index + shown:
+			_body.move_child(card, index + shown)
 		shown += 1
-		_room_item(table)
-	if shown == 0 and not _next_cursor.is_empty() and _data_error.is_empty():
-		_more_tables.call_deferred()
-	if shown == 0 and not _loading and _data_error.is_empty():
-		var filtered: bool = _filters.mode != "" or _filters.players != 0 or _filters.entry >= 0 or _filters.get("throw", "") != ""
-		var short := _show_filters or not _expanded_filter.is_empty()
-		TableStyle.scene(_body, Design.SHELL_TILE_HEIGHT if short else Design.SHELL_HERO_HEIGHT)
-		_label(_body, tr("SHELL_NO_TABLES"), Design.SHELL_SECTION_SIZE, Palette.brand, _bold).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if filtered:
-			var reset := _button(_body, tr("CLEAR_FILTERS"), _reset_filters, true)
-			_set_icon(reset, _glyph(Glyph.REFRESH), 22, Palette.panel)
-		var create := _button(_body, tr("TABLE_NEW"), _configure_public, not filtered)
-		_set_icon(create, _glyph(Glyph.CARDS), 22, Palette.deep if filtered else Palette.panel)
+	for card in previous.values():
+		_body.remove_child(card)
+		card.queue_free()
+	if shown == 0 and _data_error.is_empty():
+		if not _next_cursor.is_empty():
+			_more_tables.call_deferred()
+		if not _loading:
+			_empty_tables()
+
+func _matches_filters(options: Dictionary) -> bool:
+	return (_filters.mode == "" or _filters.mode == options.mode) \
+		and (_filters.get("throw", "") == "" or _filters.throw == options.throw) \
+		and (_filters.players == 0 or _filters.players == int(options.players)) \
+		and (_filters.entry < 0 or _filters.entry == int(options.entry))
+
+func _empty_tables() -> void:
+	var filtered: bool = _filters.mode != "" or _filters.players != 0 or _filters.entry >= 0 or _filters.get("throw", "") != ""
+	var short := _show_filters or not _expanded_filter.is_empty()
+	TableStyle.scene(_body, Design.SHELL_TILE_HEIGHT if short else Design.SHELL_HERO_HEIGHT)
+	_label(_body, tr("SHELL_NO_TABLES"), Design.SHELL_SECTION_SIZE, Palette.brand, _bold).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if filtered:
+		var reset := _button(_body, tr("CLEAR_FILTERS"), _reset_filters, true)
+		_set_icon(reset, _glyph(Glyph.REFRESH), 22, Palette.panel)
+	var create := _button(_body, tr("TABLE_NEW"), _configure_public, not filtered)
+	_set_icon(create, _glyph(Glyph.CARDS), 22, Palette.deep if filtered else Palette.panel)
 
 func _reset_filters() -> void:
 	_filters = {"mode": "", "players": 0, "entry": -1}
 	_show_filters = false
 	_expanded_filter = ""
-	_render()
+	_refresh_rows()
 
 func _configure_public() -> void:
 	_room_type = "public_create"
 	select_tab(Tab.CREATE, false)
 
-func _room_item(table: Dictionary) -> void:
+func _room_item(table: Dictionary) -> PanelContainer:
 	var options: Dictionary = table.options
 	var panel := _card(_body)
 	var row := _line(panel)
@@ -1038,6 +1111,7 @@ func _room_item(table: Dictionary) -> void:
 	_table_stat(specs, seats, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
 	if int(options.entry) > 0:
 		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE - 2)
+	return panel.get_parent() as PanelContainer
 
 func _table_stat(parent: Container, value: String, texture: Texture2D, alignment: int) -> void:
 	var group := _line(parent)
@@ -1354,10 +1428,10 @@ func handle_back() -> bool:
 		pages._tab(self, pages.section)
 	elif tab == Tab.OPEN and not _expanded_filter.is_empty():
 		_expanded_filter = ""
-		_render(false)
+		_refresh_rows()
 	elif tab == Tab.OPEN and _show_filters:
 		_show_filters = false
-		_render(false)
+		_refresh_rows()
 	elif tab == Tab.CREATE and _advanced_table:
 		_toggle_advanced()
 	elif not _history.is_empty():
@@ -1532,8 +1606,12 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 
 func _request_data(kind: String) -> void:
 	_loading = true
-	_data_error = ""
-	_render(false)
+	if kind == "tables" and _table_refresh and not _tables.is_empty() and not _table_cards.is_empty() and _data_error.is_empty():
+		_table_refresh.disabled = true
+		_sync_polling()
+	else:
+		_data_error = ""
+		_render(false)
 	data_requested.emit(kind)
 
 func _near_end(value: float) -> void:
@@ -1565,7 +1643,7 @@ func _rank_period(weekly: bool) -> void:
 func _filter(key: String, value: Variant) -> void:
 	_expanded_filter = ""
 	_filters[key] = value
-	_render(false)
+	_refresh_rows()
 
 func _change(key: String, value: Variant) -> void:
 	_settings[key] = value
@@ -1768,7 +1846,7 @@ func _filter_choices(row: Container, parent: Container, key: String, glyph: int,
 		caption = _compact_amount(values[selected]) if selected > 0 else tr("ENTRY_FEE")
 	_selector(row, caption, glyph, expanded or selected > 0, func():
 		_expanded_filter = "" if expanded else key
-		_render(false), true)
+		_refresh_rows(), true)
 	if not expanded:
 		return
 	var grid := GridContainer.new()

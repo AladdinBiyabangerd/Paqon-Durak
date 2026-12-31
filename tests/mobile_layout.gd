@@ -19,6 +19,17 @@ func _ready() -> void:
 	var game := Game.instantiate()
 	add_child(game)
 	ui = game.board.lobby
+	if "--table-updates" in OS.get_cmdline_user_args():
+		for connection in ui.data_requested.get_connections():
+			ui.data_requested.disconnect(connection.callable)
+		ui.show()
+		ui.select_tab(Lobby.Tab.OPEN, false)
+		_check_table_updates()
+		for failure in failures:
+			push_error(failure)
+		print("Table update issues: ", failures.size())
+		get_tree().quit(0 if failures.is_empty() else 1)
+		return
 	if "--remote-lobby" in OS.get_cmdline_user_args():
 		await _remote_lobby()
 		return
@@ -89,6 +100,63 @@ func _ready() -> void:
 		push_error(failure)
 	print("Screens: ", checks, " resolution: ", get_window().size, " issues: ", failures.size())
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _check_table_updates() -> void:
+	var a := {"id":"a", "host":"A", "options":ui._settings.duplicate(), "occupied":1}
+	var b := a.duplicate(true)
+	b.id = "b"
+	b.host = "B"
+	a.options.players = 2
+	b.options.players = 4
+	var first := {"tables":[a, b], "auto_fill":true, "next":"b", "balance":500}
+	ui.accept_data(first)
+	var card_a = ui._table_cards.a
+	var card_b = ui._table_cards.b
+	var filters = ui._table_filters
+	ui._refresh_open_tables()
+	var cached := first.duplicate(true)
+	cached.unchanged = true
+	ui.accept_data(cached)
+	if ui._table_cards.a != card_a or ui._table_filters != filters or ui._poll_seconds != 10 or ui._tables_timer.is_stopped():
+		failures.append("Cached poll rebuilt controls or lost the polling timer")
+	ui._more_tables()
+	if not ui._table_refresh.disabled or ui._table_cards.b != card_b:
+		failures.append("Pagination replaced cards while loading")
+	var c := b.duplicate(true)
+	c.id = "c"
+	ui.accept_data({"tables":[c], "auto_fill":true})
+	if ui._table_cards.keys() != ["a","b","c"] or ui._table_cards.a != card_a or ui._table_cards.b != card_b:
+		failures.append("Pagination failed to append in place")
+	ui._fetch_tables()
+	ui.accept_data(cached)
+	if ui._table_cards.has("c") or ui._table_refresh.disabled:
+		failures.append("Cached first page retained stale rows")
+	_check_table_changes(first, card_a, card_b)
+
+func _check_table_changes(first: Dictionary, card_a: Control, card_b: Control) -> void:
+	var changed := first.duplicate(true)
+	changed.tables.reverse()
+	changed.tables[0].occupied = 2
+	changed.balance = 400
+	changed.next = ""
+	ui.accept_data(changed)
+	if ui._table_cards.a != card_a or ui._table_cards.b == card_b or ui._body.get_child(-1) != card_a or ui._chip_balance != 400:
+		failures.append("Row replacement, order or balance mismatch")
+	ui._filter("players", 2)
+	if ui._table_cards.keys() != ["a"] or ui._table_cards.a != card_a:
+		failures.append("Filtering replaced a matching row")
+	ui._reset_filters()
+	ui.reject_data("ONLINE_OFFLINE")
+	ui._fetch_tables()
+	ui.accept_data(changed)
+	if not ui._data_error.is_empty() or ui._table_refresh.disabled or ui._table_cards.size() != 2:
+		failures.append("Retry did not restore the directory")
+	ui.accept_data({"tables":[]})
+	if not ui._table_cards.is_empty() or ui._body.get_child_count() <= 2:
+		failures.append("Empty state missing")
+	ui.select_tab(Lobby.Tab.PRIVATE, false)
+	if not ui._table_cards.is_empty() or ui._table_refresh != null:
+		failures.append("Directory controls retained after leaving")
 
 func _catalog_fixture() -> void:
 	var prices := {"weekly":"1,69", "monthly":"4,29", "quarterly":"11,99", "yearly":"39,99",
