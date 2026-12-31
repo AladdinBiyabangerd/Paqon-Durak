@@ -96,7 +96,9 @@ func sync() -> void:
 func event(id: String, opened: bool) -> void:
 	if account_uid != GuestIdentity.uid:
 		reset()
-	pending.append({"action":"inbox_open" if opened else "inbox_received", "code":id})
+	var command := {"action":"inbox_open" if opened else "inbox_received", "code":id}
+	if not pending.has(command):
+		pending.append(command)
 	next_sync = 0
 	sync()
 
@@ -114,6 +116,7 @@ func _received(data: Dictionary) -> void:
 	items = data.items
 	if sending.has("code"):
 		pending.pop_front()
+		GuestIdentity.acknowledge_notice(sending.code)
 		for item in items:
 			if item.id == sending.code:
 				if sending.action == "inbox_open":

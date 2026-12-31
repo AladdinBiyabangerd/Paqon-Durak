@@ -150,6 +150,10 @@ func consume_notice() -> String:
 		return _android.consumeNotice(uid)
 	return ""
 
+func acknowledge_notice(event: String) -> void:
+	if _android and _android.has_method("acknowledgeNotice") and not uid.is_empty():
+		_android.acknowledgeNotice(uid, event)
+
 func clear_table_notice(target: String) -> void:
 	if _android and _android.has_method("joinedTable") and not target.is_empty():
 		_android.joinedTable(target)

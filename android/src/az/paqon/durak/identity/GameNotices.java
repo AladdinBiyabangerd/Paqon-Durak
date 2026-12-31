@@ -11,6 +11,7 @@ import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -40,15 +41,33 @@ final class GameNotices {
         if (id != null && id.matches("[0-9a-f-]{36}")) opened.set(id);
     }
 
-    static String consume(Context context, String uid) {
+    private static String receiptUser;
+    private static final ArrayDeque<String> receipts = new ArrayDeque<>();
+
+    static synchronized void acknowledge(Context context, String uid, String event) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        if (!uid.equals(prefs.getString("receipt_" + event, ""))) return;
+        prefs.edit().remove("receipt_" + event).apply();
+        receipts.remove(event);
+    }
+
+    static synchronized String consume(Context context, String uid) {
         String id = opened.getAndSet(null);
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         if (id == null) {
-            for (String key : prefs.getAll().keySet()) {
-                if (!key.startsWith("receipt_") || !uid.equals(prefs.getString(key, ""))) continue;
-                String event = key.substring(8);
-                prefs.edit().remove(key).apply();
+            if (!uid.equals(receiptUser)) {
+                receiptUser = uid;
+                receipts.clear();
+                for (String key : prefs.getAll().keySet()) {
+                    if (key.startsWith("receipt_") && uid.equals(prefs.getString(key, ""))) {
+                        receipts.add(key.substring(8));
+                    }
+                }
+            }
+            while (!receipts.isEmpty()) {
+                String event = receipts.removeFirst();
                 if (prefs.getLong("end_" + event, 0) > System.currentTimeMillis()) return "received|" + event;
+                acknowledge(context, uid, event);
             }
             return "";
         }
@@ -113,6 +132,7 @@ final class GameNotices {
             channel = PROMOS;
             route = "inbox|" + id;
             edit.putString("receipt_" + id, data.get("recipient"));
+            if (data.get("recipient").equals(receiptUser)) receipts.add(id);
         }
         for (String key : prefs.getAll().keySet()) {
             if (key.startsWith("end_") && prefs.getLong(key, 0) <= now) {
@@ -132,8 +152,14 @@ final class GameNotices {
         }
         PendingIntent action = PendingIntent.getActivity(context, id.hashCode(), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        int icon = context.getApplicationInfo().icon;
+        if (inbox) {
+            icon = com.godot.game.R.drawable.notice_bell;
+            if ("gift".equals(data.get("icon"))) icon = com.godot.game.R.drawable.notice_gift;
+            if ("cup".equals(data.get("icon"))) icon = com.godot.game.R.drawable.notice_cup;
+        }
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
-                .setSmallIcon(context.getApplicationInfo().icon).setContentTitle(title)
+                .setSmallIcon(icon).setContentTitle(title)
                 .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(action)
                 .setTimeoutAfter(expires - now).setAutoCancel(true)

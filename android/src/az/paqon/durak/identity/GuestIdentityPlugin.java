@@ -80,6 +80,11 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public void acknowledgeNotice(String uid, String event) {
+        GameNotices.acknowledge(getActivity(), uid, event);
+    }
+
+    @UsedByGodot
     public void joinedTable(String target) {
         GameNotices.joined(getActivity(), target);
     }
