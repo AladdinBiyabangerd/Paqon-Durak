@@ -86,7 +86,12 @@ var _entry_tiers: Array = Fees
 var _chip_balance := -1
 var _diamond_balance := -1
 var _tables: Array = []
-var _table_cards := {}
+const VirtualList = preload("res://scenes/ui/components/VirtualList.gd")
+var _table_list_view: VirtualList
+var _table_cards: Dictionary:
+	get:
+		return _table_list_view.cards if _table_list_view else {}
+var _opening_page := false
 var _table_refresh: Button
 var _table_filters: VBoxContainer
 var _auto_fill := false
@@ -350,6 +355,8 @@ func _member_refresh() -> void:
 		_request_data("profile")
 
 func _member_changed() -> void:
+	if not _opening_page and page == "friends" and pages.update_friends(self):
+		return
 	if page in ["friends", "design"] or (tab == Tab.PRIVATE and not _room.is_empty()):
 		_render(false)
 
@@ -399,10 +406,12 @@ func select_tab(next: int, fetch := true) -> void:
 	_data_error = ""
 	_room_error = ""
 	_render_nav()
+	if tab == Tab.OPEN and fetch and _waiting.is_empty():
+		_opening_page = true
+		_fetch_tables()
+		_opening_page = false
 	_render()
 	_scroll.set_deferred("scroll_vertical", 0)
-	if tab == Tab.OPEN and fetch and _waiting.is_empty():
-		_fetch_tables()
 
 func show_room(view: Dictionary) -> void:
 	_waiting = ""
@@ -476,7 +485,7 @@ func accept_data(view: Dictionary) -> void:
 		_update_header()
 		if previous_balance >= 0 and _chip_balance > previous_balance:
 			Motion.pop(_balance)
-	if view.has("tables") and _table_refresh and _can_refresh_tables():
+	if view.has("tables") and not _opening_page and _table_refresh and _can_refresh_tables():
 		if previous_balance != _chip_balance:
 			_fit_width()
 		var filters_changed := previous_fill != _auto_fill or previous_tiers != _entry_tiers
@@ -487,6 +496,8 @@ func accept_data(view: Dictionary) -> void:
 			_refresh_rows(filters_changed)
 		elif _table_cards.is_empty() and not _next_cursor.is_empty():
 			_more_tables.call_deferred()
+		return
+	if page == "friends" and not _opening_page and pages.update_friends(self):
 		return
 	if settings_page.opened or tab in [Tab.OPEN, Tab.CREATE] or page in ["economy", "ranking", "design", "friends", "tournament"]:
 		_render(false)
@@ -830,25 +841,36 @@ func _tap_feedback() -> void:
 	feedback.play(feedback.tap, 30 if vibration else 0)
 
 func _fit_touch_targets() -> void:
+	_fit_inputs(_layout)
+	if _fit_player_row.is_valid():
+		_fit_player_row.call(LobbyTheme.touch_minimum(get_window()).x)
+
+func _fit_inputs(container: Control) -> void:
 	var minimum := LobbyTheme.touch_minimum(get_window())
 	# Keep authored sizes so returning from a short window restores the original layout.
-	var inputs := _layout.find_children("*", "BaseButton", true, false)
-	inputs.append_array(_layout.find_children("*", "LineEdit", true, false))
+	var inputs := container.find_children("*", "BaseButton", true, false)
+	inputs.append_array(container.find_children("*", "LineEdit", true, false))
 	for control: Control in inputs:
 		var base: Vector2 = control.get_meta(&"lobby_minimum", control.custom_minimum_size)
 		var target := base.max(minimum)
 		if target != control.custom_minimum_size:
 			control.set_meta(&"lobby_minimum", base)
 			control.custom_minimum_size = target
-	if _fit_player_row.is_valid():
-		_fit_player_row.call(minimum.x)
+
+func _prepare_card(card: Control) -> void:
+	_fit_inputs(card)
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	_allow_swipe(card)
+
+func _allow_swipe(container: Control) -> void:
+	# A swipe can start on a button or on the panel that contains it.
+	for control: Control in container.find_children("*", "Control", true, false):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP and not control is LineEdit:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
 
 func _finish_scroll(offset: int) -> void:
 	_fit_touch_targets()
-	# A swipe can start on a button or on the panel that contains it.
-	for control: Control in _body.find_children("*", "Control", true, false):
-		if control.mouse_filter == Control.MOUSE_FILTER_STOP and not control is LineEdit:
-			control.mouse_filter = Control.MOUSE_FILTER_PASS
+	_allow_swipe(_body)
 	if offset == 0 and _animate_page:
 		for item in _body.get_children():
 			if item is Control:
@@ -872,6 +894,8 @@ func refresh_home(config: Dictionary) -> void:
 	_restore_home_focus(focus)
 
 func _render(reset_scroll := true) -> void:
+	if _opening_page:
+		return
 	_sync_polling()
 	_sync_ad_placement()
 	if page != "design" and page != "economy":
@@ -883,7 +907,8 @@ func _render(reset_scroll := true) -> void:
 	_body.add_theme_constant_override("separation", Design.LOBBY_GAP if _emerald_page() else Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
 	_fit_player_row = Callable()
-	_table_cards.clear()
+	_table_list_view = null
+	pages.friend_list = null
 	_table_refresh = null
 	_table_filters = null
 	_clear(_body)
@@ -1012,7 +1037,7 @@ func _refresh_rows(rebuild_filters := true) -> void:
 	var start := _table_filters.get_index()
 	# Keep live cards attached so focus and scroll survive directory updates.
 	for child in _body.get_children().slice(start + 1):
-		if not child.has_meta(&"table_data"):
+		if child != _table_list_view:
 			_body.remove_child(child)
 			child.queue_free()
 	if rebuild_filters:
@@ -1025,33 +1050,27 @@ func _refresh_rows(rebuild_filters := true) -> void:
 
 func _table_list() -> void:
 	var index := _table_filters.get_index() + 1
-	var previous := _table_cards
-	_table_cards = {}
 	if not _data_error.is_empty():
 		_status_card(tr(_data_error), Glyph.REFRESH)
 		_body.move_child(_body.get_child(-1), index)
 		index += 1
-	var shown := 0
+	var filtered := {}
 	for table: Dictionary in _tables:
-		if not _matches_filters(table.options):
-			continue
-		var id := str(table.get("id", ""))
-		if _table_cards.has(id):
-			continue
-		var card: PanelContainer = previous.get(id)
-		if card and card.get_meta(&"table_data") == table:
-			previous.erase(id)
-		else:
-			card = _room_item(table)
-			card.set_meta(&"table_data", table.duplicate(true))
-		_table_cards[id] = card
-		if card.get_index() != index + shown:
-			_body.move_child(card, index + shown)
-		shown += 1
-	for card in previous.values():
-		_body.remove_child(card)
-		card.queue_free()
-	if shown == 0 and _data_error.is_empty():
+		if _matches_filters(table.options):
+			filtered[str(table.id)] = table
+	if not filtered.is_empty():
+		if not _table_list_view:
+			_table_list_view = VirtualList.new()
+			_body.add_child(_table_list_view)
+			_table_list_view.setup(_scroll, "id", _table_variant, _room_item, _prepare_card)
+		_body.move_child(_table_list_view, index)
+		_table_list_view.set_rows(filtered.values())
+		return
+	if _table_list_view:
+		_body.remove_child(_table_list_view)
+		_table_list_view.queue_free()
+		_table_list_view = null
+	if _data_error.is_empty():
 		if not _next_cursor.is_empty():
 			_more_tables.call_deferred()
 		if not _loading:
@@ -1084,19 +1103,23 @@ func _configure_public() -> void:
 	_room_type = "public_create"
 	select_tab(Tab.CREATE, false)
 
-func _room_item(table: Dictionary) -> PanelContainer:
+func _table_variant(table: Dictionary) -> int:
+	return int(int(table.options.entry) > 0)
+
+func _room_item(parent: Container, table: Dictionary) -> PanelContainer:
 	var options: Dictionary = table.options
-	var panel := _card(_body)
+	var panel := _card(parent)
+	var card := panel.get_parent() as PanelContainer
 	var row := _line(panel)
-	TableStyle.host_badge(row, str(table.host).trim_prefix("Paqon_"))
+	var badge := TableStyle.host_badge(row, str(table.host).trim_prefix("Paqon_"))
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(details)
 	var host := _label(details, str(table.host).trim_prefix("Paqon_"), Design.SHELL_BODY_SIZE, Palette.brand, _bold)
 	host.autowrap_mode = TextServer.AUTOWRAP_OFF
 	host.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_label(details, "%s · %s" % [_mode_name(options.mode), _throw_name(options.throw)], Design.SHELL_META_SIZE - 2)
-	var join := _button(row, tr("LOBBY_JOIN"), _send.bind("public_join", str(table.get("id", ""))), true)
+	var mode := _label(details, "", Design.SHELL_META_SIZE - 2)
+	var join := _button(row, tr("LOBBY_JOIN"), func(): _send("public_join", str(card.get_meta(&"item").id)), true)
 	_set_icon(join, _glyph(Glyph.ENTER), LobbyTheme.SMALL_ICON, Palette.panel)
 	join.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
 	join.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1105,20 +1128,30 @@ func _room_item(table: Dictionary) -> PanelContainer:
 	rule.custom_minimum_size.y = 1
 	panel.add_child(rule)
 	var specs := _line(panel)
-	_table_stat(specs, _amount(int(options.entry)), ChipIcon, BoxContainer.ALIGNMENT_BEGIN)
-	_table_stat(specs, str(int(options.deck)), TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
-	var seats := "%d/%d" % [int(table.occupied), int(options.players)]
-	_table_stat(specs, seats, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
+	var fee := _table_stat(specs, ChipIcon, BoxContainer.ALIGNMENT_BEGIN)
+	var deck := _table_stat(specs, TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
+	var seats := _table_stat(specs, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
 	if int(options.entry) > 0:
 		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE - 2)
-	return panel.get_parent() as PanelContainer
+	card.set_meta(&"bind_item", func(item: Dictionary):
+		var rules: Dictionary = item.options
+		host.text = str(item.host).trim_prefix("Paqon_")
+		badge.text = host.text.left(1).to_upper()
+		mode.text = "%s · %s" % [_mode_name(rules.mode), _throw_name(rules.throw)]
+		fee.text = _amount(int(rules.entry))
+		deck.text = str(int(rules.deck))
+		seats.text = "%d/%d" % [int(item.occupied), int(rules.players)]
+		join.accessibility_description = host.text)
+	return card
 
-func _table_stat(parent: Container, value: String, texture: Texture2D, alignment: int) -> void:
+func _table_stat(parent: Container, texture: Texture2D, alignment: int) -> Label:
 	var group := _line(parent)
 	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	group.alignment = alignment
 	group.add_child(_icon(texture, Color.WHITE, LobbyTheme.SMALL_ICON))
-	_single_line(group, value, Emerald.text).add_theme_font_override("font", _bold)
+	var label := _single_line(group, "", Emerald.text)
+	label.add_theme_font_override("font", _bold)
+	return label
 
 func _build_private() -> void:
 	if not _room.is_empty() and (not _room.host or not _room.occupied.has(false)):
@@ -1591,8 +1624,8 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 	tab = Tab.PROFILE
 	page = next
 	_data_error = ""
-	_render_nav()
-	_render()
+	# Cached profile delivery and member signals can complete synchronously.
+	_opening_page = true
 	if page in ["economy", "ranking", "design", "friends", "tournament"]:
 		pages.confirming = ""
 		members.status = ""
@@ -1603,6 +1636,9 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 		members.request("list")
 	elif page == "design":
 		members.restore()
+	_opening_page = false
+	_render_nav()
+	_render()
 
 func _request_data(kind: String) -> void:
 	_loading = true

@@ -24,6 +24,7 @@ var next_page := ""
 var _appending := false
 var plugin: Object
 var prices := {}
+var _prices_pending := false
 var friends := []
 var found := ""
 var search := ""
@@ -155,7 +156,16 @@ func _error(key: String) -> void:
 	changed.emit()
 
 func _price(key: String, price: String) -> void:
+	if prices.get(key) == price:
+		return
 	prices[key] = price
+	# Play can report every product price in one batch.
+	if not _prices_pending:
+		_prices_pending = true
+		_publish_prices.call_deferred()
+
+func _publish_prices() -> void:
+	_prices_pending = false
 	changed.emit()
 
 func _state(event: String) -> void:

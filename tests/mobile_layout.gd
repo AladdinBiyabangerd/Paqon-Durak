@@ -140,7 +140,7 @@ func _check_table_changes(first: Dictionary, card_a: Control, card_b: Control) -
 	changed.balance = 400
 	changed.next = ""
 	ui.accept_data(changed)
-	if ui._table_cards.a != card_a or ui._table_cards.b == card_b or ui._body.get_child(-1) != card_a or ui._chip_balance != 400:
+	if ui._table_cards.a != card_a or ui._table_cards.b == card_b or ui._table_list_view.get_child(2) != card_a or ui._chip_balance != 400:
 		failures.append("Row replacement, order or balance mismatch")
 	ui._filter("players", 2)
 	if ui._table_cards.keys() != ["a"] or ui._table_cards.a != card_a:

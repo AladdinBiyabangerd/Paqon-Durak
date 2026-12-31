@@ -103,7 +103,7 @@ static func scene(parent: Container, height: int, practice := false, expand := f
 		fade.add_child(label)
 		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-static func host_badge(row: Container, host: String) -> void:
+static func host_badge(row: Container, host: String) -> Label:
 	# Public table listings contain a name, not a profile image.
 	var badge := Label.new()
 	badge.text = host.left(1).to_upper()
@@ -120,6 +120,7 @@ static func host_badge(row: Container, host: String) -> void:
 	ring.border_color = E.gold
 	badge.add_theme_stylebox_override("normal", ring)
 	row.add_child(badge)
+	return badge
 
 static func action(button: Button, primary: bool, footer: bool) -> void:
 	var radius := ThemeKit.CONTROL_RADIUS

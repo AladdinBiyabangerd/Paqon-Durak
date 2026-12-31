@@ -1,0 +1,132 @@
+extends SceneTree
+
+# Run with --resolution 360x800 --script tests/virtual_lists.gd
+var ui
+var failures := PackedStringArray()
+var actions := []
+var prices := 0
+var renders := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	var lobby = load("res://scripts/lobby_shell.gd")
+	ui = lobby.new()
+	root.add_child(ui)
+	# In the game the board adopts this client during campaign startup.
+	ui.campaigns.add_child(ui.campaigns.client)
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.requested.connect(func(kind, options): actions.append([kind, options.code]))
+	await _settle()
+	await _check_cached_open()
+	for lang in ["az", "en", "ru"]:
+		TranslationServer.set_locale(lang)
+		await _check_tables()
+		await _check_friends()
+		await _check_invites()
+		ui._room.clear()
+		ui.room_code = ""
+	ui.queue_free()
+	await _settle()
+	for failure in failures:
+		push_error(failure)
+	print("Virtual list issues: ", failures.size())
+	quit(0 if failures.is_empty() else 1)
+
+func _settle() -> void:
+	for i in 5:
+		await process_frame
+
+func _check_cached_open() -> void:
+	var profile := {"balance":100, "weekly":[], "overall":[]}
+	var reply := func(_kind): ui.accept_data(profile)
+	ui.data_requested.connect(reply)
+	var added := func(child):
+		if child.get_index() == 0:
+			renders += 1
+	ui._body.child_entered_tree.connect(added)
+	ui._show_page("ranking")
+	if renders != 1 or ui._loading:
+		failures.append("Cached ranking should build once")
+	ui._body.child_entered_tree.disconnect(added)
+	ui.data_requested.disconnect(reply)
+	ui.members.changed.connect(func(): prices += 1)
+	for key in ["weekly", "monthly", "weekly"]:
+		ui.members._price(key, "1")
+	await _settle()
+	if prices != 1:
+		failures.append("Price updates were not batched")
+
+func _check_tables() -> void:
+	var rows := []
+	for i in 1000:
+		var options: Dictionary = ui._settings.duplicate()
+		options.entry = 100 if i % 2 else 0
+		rows.append({"id":str(i),"host":"Host%d"%i,"options":options,"occupied":1})
+	ui.select_tab(ui.Tab.OPEN, false)
+	ui.accept_data({"tables":rows})
+	await _exercise(ui._table_list_view, "999", "tables")
+	var card = ui._table_cards["999"]
+	var join = card.find_children("*", "Button", true, false)[0]
+	join.pressed.emit()
+	if actions.back() != ["public_join","999"] or join.accessibility_description != "Host999":
+		failures.append("Recycled join action targets the wrong table")
+	ui._filter("entry", 0)
+	await _settle()
+	if ui._table_list_view._rows.size() != 500 or ui._table_cards.has("999"):
+		failures.append("Filtering retained stale rows")
+	ui._reset_filters()
+
+func _check_friends() -> void:
+	ui.members.friends = []
+	for i in 1000:
+		ui.members.friends.append({"code":str(i),"nickname":"Friend%d"%i,
+			"state":"received" if i % 5 == 0 else "friend","room":str(i) if i % 3 == 0 else ""})
+	ui.select_tab(ui.Tab.PROFILE, false)
+	ui.page = "friends"
+	ui._render()
+	var list = ui.pages.friend_list
+	await _exercise(list, "999", "friends")
+	var card = list.cards["999"]
+	var join = card.find_children("*", "Button", true, false)[0]
+	join.pressed.emit()
+	if actions.back() != ["invite","999"] or join.accessibility_description != "Friend999":
+		failures.append("Recycled friend action targets the wrong room")
+	ui.members.friends.append({"code":"1000","nickname":"New","state":"friend","room":""})
+	ui.members.changed.emit()
+	if ui.pages.friend_list != list or list.cards["999"] != card:
+		failures.append("Appending friends replaced the list or existing cards")
+
+func _check_invites() -> void:
+	ui._room = {"nicknames":["A","B","",""],"occupied":[true,true,false,false],
+		"seat":0,"host":true,"options":ui._settings.duplicate()}
+	ui.room_code = "A7K9B4"
+	ui.select_tab(ui.Tab.PRIVATE, false)
+	ui._toggle_invites()
+	var list = ui._body.get_child(1).get_child(0).get_child(0)
+	await _exercise(list, "1000", "invites")
+	if not list.cards["1000"].get_child(-1).accessibility_name.contains("New"):
+		failures.append("Invitation label retained a previous name")
+
+func _exercise(list, last: String, title: String) -> void:
+	await _settle()
+	var bar: VScrollBar = ui._scroll.get_v_scroll_bar()
+	var initial := bar.max_value
+	var ids := {}
+	for card in list.cards.values():
+		ids[card.get_instance_id()] = true
+	var reused := false
+	for fraction in [0.2, 0.5, 0.95, 0.05, 1.0]:
+		ui._scroll.scroll_vertical = ceili((bar.max_value - bar.page) * fraction)
+		await _settle()
+		var covered := false
+		var mid: float = ui._scroll.global_position.y + bar.page / 2
+		for card in list.cards.values():
+			covered = covered or (card.global_position.y <= mid and card.get_global_rect().end.y + ui.Design.LOBBY_GAP >= mid)
+			reused = reused or ids.has(card.get_instance_id())
+		if not covered or list.cards.size() > 30 or absf(bar.max_value - initial) > 1:
+			failures.append("%s: window coverage, count or scroll extent at %s (%s, %s)" % [title, fraction, initial, bar.max_value])
+	if not reused or not list.cards.has(last):
+		failures.append(title + ": expected reuse and reachable final row")
+	print(title, " rows ", list._rows.size(), " live ", list.cards.size(), " nodes ", list.find_children("*","",true,false).size())

@@ -9,6 +9,8 @@ const PLANS := ["weekly", "monthly", "quarterly", "yearly"]
 const GEMS := ["diamonds_55", "diamonds_165", "diamonds_560", "diamonds_1900", "diamonds_6800"]
 const PACKS := ["chips_5000", "chips_25000", "chips_100000"]
 const MANAGE := "https://play.google.com/store/account/subscriptions?sku=paqon_vip&package=az.paqon.durak"
+const FriendList = preload("res://scenes/ui/components/FriendList.gd")
+var friend_list: FriendList
 var stickers := preload("res://scenes/ui/components/StickerShop.gd").new()
 var section := "vip"
 var confirming := ""
@@ -251,6 +253,9 @@ func _equip(ui, action: String, item: String) -> void:
 	confirming = ""
 	ui.members.request(action, "", item, "", confirmed_cost)
 
+func update_friends(ui) -> bool:
+	return friend_list != null and not ui.settings_page.opened and friend_list.refresh()
+
 func friends(ui, inviting := false) -> void:
 	var service = ui.members
 	if inviting:
@@ -259,8 +264,10 @@ func friends(ui, inviting := false) -> void:
 		ui.TableStyle.heading(ui, tr("SHELL_FRIENDS"), ui._glyph(ui.Glyph.PEOPLE))
 		_search_form(ui)
 		_message(ui)
-		for person in service.friends:
-			_person(ui, person)
+		if not service.friends.is_empty():
+			friend_list = FriendList.new()
+			ui._body.add_child(friend_list)
+			friend_list.mount(ui)
 		if service.friends.is_empty() and service.found.is_empty() and not service.api.active \
 				and not ui._loading and ui._data_error.is_empty() and service.status in ["", "SHELL_COPIED"]:
 			ui.TableStyle.scene(ui._body, Design.SHELL_HERO_HEIGHT)
@@ -306,23 +313,13 @@ func _fit_action(button) -> void:
 func _invite_list(ui) -> void:
 	var service = ui.members
 	_message(ui)
-	var panel: VBoxContainer
-	for person in service.friends:
-		if person.state != "friend":
-			continue
-		if not panel:
-			panel = ui._card(ui._body)
-		var row: HBoxContainer = ui._line(panel)
-		if panel.get_child_count() > 1:
-			row.draw.connect(func():
-				var y := -floorf(Design.LOBBY_GAP * 0.5)
-				row.draw_line(Vector2(0, y), Vector2(row.size.x, y), ui.Emerald.edge))
-		_identity(ui, row, person)
-		var invite = ui._selector(row, tr("FRIEND_SEND"), ui.Glyph.PEOPLE, false,
-			service.request.bind("invite", person.code, "", ui._room.get("match_id", ui.room_code)))
-		_fit_action(invite)
-		invite.accessibility_name = tr("FRIEND_SEND") + " · " + _friend_name(person)
-	if not panel and not service.api.active and service.status.is_empty() and ui._data_error.is_empty():
+	var accepted: Array = service.friends.filter(func(person): return person.state == "friend")
+	if not accepted.is_empty():
+		var panel = ui._card(ui._body)
+		var invites := FriendList.new()
+		panel.add_child(invites)
+		invites.mount_invites(ui, accepted)
+	elif not service.api.active and service.status.is_empty() and ui._data_error.is_empty():
 		ui._label(ui._body, tr("FRIEND_NONE")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _search(ui) -> void:
@@ -351,7 +348,7 @@ func friend_portrait_id(code: String) -> int:
 func friend_portrait(person: Dictionary) -> Texture2D:
 	return Art.portrait(friend_portrait_id(str(person.code)))
 
-func _identity(ui, row: HBoxContainer, person: Dictionary) -> void:
+func _identity(ui, row: HBoxContainer, person: Dictionary) -> Callable:
 	var avatar := friend_portrait(person)
 	var portrait: TextureRect = ui._icon(avatar, Color.WHITE, ui.LobbyTheme.MIN_TOUCH_DP)
 	row.add_child(portrait)
@@ -366,24 +363,8 @@ func _identity(ui, row: HBoxContainer, person: Dictionary) -> void:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.add_theme_font_size_override("font_size", Design.SHELL_BODY_SIZE)
 	title.add_theme_font_override("font", ui._bold)
-	ui._label(details, status, Design.SHELL_META_SIZE)
-
-func _person(ui, person: Dictionary) -> void:
-	var panel: VBoxContainer = ui._card(ui._body)
-	_identity(ui, ui._line(panel), person)
-	var received: bool = person.state == "received"
-	var actions = ui._line(panel) if received or not person.room.is_empty() else panel
-	var player := _friend_name(person)
-	if received:
-		var accept = ui._selector(actions, tr("FRIEND_ACCEPT"), ui.Glyph.PEOPLE, false,
-			ui.members.request.bind("accept", person.code))
-		accept.use_champagne()
-		accept.accessibility_description = player
-	if not person.room.is_empty():
-		var join = ui._selector(panel if received else actions, tr("LOBBY_JOIN"), ui.Glyph.ENTER, false,
-			ui._send.bind("invite", person.room))
-		join.use_champagne()
-		join.accessibility_description = player
-	var remove = ui._selector(actions, tr("FRIEND_DECLINE" if received else "FRIEND_REMOVE"),
-		ui.Glyph.REMOVE, false, ui.members.request.bind("remove", person.code))
-	remove.accessibility_description = player
+	var state = ui._label(details, status, Design.SHELL_META_SIZE)
+	return func(item: Dictionary):
+		portrait.texture = friend_portrait(item)
+		title.text = _friend_name(item)
+		state.text = tr("FRIEND_" + str(item.state).to_upper())
