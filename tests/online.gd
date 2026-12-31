@@ -10,6 +10,12 @@ var faces := [{},{}]
 var rematches := [{}, {}]
 var snapshots := [0, 0]
 
+class CatalogProbe extends Connection:
+	var calls := 0
+
+	func _request_token() -> void:
+		calls += 1
+
 class LobbyProbe extends "res://scripts/lobby_connection.gd":
 	var calls: Array[String] = []
 
@@ -18,20 +24,32 @@ class LobbyProbe extends "res://scripts/lobby_connection.gd":
 
 func _cache_checks() -> bool:
 	var probe := LobbyProbe.new()
+	var catalog := CatalogProbe.new()
+	probe.catalog_api = catalog
 	add_child(probe)
 	probe.request("cached", false)
 	probe.request("cached", true)
 	probe._receive_http({"balance": 100, "shop": {"owned":[]}})
 	probe.request("cached", true)
-	probe._receive_http({"shop":{"items":{}}, "products":{}})
+	var replies := []
+	probe.economy_received.connect(func(view): replies.append(view))
+	probe.request("cached", false)
+	if not catalog.active or replies.size() != 1 or replies[0].balance != 100:
+		return false
+	catalog._receive_http({"shop":{"items":{}}, "products":{}})
+	if replies.size() != 1:
+		return false
 	probe.request("cached", true)
 	probe._profile_at -= probe.TTL_MS
 	probe.request("cached", false)
 	probe._receive_http({"balance": 100, "shop":{"owned":[]}})
+	probe.request("cached", true)
+	if not replies.back().has("products") or catalog.calls != 1:
+		return false
 	probe.invalidate()
 	probe.request("cached", false)
 	probe.queue_free()
-	return probe.calls == ["profile", "catalog", "profile", "profile"]
+	return probe.calls == ["profile", "profile", "profile"]
 
 func _ready() -> void:
 	if not OS.is_debug_build():

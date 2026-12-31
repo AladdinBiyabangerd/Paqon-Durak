@@ -77,8 +77,9 @@ func style() -> void:
 	badge()
 
 func open() -> void:
-	delay = BASE_DELAY
-	next_sync = 0
+	if ui.page == "inbox" or failed:
+		delay = BASE_DELAY
+		next_sync = 0
 	sync()
 	if ui.page != "inbox":
 		ui._show_page("inbox")

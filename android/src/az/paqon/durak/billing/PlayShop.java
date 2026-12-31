@@ -1,6 +1,7 @@
 package az.paqon.durak.billing;
 
 import android.app.Activity;
+import android.os.SystemClock;
 import com.android.billingclient.api.*;
 import java.util.*;
 import org.godotengine.godot.Godot;
@@ -20,6 +21,11 @@ public final class PlayShop extends GodotPlugin implements PurchasesUpdatedListe
     private final Map<String,BillingFlowParams.ProductDetailsParams> offers = new HashMap<>();
     private BillingClient client;
     private boolean connecting;
+    private boolean restorePending;
+    private static final long PRICE_TTL_MS = 5 * 60_000L;
+    private final Map<String,Long> priceExpiry = new HashMap<>();
+    private final Set<String> loadingPrices = new HashSet<>();
+    private final Set<String> loadingOrders = new HashSet<>();
 
     public PlayShop(Godot godot) { super(godot); }
     @Override public String getPluginName() { return "PaqonShop"; }
@@ -35,10 +41,17 @@ public final class PlayShop extends GodotPlugin implements PurchasesUpdatedListe
         if (activity != null) activity.runOnUiThread(work);
     }
 
-    @UsedByGodot public void refresh() {
+    @UsedByGodot public void refresh() { connect(true, true); }
+    @UsedByGodot public void resumeShop() { connect(true, false); }
+    @UsedByGodot public void ensurePrices() { connect(false, false); }
+
+    private void connect(boolean restore, boolean forcePrices) {
         onActivity(() -> {
             Activity activity = getActivity();
-            if (activity == null || connecting) return;
+            if (activity == null) return;
+            restorePending |= restore;
+            if (forcePrices) priceExpiry.clear();
+            if (connecting) return;
             if (client == null) {
                 client = BillingClient.newBuilder(activity).setListener(this)
                     .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
@@ -67,7 +80,11 @@ public final class PlayShop extends GodotPlugin implements PurchasesUpdatedListe
     }
 
     private void load() {
-        offers.clear();
+        if (restorePending) {
+            restorePending = false;
+            restoreOrders(BillingClient.ProductType.SUBS);
+            restoreOrders(BillingClient.ProductType.INAPP);
+        }
         query(BillingClient.ProductType.SUBS, Collections.singletonList(VIP));
         query(BillingClient.ProductType.INAPP, Arrays.asList("chips_5000","chips_25000","chips_100000",
                 "diamonds_55","diamonds_165","diamonds_560","diamonds_1900","diamonds_6800",
@@ -75,15 +92,29 @@ public final class PlayShop extends GodotPlugin implements PurchasesUpdatedListe
     }
 
     private void query(String type, List<String> ids) {
+        if (SystemClock.elapsedRealtime() < priceExpiry.getOrDefault(type, 0L) || !loadingPrices.add(type)) return;
         List<QueryProductDetailsParams.Product> list = new ArrayList<>();
         for (String id:ids) list.add(QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(id).setProductType(type).build());
         client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(list).build(),
-            (result, data) -> {
-                if (ok(result)) for (ProductDetails p:data.getProductDetailsList()) read(p);
-            });
+            (result, data) -> onActivity(() -> {
+                loadingPrices.remove(type);
+                if (!ok(result)) return;
+                if (VIP.equals(ids.get(0))) offers.keySet().removeAll(PERIODS.keySet());
+                else offers.keySet().removeAll(ids);
+                for (ProductDetails p:data.getProductDetailsList()) read(p);
+                if (!data.getProductDetailsList().isEmpty())
+                    priceExpiry.put(type, SystemClock.elapsedRealtime() + PRICE_TTL_MS);
+            }));
+    }
+
+    private void restoreOrders(String type) {
+        if (!loadingOrders.add(type)) return;
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type).build(),
-            this::onPurchasesUpdated);
+            (result, orders) -> onActivity(() -> {
+                loadingOrders.remove(type);
+                onPurchasesUpdated(result, orders);
+            }));
     }
 
     private void read(ProductDetails p) {

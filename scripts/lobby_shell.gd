@@ -96,7 +96,10 @@ var _opening_page := false
 var _table_refresh: Button
 var _table_filters: VBoxContainer
 var _auto_fill := false
-var _poll_seconds := 5
+const TABLE_POLL_MIN := 10
+const TABLE_POLL_MAX := 15
+var _poll_seconds := TABLE_POLL_MIN
+var _tables_at := -TABLE_POLL_MAX * 1000
 var _automatic_poll := false
 var table_cursor := ""
 var _next_cursor := ""
@@ -136,6 +139,8 @@ var reduced_motion: bool:
 		Motion.reduced = value
 var _pinned_code := VBoxContainer.new()
 var _nav := HBoxContainer.new()
+var _nav_active := -1
+var _width_state := []
 var _content := MarginContainer.new()
 var _bar_insets: Array[PanelContainer] = []
 var _bold: FontVariation
@@ -259,8 +264,6 @@ func _notification(what: int) -> void:
 		_sync_suspension()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_background = false
-		inbox.delay = inbox.BASE_DELAY
-		inbox.next_sync = 0
 		_sync_suspension()
 		Motion.refresh_system()
 		if settings_page.opened and settings_page.showing_notices:
@@ -271,11 +274,12 @@ func _sync_polling() -> void:
 		return
 	if _auto_fill and _can_refresh_tables() and not _loading and table_cursor.is_empty():
 		if _tables_timer.is_stopped():
-			_tables_timer.start(_poll_seconds)
+			var age := (Time.get_ticks_msec() - _tables_at) / 1000.0
+			var wait := maxf(0.1, _poll_seconds - age)
+			_tables_timer.start(wait if _data_error.is_empty() else TABLE_POLL_MAX)
 	else:
 		_tables_timer.stop()
 		if not _can_refresh_tables():
-			_poll_seconds = 5
 			_automatic_poll = false
 			table_cursor = ""
 	if OS.has_feature("mobile"):
@@ -344,6 +348,7 @@ func _fit_keyboard(field: LineEdit, overlap: int) -> void:
 	_scroll.scroll_vertical += ceili(maxf(0, shift))
 
 func open() -> void:
+	_tables_at = -TABLE_POLL_MAX * 1000
 	cup.event = {}
 	settings_page.opened = false
 	_layout.process_mode = Node.PROCESS_MODE_INHERIT
@@ -387,6 +392,7 @@ func identity_changed(nickname: String) -> void:
 		_chip_balance = -1
 		_diamond_balance = -1
 		_update_header()
+		_tables_at = -TABLE_POLL_MAX * 1000
 		_tables.clear()
 		_next_cursor = ""
 		table_cursor = ""
@@ -420,7 +426,7 @@ func select_tab(next: int, fetch := true) -> void:
 	_data_error = ""
 	_room_error = ""
 	_render_nav()
-	if tab == Tab.OPEN and fetch and _waiting.is_empty():
+	if tab == Tab.OPEN and fetch and _waiting.is_empty() and Time.get_ticks_msec() - _tables_at >= _poll_seconds * 1000:
 		_opening_page = true
 		_fetch_tables()
 		_opening_page = false
@@ -521,7 +527,11 @@ func _accept_tables(view: Dictionary) -> bool:
 	_auto_fill = view.get("auto_fill", false)
 	_tables_timer.stop()
 	_next_cursor = view.get("next", "")
-	_poll_seconds = mini(15, _poll_seconds + 5) if _automatic_poll and view.get("unchanged", false) and _can_refresh_tables() else 5
+	# Churn in bot seats or IDs changes the ETag, but not the polling cadence.
+	if table_cursor.is_empty():
+		_tables_at = Time.get_ticks_msec()
+		var stable_size: bool = _tables.size() == view.tables.size() and _next_cursor.is_empty()
+		_poll_seconds = TABLE_POLL_MAX if _automatic_poll and stable_size else TABLE_POLL_MIN
 	_automatic_poll = false
 	if not table_cursor.is_empty():
 		_tables.append_array(view.tables)
@@ -551,6 +561,10 @@ func _add_bar(content: Control, edge: Side) -> void:
 
 func _fit_width() -> void:
 	var width := minf(size.x, get_viewport_rect().size.x)
+	var state := [width, get_window().size, tab == Tab.CREATE, _keyboard_overlap, _emerald, _home_row.visible]
+	if state == _width_state:
+		return
+	_width_state = state
 	var inset := Design.LOBBY_PADDING + roundi(maxf(0, width - Design.SHELL_MAX_WIDTH) / 2)
 	for side in ["left", "right"]:
 		_content.add_theme_constant_override("margin_" + side, inset)
@@ -655,7 +669,6 @@ func _home_header(enabled: bool) -> void:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if enabled else HORIZONTAL_ALIGNMENT_LEFT
 	_header.get_parent().queue_redraw()
-	_fit_width()
 	_style_wallet()
 
 func _wallet_capsule(line: HBoxContainer) -> void:
@@ -863,29 +876,41 @@ func _navigate(index: int) -> void:
 		select_tab([Tab.PROFILE, Tab.OPEN, Tab.CREATE, Tab.PRIVATE][index])
 
 func _render_nav() -> void:
-	_clear(_nav)
 	_sync_chrome()
+	var initial := _nav.get_child_count() == 0
+	var selected := 4 if page == "friends" else int([0, 1, 3, 2][tab])
 	for i in TabKeys.size():
+		var button := _create_nav_button(i) if initial else _nav.get_child(i) as Button
 		var label := tr(TabKeys[i])
-		if i == 0:
-			label = tr("NAV_HOME")
-		elif i == 3:
-			label = tr("NAV_CODE")
-		var button := _button(_nav, label, _navigate.bind(i))
-		button.accessibility_name = tr(TabKeys[i])
-		button.toggle_mode = true
+		button.text = tr("NAV_HOME") if i == 0 else (tr("NAV_CODE") if i == 3 else label)
+		button.accessibility_name = label
 		button.disabled = not _waiting.is_empty()
-		button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
-		var active: bool = i == (4 if page == "friends" else [0, 1, 3, 2][tab])
-		if active:
-			button.add_theme_font_override("font", _bold)
-		button.set_pressed_no_signal(active)
-		button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		if i == 2:
-			button.draw.connect(_draw_create.bind(button))
-	_style_nav()
+		# A toggle has already flipped by the time its pressed signal reaches us.
+		button.set_pressed_no_signal(i == selected)
+		if not initial and selected != _nav_active and i in [selected, _nav_active]:
+			_style_nav_selection(button, i)
+	_nav_active = selected
+	if initial:
+		_style_nav()
+
+func _create_nav_button(i: int) -> Button:
+	var button := _button(_nav, "", _navigate.bind(i))
+	button.toggle_mode = true
+	button.add_theme_font_size_override("font_size", Design.SHELL_META_SIZE)
+	button.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	if i == 2:
+		button.draw.connect(_draw_create.bind(button))
+	return button
+
+func _style_nav_selection(button: Button, i: int) -> void:
+	if button.button_pressed:
+		button.add_theme_font_override("font", _bold)
+	elif button.has_theme_font_override("font"):
+		button.remove_theme_font_override("font")
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, _nav_surface(i, button.button_pressed, state == "hover"))
 
 func _draw_create(button: Button) -> void:
 	var center := Vector2(button.size.x / 2, 15)
@@ -899,13 +924,13 @@ func _style_nav() -> void:
 	var icons := [Glyph.HOME, Glyph.CARDS, Glyph.PLUS, Glyph.KEY, Glyph.PEOPLE]
 	for button: Button in _nav.get_children():
 		var i := button.get_index()
-		var active := button.button_pressed
 		var tint: Color = Emerald.ink if i == 2 else Color.TRANSPARENT
 		button.add_theme_stylebox_override("focus", LobbyTheme.emerald_focus())
 		if not _emerald:
 			button.add_theme_color_override("font_disabled_color", Emerald.muted)
-		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			button.add_theme_stylebox_override(state, _nav_surface(i, active, state == "hover"))
+		elif button.has_theme_color_override("font_disabled_color"):
+			button.remove_theme_color_override("font_disabled_color")
+		_style_nav_selection(button, i)
 		for color in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
 			button.add_theme_color_override(color, Emerald.text)
 		_set_icon(button, _glyph(icons[i]), 26, tint)
@@ -943,6 +968,7 @@ func _sync_chrome() -> void:
 	var changed := LobbyTheme.activate(key, remote_config.get("palette", {}) if remote_config.enabled else {})
 	if not changed and use_emerald == _emerald and home_theme == key:
 		return
+	_width_state.clear()
 	_emerald = use_emerald
 	home_theme = key
 	if changed:
@@ -1028,6 +1054,7 @@ func _render(reset_scroll := true) -> void:
 	_sync_chrome()
 	_animate_page = reset_scroll
 	_fit_keyboard(null, 0)
+	_home_header(tab == Tab.PROFILE and page.is_empty() and not settings_page.opened and _waiting.is_empty())
 	_fit_width()
 	_body.add_theme_constant_override("separation", Design.LOBBY_GAP if _emerald_page() else Design.LOBBY_PADDING)
 	var previous := _scroll.scroll_vertical
@@ -1046,7 +1073,6 @@ func _render(reset_scroll := true) -> void:
 	_clear(_footer)
 	_footer.get_parent().hide()
 	var in_cup: bool = page == "tournament" and (not _waiting.is_empty() or cup.event.get("state") == "champion")
-	_home_header(tab == Tab.PROFILE and page.is_empty() and not settings_page.opened and _waiting.is_empty())
 	_header.get_parent().visible = not settings_page.opened and not in_cup
 	_nav.get_parent().visible = not in_cup
 	if settings_page.opened:
@@ -1233,11 +1259,10 @@ func _configure_public() -> void:
 	_room_type = "public_create"
 	select_tab(Tab.CREATE, false)
 
-func _table_variant(table: Dictionary) -> int:
-	return int(int(table.options.entry) > 0)
+func _table_variant(_table: Dictionary) -> int:
+	return 0
 
 func _room_item(parent: Container, table: Dictionary) -> PanelContainer:
-	var options: Dictionary = table.options
 	var panel := _card(parent)
 	var card := panel.get_parent() as PanelContainer
 	var row := _line(panel)
@@ -1261,8 +1286,6 @@ func _room_item(parent: Container, table: Dictionary) -> PanelContainer:
 	var fee := _table_stat(specs, ChipIcon, BoxContainer.ALIGNMENT_BEGIN)
 	var deck := _table_stat(specs, TableStyle.icon(_glyph(Glyph.CARDS)), BoxContainer.ALIGNMENT_CENTER)
 	var seats := _table_stat(specs, TableStyle.icon(_glyph(Glyph.PEOPLE)), BoxContainer.ALIGNMENT_END)
-	if int(options.entry) > 0:
-		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE - 2)
 	card.set_meta(&"bind_item", func(item: Dictionary):
 		var rules: Dictionary = item.options
 		host.text = str(item.host).trim_prefix("Paqon_")
@@ -1327,8 +1350,6 @@ func _build_room() -> void:
 	code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var options: Dictionary = _room.options
 	_label(panel, _match_summary(options))
-	if int(options.entry) > 0:
-		_label(panel, tr("TABLE_FEE"), Design.SHELL_META_SIZE, Palette.brand)
 	_label(panel, "%s %s  ·  %s" % [_amount(int(options.entry)), tr("LOBBY_CHIPS"),
 		_throw_name(options.throw)], Design.SHELL_META_SIZE)
 	for line in panel.get_children():
@@ -1480,15 +1501,10 @@ func _bet_selector(form: Container) -> void:
 	stepper.set_state(_settings.entry, _chip_balance, _entry_tiers)
 	stepper.value_changed.connect(func(amount: int): _change("entry", amount))
 	form.add_child(stepper)
-	var notes := PackedStringArray()
-	if _settings.entry > 0:
-		notes.append(tr("TABLE_FEE"))
 	if _chip_balance >= 0:
 		var suggested := BetStepper.recommended(_chip_balance, _entry_tiers)
 		var text := tr("SHOP_COUNT") % _amount(suggested) if suggested else tr("STYLE_FREE")
-		notes.append(tr("BET_SUGGESTED") % text)
-	if not notes.is_empty():
-		var note := _label(form, "  ·  ".join(notes), Design.SHELL_META_SIZE - 2, Emerald.muted)
+		var note := _label(form, tr("BET_SUGGESTED") % text, Design.SHELL_META_SIZE - 2, Emerald.muted)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_economy() -> void:
@@ -1527,6 +1543,7 @@ func _build_bonus() -> void:
 	if _profile.get("first_daily_diamond", false) and not _profile.daily_claimed:
 		label = tr("FIRST_BONUS") % int(_profile.daily_chips)
 	var bonus := _selector(_body, label, Glyph.COIN, false, _request_data.bind("bonus"))
+	bonus.name = "DailyBonus"
 	bonus.disabled = _profile.daily_claimed or _loading
 	bonus.custom_minimum_size.y = Design.action_height(self)
 	if not bonus.disabled:
@@ -1759,13 +1776,13 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 	if page in ["economy", "ranking", "design", "friends", "tournament"]:
 		pages.confirming = ""
 		members.status = ""
-		_request_data("cached" if page != "tournament" else "profile")
+		_request_data("cached")
 	if page == "account":
 		_request_data("cached" if portrait.loaded else "profile")
 	elif page == "friends":
 		members.request("list")
 	elif page == "design":
-		members.restore()
+		members.ensure_prices()
 	_opening_page = false
 	_render_nav()
 	_render()
@@ -1798,7 +1815,7 @@ func _more_tables() -> void:
 
 func _fetch_tables() -> void:
 	_automatic_poll = false
-	_poll_seconds = 5
+	_poll_seconds = TABLE_POLL_MIN
 	table_cursor = ""
 	_request_data("tables")
 

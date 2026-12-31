@@ -11,6 +11,8 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	if OS.get_environment("PAQON_BACKEND_WS").begins_with("ws://127.0.0.1:") and not OS.get_environment("PAQON_TEST_BEARER").is_empty():
+		await _check_live_lists()
 	var lobby = load("res://scripts/lobby_shell.gd")
 	ui = lobby.new()
 	root.add_child(ui)
@@ -19,6 +21,7 @@ func _run() -> void:
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.requested.connect(func(kind, options): actions.append([kind, options.code]))
 	await _settle()
+	await _check_navigation()
 	await _check_cached_open()
 	for lang in ["az", "en", "ru"]:
 		TranslationServer.set_locale(lang)
@@ -34,9 +37,127 @@ func _run() -> void:
 	print("Virtual list issues: ", failures.size())
 	quit(0 if failures.is_empty() else 1)
 
+func _check_live_lists() -> void:
+	var game = load("res://table.tscn").instantiate()
+	root.add_child(game)
+	var shell = game.board.lobby
+	var service = shell.members
+	await process_frame
+	while game.board.lobby_api.active:
+		await process_frame
+	shell._show_page("friends")
+	while service.api.active:
+		await process_frame
+	service.request("list")
+	if service.api.active or service.friends.is_empty():
+		failures.append("Local friend list missing or refetched before expiry")
+	service.refresh_friends()
+	if not service.api.active:
+		failures.append("Manual refresh skipped")
+	while service.api.active:
+		await process_frame
+	service._friends_until = 0
+	service.request("list")
+	if not service.api.active:
+		failures.append("Expired friends did not refresh")
+	while service.api.active:
+		await process_frame
+	service.sync_notices()
+	while service.notices.active:
+		await process_frame
+	service.sync_notices()
+	if service.notices.active or service.notice_values.is_empty():
+		failures.append("Notice preferences missing or refetched before expiry")
+	service._notices_until = 0
+	service.sync_notices()
+	if not service.notices.active:
+		failures.append("Expired notice preferences did not refresh")
+	while service.notices.active:
+		await process_frame
+	await _check_shop_covers(shell)
+	await _check_live_directory(game.board)
+	game.queue_free()
+	await _settle()
+	print("Local friends, preferences and table checks completed")
+
+func _check_shop_covers(shell) -> void:
+	shell._show_page("design", "vip")
+	while shell.members.api.active:
+		await process_frame
+	var pages = shell.pages
+	var deadline := Time.get_ticks_msec() + 3000
+	while pages._warming and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if pages._covers.size() != pages.stickers.S.PACKS.size():
+		failures.append("Shop covers did not finish loading")
+	pages._tab(shell, "stickers")
+	await _settle()
+	for pack in pages.stickers.S.PACKS:
+		var item = shell._body.find_child(pack, true, false)
+		if not item or item.glyph.texture != pages._covers.get(pack):
+			failures.append("Sticker tile missed cached cover " + pack)
+	shell.select_tab(0, false)
+	await _settle()
+	if not pages._covers.is_empty():
+		failures.append("Shop retained covers after exit")
+
+func _check_live_directory(board) -> void:
+	var shell = board.lobby
+	shell.select_tab(shell.Tab.OPEN)
+	while board.lobby_api.active:
+		await process_frame
+	if shell._tables.is_empty() or shell._poll_seconds != 10 or shell._tables_timer.is_stopped():
+		failures.append("Initial directory polling")
+	shell.select_tab(shell.Tab.PROFILE)
+	if not shell._tables_timer.is_stopped():
+		failures.append("Polling outside the directory")
+	shell.select_tab(shell.Tab.OPEN)
+	if board.lobby_api.active:
+		failures.append("Fresh directory fetched twice")
+	shell._refresh_open_tables()
+	while board.lobby_api.active:
+		await process_frame
+	if shell._poll_seconds != 15:
+		failures.append("Directory backoff")
+	shell._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	if not shell._tables_timer.is_stopped():
+		failures.append("Background directory polling")
+	shell._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+
 func _settle() -> void:
 	for i in 5:
 		await process_frame
+
+func _check_navigation() -> void:
+	var buttons: Array = ui._nav.get_children()
+	var code: Button = buttons[3]
+	var locale := TranslationServer.get_locale()
+	code.grab_focus()
+	await _settle()
+	for lang in ["az", "en", "ru", "tr"]:
+		TranslationServer.set_locale(lang)
+		ui.select_tab(ui.Tab.PRIVATE, false)
+		await _settle()
+		if ui._nav.get_children() != buttons or not code.has_focus():
+			failures.append("Navigation lost controls or focus")
+		if code.text != tr("NAV_CODE") or code.accessibility_name != tr("SHELL_PRIVATE"):
+			failures.append("Stale navigation language " + lang)
+		if not code.button_pressed or buttons[0].button_pressed or not code.has_theme_font_override("font"):
+			failures.append("Wrong active navigation tab")
+		if code.size.y < ui.LobbyTheme.touch_minimum(root).y:
+			failures.append("Small navigation target")
+		code.set_pressed_no_signal(false)
+		code.pressed.emit()
+		if not code.button_pressed:
+			failures.append("Reselecting the current tab deselected it")
+	TranslationServer.set_locale(locale)
+	ui.show_waiting("ONLINE_WAITING")
+	if not buttons.all(func(button): return button.disabled):
+		failures.append("Navigation enabled while waiting")
+	ui._waiting = ""
+	ui.select_tab(ui.Tab.PROFILE, false)
+	if code.disabled or code.has_theme_font_override("font") or not buttons[0].button_pressed:
+		failures.append("Navigation did not recover after waiting")
 
 func _check_cached_open() -> void:
 	var profile := {"balance":100, "weekly":[], "overall":[]}

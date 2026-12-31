@@ -64,7 +64,6 @@ func _entry(ui, rules: Dictionary, queued: bool, needs_diamonds: bool) -> void:
 		_action(ui, tr("CUP_CANCEL"), ui.Glyph.REMOVE, ui.queue_cancelled.emit, false)
 		return
 	var entry := tr("DIAMOND_COUNT") % str(int(rules.entry))
-	_note(ui, tr("CUP_FEE") % (tr("DIAMOND_COUNT") % str(int(rules.fee))))
 	if not rules.active:
 		_note(ui, tr("CUP_ENTRY") % entry + " " + tr("CUP_TERMS"), E.muted)
 		_note(ui, tr("CUP_RULE_INFO"), E.muted)
