@@ -493,7 +493,22 @@ CUP_NEXT,İrəli,Next,Далее,İleri
 CUP_ROUND_GENERIC,%d-ci mərhələ,Round %d,Этап %d,Tur %d
 CUP_BYE,Rəqibsiz keçid,Bye,Без соперника,Bay geçiş
 CUP_TABLE_JOINED,Masaya qoşuldun · Rəqib gözlənilir,Joined · Waiting for opponent,Вы за столом · Ждём соперника,Katıldın · Rakip bekleniyor
-CUP_RULE_INFO,Hər mərhələ üçün vaxtı rəqiblə razılaşdır. Masaya qoşulmaq üçün 15 dəqiqən var.,Agree on a time each round. Join within 15 minutes.,Согласуйте время каждого этапа. На вход даётся 15 минут.,Her tur için saat belirle. Masaya 15 dakika içinde katıl.
+CUP_RULE_INFO,Vaxt avtomatik təyin edilir. Masaya qoşulmaq üçün 15 dəqiqən var.,Time is set automatically. Join within 15 minutes.,Время назначается автоматически. На вход даётся 15 минут.,Saat otomatik belirlenir. Masaya 15 dakika içinde katıl.
+CUP_FREE,Boş,Free,Свободно,Boş
+CUP_NOW,İndi oyna,Play now,Играть сейчас,Şimdi oyna
+CUP_ACCEPT_NOW,Qəbul et və oyna,Accept and play,Принять и играть,Kabul et ve oyna
+CUP_INVITED,İndi oynayaq?,Play now?,Сыграем сейчас?,Şimdi oynayalım mı?
+CUP_WAIT_NOW,Dəvət göndərildi. Cavab gözlənilir.,Invite sent. Waiting for a reply.,Приглашение отправлено. Ждём ответ.,Davet gönderildi. Yanıt bekleniyor.
+CUP_REVOKE,Dəvəti geri götür,Withdraw invite,Отозвать приглашение,Daveti geri çek
+CUP_KEEP,Əvvəlki vaxtı saxla,Keep scheduled time,Оставить прежнее время,Planlanan saati koru
+CUP_CHANGE,Vaxtı dəyiş,Change time,Сменить время,Saati değiştir
+CUP_ON,Onlayn,Online,В сети,Çevrimiçi
+CUP_AWAY,Gözlənilir,Waiting,Ожидание,Bekleniyor
+CUP_RESULT,Turnirin nəticəsi,Tournament result,Итог турнира,Turnuva sonucu
+CUP_AUTO_LABEL,Avtomatik vaxt,Automatic time,Автовремя,Otomatik saat
+CUP_CONFIRMED_LABEL,Təsdiqlənib,Confirmed,Подтверждено,Onaylandı
+CUP_DRAW_INFO,Cütlüklər turnir dolanda seçilir.,Pairings are drawn when full.,Пары определятся после набора.,Eşleşmeler turnuva dolunca belirlenir.
+CUP_BOTH,Rəqib razılaşsa oyun dərhal başlayacaq.,Play starts as soon as your opponent accepts.,Игра начнётся после согласия соперника.,Rakip kabul edince oyun hemen başlar.
 CUP_NO_REFUND,Çıxsan məğlub sayılacaqsan. Giriş haqqı geri qaytarılmır.,Leaving counts as a loss. Your entry fee will not be refunded.,При выходе засчитывается поражение. Взнос не возвращается.,Çıkarsan yenilmiş sayılırsın. Giriş ücreti iade edilmez.
 CUP_TERMS,Turnir başlayandan sonra çıxsan giriş haqqı qaytarılmır.,No entry fee refund if you leave after the start.,После старта при выходе взнос не возвращается.,Turnuva başladıktan sonra çıkarsan giriş ücreti iade edilmez.
 PLAYER_VIEW,%s · Profil,%s · Profile,%s · Профиль,%s · Profil

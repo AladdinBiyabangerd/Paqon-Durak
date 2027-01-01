@@ -126,7 +126,26 @@ func _join_opponents() -> void:
 func _accept_time(event: Dictionary, peer) -> void:
 	if peer == board.online and event.state != "queue":
 		print("PAQON: ", event.state, " round ", event.round, " slot ", event.get("slot",0))
-	if event.state == "schedule" and event.now >= event.window.match_scheduled_at and event.window.match_scheduled_at > 0 and not event.window.joined[int(event.seat)]:
+	if event.state == "schedule" and OS.get_environment("PAQON_TEST_NOW") == "1":
+		if not event.get("opponent_online",false) or event.now < event.window.round_starts_at:
+			return
+		var action := ""
+		if event.has("invite_id"):
+			if not event.get("invite_mine",false):
+				action = "cup_now_accept"
+		elif int(event.seat) == 0:
+			action = "cup_now"
+		if not action.is_empty():
+			if peer == board.online:
+				var control = ui._footer.find_child("PlayNow" if action == "cup_now" else "AcceptNow", true, false)
+				if not control or control.disabled:
+					_fail("missing early play control")
+					return
+				control.pressed.emit()
+			else:
+				peer.cup_command(event,action,[])
+		return
+	if event.state == "schedule" and event.now >=  event.window.match_scheduled_at and event.window.match_scheduled_at > 0 and not event.window.joined[int(event.seat)]:
 		peer.cup_command(event, "cup_join", [])
 
 func _finish_rounds() -> void:

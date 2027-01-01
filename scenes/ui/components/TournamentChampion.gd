@@ -1,6 +1,5 @@
 extends Control
 
-const TreeView = preload("res://scenes/ui/components/TournamentTree.gd")
 static var P = preload("res://scripts/lobby_theme.gd").Emerald
 const Design = preload("res://scripts/table_theme.gd")
 const Frame = preload("res://assets/lobby/champion.png")
@@ -9,21 +8,15 @@ const Diamond = preload("res://assets/lobby/gem.png")
 var face: Texture2D
 var bold: Font
 var prize: int
-var labels: Array[String] = []
 var elapsed := 0.0
 
 func configure(ui, amount: int, since_win: float) -> void:
 	name = "Champion"
 	mouse_filter = MOUSE_FILTER_IGNORE
-	custom_minimum_size.y = 470
-	size_flags_vertical = SIZE_EXPAND_FILL
+	custom_minimum_size.y = Design.SHELL_HERO_HEIGHT
 	face = ui.portrait.face if ui.portrait.face else ui.Art.portrait(0)
 	bold = ui._bold
 	prize = amount
-	var count := int(ui.cup.event.get("required_players",8))
-	var rounds := roundi(log(nearest_po2(count)) / log(2))
-	for i in rounds:
-		labels.append(ui.cup.round_name(count,i+1,(rounds-i)>2))
 	accessibility_name = tr("CUP_CHAMPION") % (tr("DIAMOND_COUNT") % str(prize))
 	elapsed = 2.0 if ui.reduced_motion else since_win
 	set_process(elapsed < 2.0)
@@ -35,17 +28,16 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 func _draw() -> void:
-	var extent := minf(size.x * 0.84, size.y * 0.53)
-	var center := Vector2(size.x * 0.5, size.y * 0.31)
+	var extent := minf(size.x * 0.43, size.y * 0.96)
+	var center := Vector2(size.x * 0.23, size.y * 0.5)
 	_rays(center)
 	_confetti()
 	var scale_in := ease(minf(1, elapsed / 0.48), 0.32)
 	var portrait := center + Vector2.DOWN * extent * 0.162
 	_square(face, portrait, extent * 0.53)
 	_square(Frame, center - Vector2.DOWN * (1 - scale_in) * 60, extent, Color(Color.WHITE, scale_in))
-	_center_text(tr("CUP_WON"), size * Vector2(0.5,0.635), 46, size.x, P.text)
-	_reward(size * Vector2(0.5,0.735))
-	_stages()
+	_center_text(tr("CUP_WON"), size * Vector2(0.73,0.39), Design.SHELL_TITLE_SIZE, size.x * 0.52, P.text)
+	_reward(size * Vector2(0.73,0.63))
 
 func _square(texture: Texture2D, center: Vector2, side: float, tint := Color.WHITE) -> void:
 	draw_texture_rect(texture, Rect2(center - Vector2.ONE * side / 2, Vector2.ONE * side), false, tint)
@@ -59,19 +51,9 @@ func _center_text(value: String, point: Vector2, height: int, width: float, colo
 func _reward(center: Vector2) -> void:
 	var amount := roundi(prize * ease(minf(1, elapsed / 0.85), 0.38))
 	var value := "+" + tr("DIAMOND_COUNT") % str(amount)
-	var width := minf(size.x - 58, bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x + 4)
-	_square(Diamond, center - Vector2(width / 2 + 6, 0), 44)
-	_center_text(value, center + Vector2(26, 0), 36, width, P.accent)
-
-func _stages() -> void:
-	var y := size.y * 0.89
-	var width := size.x / labels.size()
-	draw_line(Vector2(width / 2,y),Vector2(size.x - width / 2,y), Design.READY_GREEN, 3, true)
-	for i in labels.size():
-		var pos := Vector2(width * (i + 0.5), y)
-		draw_circle(pos, 22, P.gold, true, -1, true)
-		TreeView.check(self, pos, 18)
-		_center_text(labels[i], pos + Vector2.DOWN * 37, Design.SHELL_BODY_SIZE, width - 4, P.text)
+	var width := minf(size.x * 0.52 - 40, bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, Design.SHELL_TITLE_SIZE).x + 4)
+	_square(Diamond, center - Vector2(width / 2, 0), Design.SHELL_ICON_SIZE)
+	_center_text(value, center + Vector2(17, 0), Design.SHELL_TITLE_SIZE, width, P.accent)
 
 func _rays(center: Vector2) -> void:
 	for i in 18:

@@ -133,6 +133,8 @@ func cup_command(event: Dictionary, action: String, slots: Array) -> void:
 	if _kind != "tournament" or not active or pending:
 		return
 	var command := {"action":action, "slots":slots, "slot":int(event.slot), "revision":int(event.revision)}
+	if action in ["cup_now_accept", "cup_now_cancel"]:
+		command.target = str(event.get("invite_id",""))
 	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN or socket.send_text(JSON.stringify(command)) != OK:
 		_retry()
 		return
@@ -381,7 +383,7 @@ func _open(endpoint: String, token: String) -> void:
 		query += "&room=%s&players=%d&mode=%s&throw=%s&entry=%d&code=%s" % [
 			_kind, _options.players, _options.mode, _options.throw, _options.entry, str(_options.get("code", "")).uri_encode()]
 	if _kind == "tournament":
-		query += "&schedule=1"
+		query += "&schedule=1&cup_now=1"
 	if _options.get("quick", false):
 		query += "&quick=1"
 	query += "&nickname=" + GuestIdentity.nickname.uri_encode()

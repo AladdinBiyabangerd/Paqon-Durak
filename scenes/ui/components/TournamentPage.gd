@@ -6,6 +6,7 @@ static var E = preload("res://scripts/lobby_theme.gd").Emerald
 const TreePanel = preload("res://scenes/ui/components/TournamentTree.gd")
 const Champion = preload("res://scenes/ui/components/TournamentChampion.gd")
 var event := {}
+var showing_rules := false
 var schedule := preload("res://scenes/ui/components/TournamentSchedule.gd").new()
 var last_draw := ""
 var previous: Array = []
@@ -15,16 +16,15 @@ var celebration_start := 0
 func build(ui) -> void:
 	var rules: Dictionary = ui._profile.get("tournament", {})
 	var state := str(event.get("state", ""))
-	if state == "champion":
-		_champion(ui, rules)
+	if state in ["champion","eliminated"]:
+		_result(ui, rules, state)
 		return
 	if state in ["advanced","schedule"] and event.has("bracket"):
 		_tree(ui)
 		return
 	var unavailable: bool = rules.is_empty() or not ui._data_error.is_empty()
-	if unavailable:
-		ui.TableStyle.heading(ui, tr("CUP_TITLE"), ui._glyph(ui.Glyph.RANK))
-	else:
+	ui.TableStyle.heading(ui, tr("CUP_TITLE"), ui._glyph(ui.Glyph.RANK))
+	if not unavailable:
 		_banner(ui, int(rules.prize))
 	if not state.is_empty():
 		_status(ui, state)
@@ -50,23 +50,46 @@ func _registration(ui, rules: Dictionary, state: String, queued: bool, needs_dia
 		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(ui._icon(ui.TableStyle.icon(ui._glyph(ui.Glyph.PEOPLE)), Color.WHITE))
 		ui._label(row, "%d / %d" % [count, total], Design.SHELL_BODY_SIZE, E.text, ui._bold).autowrap_mode = TextServer.AUTOWRAP_OFF
+	if rules.active and not queued:
+		return
 	if not queued and needs_diamonds and ui._waiting.is_empty():
 		_note(ui, tr("CUP_MISSING") % (int(rules.entry) - int(ui._diamond_balance)), E.accent)
-	_note(ui, tr("CUP_RULES") % total, E.muted)
+	_progress(ui, total, count)
+	if showing_rules and state.is_empty():
+		_note(ui, tr("CUP_DRAW_INFO"))
+		_note(ui, tr("CUP_RULE_INFO"))
+		_note(ui, tr("CUP_TERMS"))
+		ui._selector(ui._body, tr("SET_BACK"), ui.Glyph.BACK, false, _toggle_rules.bind(ui))
+		return
 	var tree := TreePanel.new()
-	tree.preview_seats(ui, total)
+	tree.preview_seats(ui, total, count)
 	_mount(ui, tree)
 
+func _progress(ui, total: int, count: int) -> void:
+	var progress := HBoxContainer.new()
+	progress.add_theme_constant_override("separation", 3)
+	ui._body.add_child(progress)
+	for i in mini(total, 16):
+		var segment := ColorRect.new()
+		segment.custom_minimum_size.y = Design.LOBBY_GAP
+		segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		segment.color = E.gold if i * total < count * mini(total, 16) else E.panel
+		progress.add_child(segment)
+
+func _toggle_rules(ui) -> void:
+	showing_rules = not showing_rules
+	ui._render(false)
+
 func _entry(ui, rules: Dictionary, queued: bool, needs_diamonds: bool) -> void:
+	var entry := tr("DIAMOND_COUNT") % str(int(rules.entry))
+	if not rules.active or queued:
+		if not showing_rules:
+			var total := int(rules.get("required_players",rules.get("size",8)))
+			ui._selector(ui._body, tr("CUP_RULES") % total, ui.Glyph.BOOK, false, _toggle_rules.bind(ui)).name = "CupRules"
+		_note(ui, tr("CUP_ENTRY") % entry, E.muted)
 	if queued:
-		_note(ui, tr("CUP_ENTRY") % (tr("DIAMOND_COUNT") % str(int(rules.entry))))
-		_note(ui, tr("CUP_RULE_INFO"), E.muted)
 		_action(ui, tr("CUP_CANCEL"), ui.Glyph.REMOVE, ui.queue_cancelled.emit, false)
 		return
-	var entry := tr("DIAMOND_COUNT") % str(int(rules.entry))
-	if not rules.active:
-		_note(ui, tr("CUP_ENTRY") % entry + " " + tr("CUP_TERMS"), E.muted)
-		_note(ui, tr("CUP_RULE_INFO"), E.muted)
 	if needs_diamonds:
 		if ui._profile.get("first_daily_diamond", false) and not ui._profile.get("daily_claimed", false):
 			_action(ui, tr("FIRST_BONUS") % int(ui._profile.daily_chips), ui.Glyph.ALMAZ, ui._request_data.bind("bonus"))
@@ -92,7 +115,7 @@ func _note(ui, text: String, color: Color = E.text) -> void:
 
 func _banner(ui, prize: int) -> void:
 	var row = ui._line(ui._body)
-	row.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT * 2
+	row.custom_minimum_size.y = Design.SHELL_TILE_HEIGHT
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([E.bg, Color(E.bg, 0)])
 	var fade := GradientTexture1D.new()
@@ -108,7 +131,7 @@ func _banner(ui, prize: int) -> void:
 	var column := VBoxContainer.new()
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(column)
-	var title = ui._label(column, tr("CUP_TITLE"), 34, E.text, ui._bold)
+	var title = ui._label(column, tr("CUP_PRIZE"), Design.SHELL_BODY_SIZE, E.text, ui._bold)
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var amount = ui._label(column, tr("DIAMOND_COUNT") % ui._amount(prize), Design.SHELL_TITLE_SIZE, E.accent, ui._bold)
 	amount.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -148,7 +171,9 @@ func _join(ui, rules: Dictionary, cancel := false) -> void:
 		"tournament_id": str(rules.get("tournament_id", "")), "cancel_queue": cancel})
 
 func _tree(ui) -> void:
-	ui.TableStyle.heading(ui, tr("CUP_TREE"), ui._glyph(ui.Glyph.RANK))
+	var heading = ui.TableStyle.heading(ui, tr("CUP_TREE"), ui._glyph(ui.Glyph.RANK))
+	if event.get("quick", false):
+		schedule.navigation(ui, heading)
 	var row = ui._line(ui._body)
 	var count := int(event.get("required_players",8))
 	var remaining := nearest_po2(count) >> (int(event.round) - 1)
@@ -179,7 +204,7 @@ func _tree(ui) -> void:
 func _mount(ui, tree: TreePanel) -> Control:
 	var panel = ui._card(ui._body)
 	panel.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	if tree.leaves.size() > 16:
+	if tree.leaves.size() > 8:
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size.y = Design.SHELL_NAV_HEIGHT * 4
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -190,8 +215,7 @@ func _mount(ui, tree: TreePanel) -> Control:
 		panel.add_child(tree)
 	return panel.get_parent()
 
-func _champion(ui, rules: Dictionary) -> void:
-	ui.TableStyle.heading(ui, tr("CUP_TITLE"), ui._glyph(ui.Glyph.RANK))
+func _champion(ui) -> void:
 	var view := Champion.new()
 	ui._body.add_child(view)
 	var id := str(event.get("tournament_id", "preview"))
@@ -199,8 +223,19 @@ func _champion(ui, rules: Dictionary) -> void:
 		celebrated = id
 		celebration_start = Time.get_ticks_msec()
 	view.configure(ui, int(event.prize), (Time.get_ticks_msec() - celebration_start) / 1000.0)
+
+func _result(ui, rules: Dictionary, state: String) -> void:
+	ui.TableStyle.heading(ui, tr("CUP_RESULT"), ui._glyph(ui.Glyph.RANK))
+	if state == "champion":
+		_champion(ui)
+	else:
+		_status(ui, state)
+	if event.has("bracket"):
+		var tree := TreePanel.new()
+		tree.configure(ui, event.bracket, previous if last_draw == event.get("tournament_id","") else [])
+		_mount(ui, tree)
 	ui._footer.get_parent().show()
-	var home = ui._button(ui._footer, tr("CUP_HOME"), ui._show_page.bind(""), true)
+	var home = ui._button(ui._footer, tr("CUP_HOME"), ui._show_page.bind(""), false)
 	home.name = "CupHome"
 	ui._set_icon(home, ui._glyph(ui.Glyph.HOME), Design.SHELL_ICON_SIZE, ui.Palette.panel)
 	if rules.is_empty() or not ui._data_error.is_empty():
@@ -209,5 +244,6 @@ func _champion(ui, rules: Dictionary) -> void:
 		_action(ui, tr("CUP_TITLE"), ui.Glyph.RANK, ui._show_page.bind("tournament", "vip", false), false)
 	else:
 		var title := tr("CUP_AGAIN") % (tr("DIAMOND_COUNT") % str(int(rules.entry)))
-		_action(ui, title, ui.Glyph.REFRESH, _join.bind(ui, rules), false)
+		_action(ui, title, ui.Glyph.REFRESH, _join.bind(ui, rules), true)
+	ui._footer.move_child(home, -1)
 	ui._footer.get_node("TournamentAction").disabled = ui._loading

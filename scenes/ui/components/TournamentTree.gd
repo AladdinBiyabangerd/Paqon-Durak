@@ -17,15 +17,21 @@ var previous: Array = []
 var headings: Array[String] = []
 var labels: Array[String] = []
 var preview := false
+var occupied := 0
+var trophy: Texture2D
+var vacancy := ThemeTokens.box(E.panel, ThemeTokens.CONTROL_RADIUS / 2)
 var header_offset := 0
 var normal := ThemeTokens.box(E.bg, ThemeTokens.CONTROL_RADIUS / 2)
-var selected := ThemeTokens.box(E.selected, ThemeTokens.CONTROL_RADIUS / 2)
+var selected := ThemeTokens.box(E.gold, ThemeTokens.CONTROL_RADIUS / 2)
 
 func _layout(ui) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	size_flags_vertical = SIZE_EXPAND_FILL
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	bold = ui._bold
+	trophy = ui.IconContrast.tinted(ui._glyph(ui.Glyph.RANK), E.gold, true, E.bg)
+	vacancy.set_border_width_all(1)
+	vacancy.border_color = E.gold
 	levels = roundi(log(maxi(2,leaves.size())) / log(2))
 	if levels > 4:
 		column_gap = Design.LOBBY_GAP + ThemeTokens.CONTROL_PADDING
@@ -43,7 +49,8 @@ func _layout(ui) -> void:
 	var pitch := 23 if preview else 26
 	custom_minimum_size = Vector2(0, HEADER + pitch * leaves.size())
 
-func preview_seats(ui, total: int) -> void:
+func preview_seats(ui, total: int, count: int) -> void:
+	occupied = count
 	preview = true
 	leaves = range(nearest_po2(total))
 	winners.resize(leaves.size())
@@ -55,7 +62,7 @@ func preview_seats(ui, total: int) -> void:
 			leaves[i] = -2
 		else:
 			leaves[i] = labels.size()
-			labels.append(tr("LOBBY_SEAT") % seat)
+			labels.append(tr("LOBBY_SEAT") % seat if seat <= count else tr("CUP_FREE"))
 	_layout(ui)
 	accessibility_name = tr("CUP_TREE") + " · " + ", ".join(headings)
 
@@ -66,13 +73,16 @@ func configure(ui, bracket: Dictionary, last: Array) -> void:
 	leaves = bracket.get("leaves", range(winners.size()))
 	_layout(ui)
 	previous = last
+	var names: Array = bracket.get("names", [])
 	for player in bracket.players:
 		faces.append(ui.portrait.remote(player))
-		labels.append(tr("LOBBY_SEAT") % faces.size())
+		var index := labels.size()
+		var nickname := str(names[index] if index < names.size() else player.get("nickname","")).strip_edges()
+		labels.append(nickname if not nickname.is_empty() else tr("LOBBY_SEAT") % faces.size())
 	if mine >= 0 and mine < faces.size():
 		if ui.portrait.face:
 			faces[mine] = ui.portrait.face
-		labels[mine] = ui._name.text if not ui._name.text.is_empty() else tr("YOU")
+		labels[mine] = tr("YOU")
 	accessibility_name = tr("CUP_TREE") + " · " + tr("YOU") + " " + str(mine + 1)
 	if not ui.reduced_motion and previous != winners:
 		progress = 0.0
@@ -109,14 +119,14 @@ func _draw() -> void:
 	var width := (size.x + column_gap) / levels - column_gap
 	for highlighted in [false, true]:
 		for node in range(4, leaves.size() * 2):
-			var ours := mine >= 0 and _player(node) == mine
+			var ours := mine >= 0 and _player(node) == mine and _player(node >> 1) == mine
 			if ours != highlighted:
 				continue
 			var a := _point(node)
 			var b := _point(node >> 1)
 			var x := (a.x + b.x) * 0.5
-			var end := Vector2(x,b.y) if ours and _player(node >> 1) != mine else b
-			draw_polyline([a, Vector2(x,a.y), Vector2(x,b.y), end], E.rim if ours else E.edge, 3.5 if ours else 2, true)
+			draw_polyline([a, Vector2(x,a.y), Vector2(x,b.y), b], E.rim if ours else E.edge, 3.5 if ours else 2, true)
+	_final_path()
 	var height := minf(36, (size.y - HEADER) / leaves.size() - 3)
 	for node in range(leaves.size() * 2 - 1, 1, -1):
 		_draw_player(node, Vector2(width, height))
@@ -124,6 +134,17 @@ func _draw() -> void:
 		draw_rect(Rect2(0, header_offset, size.x, HEADER), E.panel)
 	for i in levels:
 		_text(headings[i], Vector2(_point(leaves.size() >> i).x, header_offset + HEADER * 0.4), E.accent, width)
+
+func _final_path() -> void:
+	var a := _point(2)
+	var b := _point(3)
+	var center := (a + b) / 2
+	var radius := Vector2.ONE * Design.SHELL_ICON_SIZE * 0.5
+	for node in [2,3]:
+		var won := mine >= 0 and _player(1) == mine and _player(node) == mine
+		var edge := center + Vector2.UP * radius.y * (1 if node == 2 else -1)
+		draw_line(_point(node), edge, E.gold if won else E.edge, 3 if won else 2)
+	draw_texture_rect(trophy, Rect2(center - radius, radius * 2), false)
 
 func _draw_player(node: int, extent: Vector2) -> void:
 	var index := _player(node)
@@ -134,11 +155,16 @@ func _draw_player(node: int, extent: Vector2) -> void:
 		pos = _point(child if _player(child) == index else child + 1).lerp(pos, progress)
 		extent *= lerpf(0.55, 1.0, progress)
 	var ours := known and index == mine
-	draw_style_box(selected if ours else normal, Rect2(pos - extent / 2, extent))
+	var free := preview and known and index >= occupied
+	draw_style_box(selected if ours else (vacancy if free else normal), Rect2(pos - extent / 2, extent))
 	var label := labels[index] if known else ("×" if index == -2 else "—")
 	var available := extent.x - 6
+	if preview and known and levels <= 3 and not free:
+		check(self, pos + Vector2.LEFT * (available / 2 - 11), 7)
+		available -= 22
+		pos.x += 11
 	if known and levels > 4:
-		label = tr("YOU") if ours else "#%d" % (index + 1)
+		label = tr("YOU") if ours else ("—" if free else "#%d" % (index + 1))
 	elif known and not preview:
 		var radius := minf(12, (extent.y - 6) * 0.5)
 		var avatar := pos + Vector2.LEFT * (available * 0.5 - radius - 2)
@@ -148,7 +174,7 @@ func _draw_player(node: int, extent: Vector2) -> void:
 		available -= radius * 2 + 6
 		if not ours and available < 48:
 			label = "#%d" % (index + 1)
-	_text(label, pos, E.text if known else E.muted, available)
+	_text(label, pos, E.ink if ours else (E.accent if free else E.text), available)
 
 func _text(value: String, center: Vector2, ink: Color, width: float) -> void:
 	var height := Design.SHELL_BODY_SIZE

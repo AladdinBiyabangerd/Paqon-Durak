@@ -35,17 +35,30 @@ func build(ui, event: Dictionary) -> bool:
 		choosing = false
 		leaving = false
 		picked.clear()
-	var panel = ui._card(ui._body)
 	var now := _now(event)
-	_caption(ui, panel, tr("CUP_TIME") % [_stamp(w.round_starts_at),_stamp(w.round_ends_at)])
+	var quick := bool(event.get("quick", false))
+	var invited := quick and event.has("invite_id") and now < int(w.match_scheduled_at)
+	if invited:
+		leaving = false
+	if invited or (quick and now >= int(w.match_scheduled_at)):
+		choosing = false
+	var sheet := quick and (invited or leaving or choosing)
+	if sheet:
+		ui._footer.get_parent().show()
+	var panel = ui._card(ui._footer if sheet else ui._body)
+	if not quick:
+		_caption(ui, panel, tr("CUP_TIME") % [_stamp(w.round_starts_at),_stamp(w.round_ends_at)])
+	if invited:
+		_invitation(ui, panel, event)
+		return true
 	if leaving:
 		_caption(ui, panel, tr("CUP_NO_REFUND"), true)
 		_button(ui, panel, tr("CUP_LEAVE_CONFIRM"), ui.Glyph.EXIT, _send.bind(ui, "cup_forfeit", []))
 		_button(ui, panel, tr("CANCEL"), ui.Glyph.BACK, _mode.bind(ui, ""))
-		return false
-	if choosing and now < (w.round_starts_at + w.round_ends_at) / 2:
+		return quick
+	if choosing and now < (int(w.match_scheduled_at) if quick else (w.round_starts_at + w.round_ends_at) / 2):
 		_picker(ui, panel, w, now)
-		return false
+		return quick
 	if now < int(w.round_starts_at):
 		var child := int(event.slot) * 2 + int(event.seat)
 		var base: int = event.bracket.winners.size()
@@ -53,10 +66,14 @@ func build(ui, event: Dictionary) -> bool:
 			_caption(ui, panel, tr("CUP_BYE"), true)
 		_caption(ui, panel, tr("CUP_OPEN_AT") % _stamp(w.round_starts_at), true)
 		_countdown(ui, panel, event, int(w.round_starts_at), false)
+	elif quick and now < int(w.match_scheduled_at):
+		_upcoming(ui, panel, event, now)
 	elif w.match_scheduled_at > 0:
 		_locked(ui, panel, event, now)
 	else:
 		_offers(ui, panel, event, now)
+	if quick:
+		return true
 	var row = ui._line(ui._footer)
 	ui._footer.get_parent().show()
 	var home := _button(ui, row, tr("CUP_HOME"), ui.Glyph.HOME, ui.room_left.emit)
@@ -65,6 +82,80 @@ func build(ui, event: Dictionary) -> bool:
 	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return true
 
+func navigation(ui, heading) -> void:
+	var home = ui._button(heading, "", ui.room_left.emit)
+	home.accessibility_name = tr("CUP_HOME")
+	ui.TableStyle.round_icon(ui, home, ui.Glyph.HOME)
+	heading.move_child(home, 0)
+	var exit = ui._button(heading, "", _mode.bind(ui,"leave"))
+	exit.accessibility_name = tr("CUP_LEAVE")
+	exit.tooltip_text = tr("CUP_LEAVE")
+	ui.TableStyle.round_icon(ui, exit, ui.Glyph.EXIT)
+
+func _opponent(event: Dictionary) -> int:
+	var node := int(event.slot) * 2 + 1 - int(event.seat)
+	var base: int = event.bracket.winners.size()
+	if node < base:
+		return int(event.bracket.winners[node])
+	return int(event.bracket.get("leaves",range(base))[node-base])
+
+func _portrait(ui, row, bracket: Dictionary, index: int, online: bool) -> void:
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = Design.SHELL_TILE_HEIGHT
+	row.add_child(column)
+	var own := index == int(bracket.self)
+	var face = ui.portrait.face if own and ui.portrait.face else ui.portrait.remote(bracket.players[index])
+	column.add_child(ui._icon(face, Color.WHITE, Design.TOUCH))
+	var names: Array = bracket.get("names",[])
+	var nickname := str(names[index] if index < names.size() else bracket.players[index].get("nickname",""))
+	var label := _caption(ui, column, tr("YOU") if own else (nickname if nickname else tr("LOBBY_SEAT") % (index+1)), true)
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.clip_text = true
+	_caption(ui, column, tr("CUP_ON" if online else "CUP_AWAY"))
+
+func _upcoming(ui, panel, event: Dictionary, now: int) -> void:
+	var w: Dictionary = event.window
+	var other := _opponent(event)
+	if other < 0:
+		_caption(ui, panel, tr("CUP_OPPONENT"))
+		return
+	var online := bool(event.get("opponent_online",false))
+	var row = ui._line(panel)
+	_portrait(ui, row, event.bracket, int(event.bracket.self), true)
+	var center := VBoxContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(center)
+	_caption(ui, center, tr("CUP_AUTO_LABEL" if w.automatic else "CUP_CONFIRMED_LABEL"))
+	_caption(ui, center, _stamp(w.match_scheduled_at), true)
+	_countdown(ui, center, event, int(w.match_scheduled_at), false)
+	_portrait(ui, row, event.bracket, other, online)
+	if w.automatic:
+		var slots: Array = w.slots if w.slots else []
+		var valid := slots.filter(func(at): return at >= now)
+		if not valid.is_empty():
+			var expiry := Timer.new()
+			panel.add_child(expiry)
+			expiry.one_shot = true
+			expiry.timeout.connect(ui._render.bind(false))
+			expiry.start(int(valid[0]) - now + 1)
+			_offers(ui, panel, event, now)
+		else:
+			_button(ui,panel,tr("CUP_CHANGE"),ui.Glyph.CLOCK,_mode.bind(ui,"pick"))
+	if online:
+		ui._footer.get_parent().show()
+		_caption(ui,ui._footer,tr("CUP_BOTH"))
+		_button(ui,ui._footer,tr("CUP_NOW"),ui.Glyph.PLAY,_send.bind(ui,"cup_now",[]),true).name = "PlayNow"
+
+func _invitation(ui, panel, event: Dictionary) -> void:
+	var mine := bool(event.get("invite_mine",false))
+	_caption(ui,panel,tr("CUP_WAIT_NOW" if mine else "CUP_INVITED"),true)
+	_caption(ui,panel,tr("CUP_LOCKED" if not event.window.automatic else "CUP_AUTO") % _stamp(event.window.match_scheduled_at))
+	if not mine:
+		_button(ui,panel,tr("CUP_ACCEPT_NOW"),ui.Glyph.PLAY,_send.bind(ui,"cup_now_accept",[]),true).name = "AcceptNow"
+	_button(ui,panel,tr("CUP_REVOKE" if mine else "CUP_KEEP"),ui.Glyph.BACK,_send.bind(ui,"cup_now_cancel",[])).name = "CancelNow"
+
 func _offers(ui, panel, event: Dictionary, now: int) -> void:
 	var w: Dictionary = event.window
 	var mine: bool = w.proposer == event.bracket.self
@@ -72,13 +163,16 @@ func _offers(ui, panel, event: Dictionary, now: int) -> void:
 		_caption(ui, panel, tr("CUP_PENDING"), true)
 	if w.slots:
 		for slot in w.slots:
+			if slot < now:
+				continue
 			if mine:
 				_caption(ui, panel, _stamp(slot))
-			elif slot >= now:
+			else:
 				_button(ui, panel, tr("CUP_ACCEPT") % _stamp(slot), ui.Glyph.CLOCK, _send.bind(ui,"cup_accept",[int(slot)]))
 	if not mine:
 		_button(ui, panel, tr("CUP_COUNTER" if w.slots else "CUP_PROPOSE"), ui.Glyph.CLOCK, _mode.bind(ui,"pick"), true)
-	_caption(ui, panel, tr("CUP_DEFAULT") % _stamp(w.round_ends_at - 10800))
+	if not event.get("quick",false):
+		_caption(ui, panel, tr("CUP_DEFAULT") % _stamp(w.round_ends_at - 10800))
 
 func _locked(ui, panel, event: Dictionary, now: int) -> void:
 	var w: Dictionary = event.window
@@ -99,7 +193,7 @@ func _countdown(ui, panel, event: Dictionary, target: int, grace: bool) -> void:
 	var update := func():
 		var left := maxi(0, target - _now(event))
 		var stamp := "%02d:%02d:%02d" % [floori(left / 3600.0),floori(left / 60.0) % 60,left % 60]
-		label.text = tr("CUP_GRACE" if grace else "CUP_COUNTDOWN") % stamp
+		label.text = stamp if event.get("quick",false) and not grace else tr("CUP_GRACE" if grace else "CUP_COUNTDOWN") % stamp
 		if left == 0:
 			timer.stop()
 			ui._render.call_deferred(false)

@@ -1072,7 +1072,7 @@ func _render(reset_scroll := true) -> void:
 	_body.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_clear(_footer)
 	_footer.get_parent().hide()
-	var in_cup: bool = page == "tournament" and (not _waiting.is_empty() or cup.event.get("state") == "champion")
+	var in_cup: bool = page == "tournament" and not settings_page.opened
 	_header.get_parent().visible = not settings_page.opened and not in_cup
 	_nav.get_parent().visible = not in_cup
 	if settings_page.opened:
@@ -1598,8 +1598,12 @@ func _build_reward(panel: Container) -> void:
 func handle_back() -> bool:
 	if settings_page.opened:
 		settings_page.close()
+	elif page == "tournament" and cup.event.get("state") == "schedule" and (cup.schedule.choosing or cup.schedule.leaving):
+		cup.schedule._mode(self, "")
 	elif not _waiting.is_empty():
 		return false
+	elif page == "tournament" and cup.showing_rules:
+		cup._toggle_rules(self)
 	elif _show_invites:
 		_toggle_invites()
 	elif page == "design" and pages.section == "stickers" and not pages.stickers.selected.is_empty():
@@ -1758,6 +1762,7 @@ func _show_page(next: String, shop_section := "vip", remember := true) -> void:
 			"home_focus": _home_focus(), "settings": settings_page.opened, "scroll": _scroll.scroll_vertical})
 	settings_page.opened = false
 	if next == "tournament":
+		cup.showing_rules = false
 		cup.event = {}
 	if next == "account":
 		profile_page.begin()

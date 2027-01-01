@@ -287,6 +287,9 @@ func _diamonds(board) -> void:
 	ui._body.find_child("Tournament", true, false).pressed.emit()
 	ui.accept_data(profile)
 	await _inspect("cup")
+	ui._body.find_child("CupRules",true,false).pressed.emit()
+	await _inspect("cup-rules")
+	ui.handle_back()
 	if ui._footer.get_node("TournamentAction").disabled:
 		failures.append("Entry should be available")
 	board._tournament_event({"state": "queue", "count": 6})
@@ -309,10 +312,11 @@ func _diamonds(board) -> void:
 	if ui._footer.get_parent().visible:
 		failures.append("Cannot cancel a funded tournament")
 	await _schedule(board)
-	board._tournament_event({"state": "champion", "round": 3, "prize": 72})
+	board._tournament_event({"state": "champion", "round": 3, "prize": 72,
+		"bracket":{"players":players,"self":0,"winners":[-1,0,0,5,0,2,5,7]}})
 	ui.accept_data(profile)
 	await _inspect("champion")
-	if not ui._body.find_child("Champion", true, false) or not ui._footer.has_node("CupHome"):
+	if not ui._body.find_child("Champion", true, false) or not ui._body.find_child("TournamentTree",true,false) or not ui._footer.has_node("CupHome"):
 		failures.append("Missing champion or exit action")
 	ui._footer.get_node("CupHome").pressed.emit()
 	if not ui.page.is_empty():
@@ -448,6 +452,35 @@ func _inspect(page: String) -> void:
 			if row.size.x > button.size.x + 1 or row.size.y > button.size.y + 1:
 				failures.append("%s clipped %s %s / %s" % [key, button.caption.text, row.size, button.size])
 
+func _play_now(board, view: Dictionary) -> void:
+	view.quick = true
+	view.window.automatic = true
+	view.window.slots = []
+	view.bracket.names = ["Sən","Aysel","Elçin Əliyev","Tural","Orxan","İlqar","Ülvü","Nigar"]
+	board._tournament_event(view)
+	await _inspect("cup-offline")
+	if ui._footer.find_child("PlayNow",true,false):
+		failures.append("Offline opponent was offered instant play")
+	view.opponent_online = true
+	board._tournament_event(view)
+	await _inspect("cup-ready")
+	if not ui._footer.find_child("PlayNow",true,false):
+		failures.append("Missing instant play")
+	ui.cup.schedule._mode(ui,"pick")
+	await _inspect("cup-change")
+	ui.handle_back()
+	view.invite_id = "example"
+	view.invite_mine = true
+	board._tournament_event(view)
+	await _inspect("cup-outgoing")
+	if ui._footer.find_child("AcceptNow",true,false):
+		failures.append("Player could accept own invitation")
+	view.invite_mine = false
+	board._tournament_event(view)
+	await _inspect("cup-incoming")
+	if not ui._footer.find_child("AcceptNow",true,false) or not ui._footer.find_child("CancelNow",true,false):
+		failures.append("Missing invitation response")
+
 func _schedule(board) -> void:
 	var view: Dictionary = ui.cup.event.duplicate(true)
 	var now := 1800014400
@@ -471,6 +504,7 @@ func _schedule(board) -> void:
 	view.revision = 3
 	board._tournament_event(view)
 	await _inspect("locked")
+	await _play_now(board, view.duplicate(true))
 	ui.cup.schedule._mode(ui,"leave")
 	await _inspect("withdraw")
 	ui.cup.schedule._mode(ui,"")
