@@ -23,6 +23,7 @@ var registered_token := ""
 var pending_token := ""
 var notice_pending := true
 var background := false
+var waiting_for_token := false
 var retry_device := 0
 var device_delay := 30000
 var next_page := ""
@@ -58,9 +59,7 @@ func _ready() -> void:
 		registered_token = pending_token
 		device_delay = 30000
 		retry_device = 0)
-	devices.economy_failed.connect(func(_error_key: String):
-		retry_device = Time.get_ticks_msec() + device_delay + randi_range(0, 5000)
-		device_delay = mini(900000, device_delay * 2))
+	devices.economy_failed.connect(func(_error_key: String): _retry_device())
 	api.economy_received.connect(_response)
 	api.economy_failed.connect(_error)
 	billing.economy_received.connect(_billing_response)
@@ -83,6 +82,7 @@ func reset() -> void:
 	notice_status = ""
 	notice_item = ""
 	registered_token = ""
+	waiting_for_token = false
 	retry_device = 0
 	device_delay = 30000
 	next_page = ""
@@ -252,6 +252,10 @@ func _billing_failed(_key: String) -> void:
 	changed.emit()
 	_next()
 
+func _retry_device() -> void:
+	retry_device = Time.get_ticks_msec() + device_delay + randi_range(0, 5000)
+	device_delay = mini(900000, device_delay * 2)
+
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if background or not (notice_pending or (retry_device > 0 and now >= retry_device and not devices.active)):
@@ -262,7 +266,15 @@ func _process(_delta: float) -> void:
 		return
 	notice_pending = false
 	var token := GuestIdentity.invite_token()
-	if not devices.active and not token.is_empty() and now >= retry_device:
+	if not devices.active and token.is_empty() and now >= retry_device:
+		waiting_for_token = true
+		_retry_device()
+		GuestIdentity.refresh_device_token()
+	elif not devices.active and not token.is_empty() and (waiting_for_token or now >= retry_device):
+		if waiting_for_token:
+			device_delay = 30000
+			waiting_for_token = false
+		retry_device = 0
 		var device := {"action":"device", "room":"inbox_v1", "code":token, "item":GuestIdentity.notice_zone(),
 			"version_code": GuestIdentity.installed_code()}
 		var key := JSON.stringify(device).sha256_text()

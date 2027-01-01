@@ -60,6 +60,11 @@ public final class GuestIdentityPlugin extends GodotPlugin {
     }
 
     @UsedByGodot
+    public void refreshDeviceToken() {
+        PaqonMessagingService.refreshToken();
+    }
+
+    @UsedByGodot
     public String deviceToken() {
         return PaqonMessagingService.token;
     }

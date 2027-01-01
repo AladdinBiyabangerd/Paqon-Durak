@@ -129,6 +129,14 @@ final class GameNotices {
         if (reconnect && target.matches("[0-9a-f]{32}")) route = "resume|" + target;
         SharedPreferences.Editor edit = prefs.edit();
         if (inbox) {
+            setup(context);
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            if ((Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) ||
+                    (Build.VERSION.SDK_INT >= 26 &&
+                    manager.getNotificationChannel(PROMOS).getImportance() == NotificationManager.IMPORTANCE_NONE)) {
+                android.util.Log.i("Paqon", "Inbox notifications disabled by system settings");
+                return;
+            }
             channel = PROMOS;
             route = "inbox|" + id;
             edit.putString("receipt_" + id, data.get("recipient"));
@@ -142,7 +150,6 @@ final class GameNotices {
         }
         edit.putLong("end_" + id, expires).putString("uid_" + id, data.get("recipient"))
                 .putString("route_" + id, route).apply();
-        if (inbox && PaqonMessagingService.foreground) return;
         if (PaqonMessagingService.presentInGame(kind, target, data.get("sender"))) return;
         if (update) {
             open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=az.paqon.durak"));

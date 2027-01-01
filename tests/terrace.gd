@@ -1398,7 +1398,7 @@ func _notice_preferences() -> void:
 	ui._body.find_child("SET_NOTICES", true, false).pressed.emit()
 	while ui.members.notices.active:
 		await get_tree().process_frame
-	if ui.members.notice_values != {"cups": true, "games": true, "friends": true, "promos": false}:
+	if ui.members.notice_values != {"cups": true, "games": true, "friends": true, "promos": true}:
 		failures.append("Notification defaults missing")
 		return
 	for lang in ["en","ru","tr","az"]:
@@ -1423,7 +1423,7 @@ func _notice_preferences() -> void:
 	ui._body.find_child("SET_NOTICES",true,false).pressed.emit()
 	while ui.members.notices.active:
 		await get_tree().process_frame
-	if ui.members.notice_values != {"cups": false, "games": true, "friends": true, "promos": true}:
+	if ui.members.notice_values != {"cups": false, "games": true, "friends": true, "promos": false}:
 		failures.append("Preferences not restored")
 		return
 	board._open_notice("bonus|")

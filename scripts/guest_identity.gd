@@ -138,6 +138,10 @@ func app_version() -> String:
 	var version := str(ProjectSettings.get_setting("application/config/version",""))
 	return "1.0" if version.is_empty() else version
 
+func refresh_device_token() -> void:
+	if _android and _android.has_method("refreshDeviceToken"):
+		_android.refreshDeviceToken()
+
 func invite_token() -> String:
 	return _android.deviceToken() if _android and _android.has_method("deviceToken") else ""
 

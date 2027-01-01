@@ -32,6 +32,7 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
         Runnable callback = listener.get();
         if (callback != null) callback.run();
     }
+    private static volatile boolean requestingToken;
     static volatile String token = "";
 
     static void setup(Activity activity) {
@@ -51,7 +52,14 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
                 activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4292);
             }
         }
+        refreshToken();
+    }
+
+    static synchronized void refreshToken() {
+        if (requestingToken) return;
+        requestingToken = true;
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            requestingToken = false;
             if (task.isSuccessful()) {
                 token = task.getResult();
                 wakeGame();
@@ -97,8 +105,11 @@ public final class PaqonMessagingService extends FirebaseMessagingService {
         String type = data.get("type");
         boolean tournament = "cup_started".equals(type);
         boolean legacy = tournament || "game_invite".equals(type);
-        if (!(foreground && (legacy || "inbox".equals(type))) && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
-                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        if (!(foreground && legacy) && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            Log.i("Paqon", "System notification permission disabled");
+            return;
+        }
         if (legacy && !data.containsKey("event_id")) {
             String id = data.get(tournament ? "tournament_id" : "invite_id");
             if (id == null || !id.matches("[0-9a-f-]{36}")) return;
